@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>G-Copy needs access to external disks to back up and verify their files.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>G-Copy needs access to network volumes to back up to and verify on your NAS.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>G-Copy needs access to back up the folders you choose.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>G-Copy needs access to back up the folders you choose.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>G-Copy needs access to back up the folders you choose.</string>
+  <key>NSHumanReadableCopyright</key>
+  <string></string>
+</dict>
+</plist>
