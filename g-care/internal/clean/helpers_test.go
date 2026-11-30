@@ -80,8 +80,11 @@ func fakeHome(t *testing.T) string {
 	// devcaches: npm and go-build exist, the rest do not
 	writeFile(t, filepath.Join(home, ".npm", "_cacache", "idx"), 800, old)
 	mkdir(t, filepath.Join(home, ".npm", "_cacache"), old)
-	writeFile(t, filepath.Join(home, ".cache", "go-build", "00", "x"), 1200, old)
-	mkdir(t, filepath.Join(home, ".cache", "go-build"), old)
+	// the Go build cache lives under the platform's caches folder
+	// (~/Library/Caches on a Mac, ~/.cache elsewhere): the same place
+	// modules_*.go lists as the devcaches root
+	writeFile(t, filepath.Join(cachesDir(home), "go-build", "00", "x"), 1200, old)
+	mkdir(t, filepath.Join(cachesDir(home), "go-build"), old)
 	// trash
 	writeFile(t, filepath.Join(DefaultTrashDir(home), "gone.txt"), 250, old)
 	return home

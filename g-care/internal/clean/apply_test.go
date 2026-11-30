@@ -308,9 +308,10 @@ func TestApplyCrossDeviceFallsBackToFinder(t *testing.T) {
 	if as := a.Snapshot(); as.Summary.Trashed != 1 || len(finder) != 1 || finder[0] != old.Path {
 		t.Errorf("summary %+v finder %v", as.Summary, finder)
 	}
-	// without a Finder (Linux) the item fails
+	// without a Finder (Linux, or a Mac where the Finder cannot be asked) the item fails
 	mv = &recordingMover{real: NewMover(home, now), failOn: map[string]error{old.Path: ErrCrossDevice}}
-	a, err = StartApply(t.Context(), snap, ids(old), ApplyOptions{Mover: mv, Now: now, FinderTrash: FinderTrash})
+	noFinder := func(string) error { return ErrUnsupported }
+	a, err = StartApply(t.Context(), snap, ids(old), ApplyOptions{Mover: mv, Now: now, FinderTrash: noFinder})
 	if err != nil {
 		t.Fatal(err)
 	}
