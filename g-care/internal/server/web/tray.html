@@ -19,18 +19,18 @@
 <header class="t-head">
   <img class="logo" src="icon.png" alt="" width="22" height="22">
   <h1>G-Care</h1>
-  <span class="t-health" id="t-health" data-level="wait"><svg class="ico" aria-hidden="true"><use id="t-health-icon" href="#i-clock"/></svg><span id="t-health-text">Waiting…</span></span>
+  <span class="t-health" id="t-health" data-level="wait"><svg class="ico" aria-hidden="true"><use id="t-health-icon" href="#i-clock"/></svg><span id="t-health-text" data-i18n="waiting">Waiting…</span></span>
 </header>
 
 <main class="t-body" id="t-body">
   <div class="t-pair">
     <div class="t-stat">
-      <span class="t-label">CPU load</span>
+      <span class="t-label" data-i18n="cpu">CPU load</span>
       <span class="t-big" id="t-cpu">—</span>
       <span class="t-small" id="t-cpu-sub"></span>
     </div>
     <div class="t-stat">
-      <span class="t-label" id="t-mem-label">Memory</span>
+      <span class="t-label" id="t-mem-label" data-i18n="memory">Memory</span>
       <span class="t-big" id="t-mem">—</span>
       <span class="t-small" id="t-mem-sub"></span>
     </div>
@@ -41,16 +41,16 @@
   <ul class="t-alerts" id="t-alerts" hidden></ul>
 
   <dl class="t-facts">
-    <div><dt>Uptime</dt><dd id="t-uptime">—</dd></div>
-    <div><dt>Last cleanup</dt><dd id="t-last">—</dd></div>
+    <div><dt data-i18n="uptime">Uptime</dt><dd id="t-uptime">—</dd></div>
+    <div><dt data-i18n="lastClean">Last cleanup</dt><dd id="t-last">—</dd></div>
   </dl>
 </main>
 
 <footer class="t-foot">
   <div class="t-actions native-only">
-    <button class="btn primary" id="t-scan" type="button">Scan Now</button>
-    <button class="btn" id="t-open" type="button">Open G-Care</button>
-    <button class="btn" id="t-quit" type="button">Quit</button>
+    <button class="btn primary" id="t-scan" type="button" data-i18n="scanNow">Scan Now</button>
+    <button class="btn" id="t-open" type="button" data-i18n="open">Open G-Care</button>
+    <button class="btn" id="t-quit" type="button" data-i18n="quit">Quit</button>
   </div>
   <span class="gz-mark">© GRAY ZONE</span>
 </footer>

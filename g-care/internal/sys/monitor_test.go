@@ -117,6 +117,9 @@ func TestMonitorHealthTextAndSince(t *testing.T) {
 	if alerts[0].Since.IsZero() || alerts[0].Since.After(clock.t) {
 		t.Fatalf("Since not from the injected clock: %v", alerts[0].Since)
 	}
+	if a := alerts[0]; a.Kind != AlertDisk || a.Name != "Macintosh HD" || a.Pct != 91 {
+		t.Fatalf("structured fields: %+v", a)
+	}
 }
 
 func TestMonitorTextRefreshKeepsID(t *testing.T) {
@@ -126,7 +129,7 @@ func TestMonitorTextRefreshKeepsID(t *testing.T) {
 	_, a1, _ := m.Latest()
 	m.Tick()
 	_, a2, _ := m.Latest()
-	if a1[0].ID != a2[0].ID || a2[0].Text != "Macintosh HD is 93% full" {
+	if a1[0].ID != a2[0].ID || a2[0].Text != "Macintosh HD is 93% full" || a2[0].Pct != 93 || a2[0].Kind != AlertDisk {
 		t.Fatalf("%+v -> %+v", a1, a2)
 	}
 }
@@ -151,6 +154,9 @@ func TestMonitorMemoryPressure(t *testing.T) {
 	_, alerts, _ := m.Latest()
 	if len(alerts) != 1 || alerts[0].Level != LevelWarn || !strings.HasPrefix(alerts[0].ID, "memory:warn:") {
 		t.Fatalf("warn: %+v", alerts)
+	}
+	if a := alerts[0]; a.Kind != AlertMemory || a.Name != "" || a.Pct != 0 || a.Text != "Memory pressure is high" {
+		t.Fatalf("memory alert fields: %+v", a)
 	}
 	warnID := alerts[0].ID
 	m.Tick()

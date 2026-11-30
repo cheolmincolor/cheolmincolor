@@ -32,10 +32,567 @@ function icon(name, cls) {
   return svg;
 }
 
-const nf = new Intl.NumberFormat('en-US');
+// ── language ────────────────────────────────────────────────────────────
+//
+// Every user-visible string lives here. A value is either a string with
+// {placeholders}, or {one, other} for an English plural (Korean has no
+// plural forms: "{n}개 항목"). Module names, descriptions and item notes
+// come from the engine in English and are localized by id / by matching
+// the note; the engine text is the fallback.
+
+const STRINGS = {
+  en: {
+    'tagline': 'Watch · Clean · Keep the Mac tidy',
+    'nav.screens': 'Screens',
+    'nav.dashboard': 'Dashboard',
+    'nav.clean': 'Clean',
+    'nav.history': 'History',
+    'nav.settings': 'Settings',
+    'scanNow': 'Scan Now',
+    'update.ready': 'Update ready',
+    'update.readyV': 'Update {v} ready',
+    'update.availableV': 'Update {v} available',
+    'update.clickDownload': 'Click to download it',
+    'update.downloadingV': 'Downloading {v}',
+
+    'health.waiting': 'Waiting for the first reading',
+    'health.fine': 'Everything looks fine',
+    'health.more': '+{n} more',
+    'alert.disk': '{name} is {pct}% full',
+    'alert.memWarn': 'Memory pressure is high',
+    'alert.memBad': 'Memory pressure is critical',
+    'sampled': 'sampled {ago}',
+    'since': 'since {when}',
+    'ago.s': '{n} s ago',
+    'ago.min': '{n} min ago',
+    'ago.h': '{n} h ago',
+    'ago.d': '{n} d ago',
+    'uptime.dh': '{d} d {h} h',
+    'uptime.hm': '{h} h {m} m',
+    'uptime.m': '{m} m',
+    'dur.s': '{s}s',
+    'dur.ms': '{m}m {s}s',
+    'dur.hm': '{h}h {m}m',
+
+    'fda.text': 'Some folders could not be read. Allow G-Care in System Settings › Privacy & Security › Full Disk Access to include them.',
+    'fda.open': 'Open System Settings',
+
+    'card.system': 'System',
+    'card.external': 'External',
+    'card.used': 'used',
+    'card.ofTotal': '{used} of {total}',
+    'card.free': '{n} free',
+    'card.disks': 'Disks',
+    'card.memory': 'Memory',
+    'card.pressureBad': 'Pressure critical',
+    'card.pressureWarn': 'Pressure raised',
+    'card.pressureOK': 'Pressure normal',
+    'card.cpu': 'CPU load',
+    'card.oneMin': '1 min',
+    'card.loadOnCores': '{load} on {cores}',
+    'card.fiveMin': '5 min {v}',
+    'card.fifteenMin': '15 min {v}',
+    'card.uptime': 'Uptime',
+    'card.lastClean': 'Last cleanup',
+    'card.noneYet': 'None yet',
+    'card.view': 'View',
+    'card.nothingCleaned': 'Nothing has been cleaned up on this Mac yet.',
+    'dash.scan': 'Scan for Junk',
+    'dash.hint': 'Nothing is removed without showing you the list first. Items go to the Trash.',
+
+    'bar.cleaning': 'Cleaning up · {done} of {total}',
+    'bar.scanningPath': 'Scanning {path}…',
+    'bar.scanning': 'Scanning…',
+    'bar.connecting': 'Connecting…',
+    'bar.watchingWait': 'Watching · waiting for the first reading',
+    'bar.watching': 'Watching · sampled {ago}',
+    'bar.disk': 'Disk ',
+    'bar.memory': ' · Memory ',
+
+    'mod.caches': 'App caches',
+    'mod.caches.desc': "Contents of each app's cache folder. Apps rebuild them as needed.",
+    'mod.logs': 'Logs',
+    'mod.logs.desc': 'Log files and folders written by apps.',
+    'mod.installers': 'Old installers',
+    'mod.installers.desc': 'Disk images, packages and archives in Downloads older than the set number of days.',
+    'mod.devcaches': 'Developer caches',
+    'mod.devcaches.desc': 'Xcode DerivedData, simulator caches and the Homebrew, npm, Yarn, pnpm, pip, Go and Cargo caches.',
+    'mod.trash': 'Trash',
+    'mod.trash.desc': 'What is in the Trash. Emptying it cannot be undone.',
+    'note.contents': 'Contents only; the folder is kept',
+    'note.contentsShort': 'contents only',
+    'note.trash': 'Emptied, not moved, by the Finder, together with the Trash of every other volume. This cannot be undone.',
+    'note.trashShort': 'emptied',
+    'note.recent': 'recent',
+    'note.recentWhy': 'Changed in the last day: an app may still be using it',
+
+    'modules.title': 'Modules',
+    'modules.aria': 'Cleanup modules',
+    'modules.included': 'Included in the next scan',
+    'modules.notScanned': 'Not scanned',
+    'modules.scanAria': 'Scan {name}',
+    'modules.nothing': 'nothing',
+    'modules.permWhy': 'Deleted permanently (see Settings)',
+    'modules.perm': 'permanent',
+    'modules.emptyTrash': 'Empty Trash',
+    'modules.inTrash': '{bytes} in the Trash',
+    'modules.trashEmpty': 'The Trash is empty',
+    'modules.sizeAfterScan': 'Size known after a scan',
+    'modules.denied': '{folders} could not be read',
+
+    'idle.title': 'Find what can go',
+    'idle.text': 'G-Care lists every item before anything is moved. Switch modules on or off on the left.',
+    'idle.scan': 'Scan',
+    'scan.failed': 'The scan failed.',
+    'scan.phase': 'Scanning…',
+    'scan.stats': '{items} · {bytes} · module {i} of {total}',
+    'scan.cancel': 'Cancel',
+
+    'results.canGo': '{bytes} can go',
+    'results.nothing': 'Nothing to clean up',
+    'results.sub': '{items} · {modules} · {when}',
+    'results.nothingSub': 'The modules switched on found nothing to remove. Scanned {when}.',
+    'results.selectSafe': 'Select safe items',
+    'results.scanAgain': 'Scan Again',
+    'results.selectAllIn': 'Select all in {name}',
+    'results.notReadable': '{folders} not readable',
+    'results.select': 'Select {name}',
+    'results.nothingReadable': 'Nothing readable was found.',
+    'results.nothingFound': 'Nothing found.',
+    'results.problems': '{problems} while reading: {err}',
+    'results.selected': '{items} selected · {bytes}',
+    'results.noneSelected': 'Nothing selected',
+    'results.deletePermN': 'Delete {items} permanently',
+    'results.moveToTrash': 'Move to Trash',
+
+    'confirm.deleteQ': 'Delete {items} permanently?',
+    'confirm.moveQ': 'Move {items} to the Trash?',
+    'confirm.title': 'Move to the Trash?',
+    'confirm.sum': '{bytes} in {items}',
+    'confirm.line': '{name} · {items}',
+    'confirm.deletedPerm': 'deleted permanently',
+    'confirm.noteAllPerm': 'They are deleted at once and cannot be put back.',
+    'confirm.noteSomePerm': 'Items from {names} are deleted permanently. The rest go to the Trash, where you can put them back.',
+    'confirm.noteTrash': 'Items go to the Trash. You can put them back.',
+    'confirm.deletePerm': 'Delete Permanently',
+    'dlg.cancel': 'Cancel',
+    'dlg.close': 'Close',
+
+    'apply.deleting': 'Deleting…',
+    'apply.moving': 'Moving to the Trash…',
+    'apply.stats': '{done} of {items} · {bytes}',
+    'applied.stopped': 'Cleanup stopped',
+    'applied.nothing': 'Nothing could be removed',
+    'applied.deleted': 'Deleted {items}',
+    'applied.moved': 'Moved {items} to the Trash',
+    'applied.cleaned': 'Cleaned up {items}',
+    'applied.failedPart': '{items} could not be removed · ',
+    'applied.freed': '{bytes} freed',
+    'applied.onceEmptied': ' once the Trash is emptied',
+    'applied.factTrashed': 'Moved to Trash',
+    'applied.factDeleted': 'Deleted',
+    'applied.factFailed': 'Failed',
+    'applied.factFreed': 'Freed',
+    'applied.errorsTitle': '{items} could not be removed',
+    'applied.unknownError': 'Unknown error',
+    'applied.reveal': 'Reveal',
+    'applied.done': 'Done',
+
+    'trash.title': 'Empty the Trash?',
+    'trash.all': 'Everything in the Trash is deleted.',
+    'trash.inTrash': '{bytes} in the Trash',
+    'trash.empty': 'The Trash is empty.',
+    'trash.note': 'Everything in the Trash is deleted for good. This cannot be undone.',
+    'trash.go': 'Empty Trash',
+    'trash.emptied': 'Emptied the Trash · {bytes}',
+
+    'history.sub': 'Every cleanup G-Care has done, newest first.',
+    'history.empty': 'No history yet. Finished cleanups appear here.',
+    'history.toTrash': '{bytes} to Trash',
+    'history.deletedPerm': '{items} deleted permanently',
+    'history.cleaned': 'Cleaned {modules} · {what}',
+    'history.nothingRemoved': 'nothing removed',
+    'history.failedPart': '{items} failed · ',
+    'history.noDetails': 'No details were kept.',
+
+    'settings.sub': 'Saved as you change them.',
+    'settings.general': 'General',
+    'settings.language': 'Language',
+    'settings.languageWhy': 'The language of G-Care’s screens, menus and notifications.',
+    'lang.system': 'System (follows macOS)',
+    'lang.en': 'English',
+    'lang.ko': '한국어',
+    'settings.watching': 'Watching',
+    'settings.diskWarn': 'Disk warning level',
+    'settings.diskWarnWhy': 'A volume this full shows a warning and a notification.',
+    'settings.diskBad': 'Disk critical level',
+    'settings.diskBadWhy': 'Above the warning level. Alerts clear again 3 points below each level.',
+    'settings.memoryAlerts': 'Memory pressure alerts',
+    'settings.memoryAlertsWhy': 'Notify when macOS reports memory pressure.',
+    'settings.sampleSec': 'Sample interval',
+    'settings.sampleSecWhy': 'How often disk, memory and CPU are read.',
+    'settings.menuBar': 'Menu bar item',
+    'settings.menuBarWhy': 'The figure shown next to the icon in the menu bar.',
+    'menuBar.disk': 'Disk used (fullest volume)',
+    'menuBar.cpu': 'CPU load',
+    'menuBar.memory': 'Memory used',
+    'menuBar.none': 'None',
+    'settings.login': 'Open G-Care at login',
+    'settings.loginWhy': 'Starts quietly in the menu bar.',
+    'settings.cleaning': 'Cleaning',
+    'settings.installerDays': 'Installer age',
+    'settings.installerDaysWhy': 'Disk images, packages and archives in Downloads older than this are listed.',
+    'settings.pctUsed': '{n}% used',
+    'settings.permanent': 'Delete permanently instead of moving to the Trash',
+    'settings.permanentWhy': 'Off, items go to the Trash and can be put back. On, they are gone at once: faster, and nothing to empty later.',
+    'settings.permAria': 'Delete {name} permanently',
+    'settings.updates': 'Updates',
+    'settings.autoUpdate': 'Check for updates automatically',
+    'settings.autoUpdateWhy': 'New versions are downloaded in the background and installed when you quit.',
+    'settings.checkNow': 'Check Now',
+    'settings.noUpdates': 'Updates are not available in this build.',
+    'settings.autoInMenu': 'Switched on or off in the G-Care menu: Check for Updates Automatically.',
+
+    'up.title': 'A new version is available',
+    'up.later': 'Later',
+    'up.restart': 'Restart to Update',
+    'up.checking': 'Checking for updates…',
+    'up.upToDate': 'G-Care is up to date',
+    'up.latest': 'Version {v} is the latest.',
+    'up.ok': 'OK',
+    'up.cannotCheck': 'Could not check for updates',
+    'up.unreachable': 'The update server could not be reached. Check the internet connection, then Try Again.',
+    'up.tryAgain': 'Try Again',
+    'up.download': 'Download',
+    'up.autoOff': 'Automatic updates are off, so it has not been downloaded yet.',
+    'up.downloading': 'Downloading and checking the update…',
+    'up.waitCleanup': 'Wait until the cleanup has finished',
+    'up.hintBusy': 'A cleanup is running — it will be installed after you quit G-Care.',
+    'up.hintLater': 'Choose Later and it installs when you quit G-Care.',
+    'up.installFailed': 'The update could not be installed.',
+    'up.restarting': 'Restarting…',
+
+    'err.lost': 'Lost the connection to G-Care. Check that the app is running — this screen comes back by itself when it reconnects.',
+    'err.expired': 'Session expired.',
+    'err.generic': 'Something went wrong ({code})',
+
+    'n.items': { one: '{n} item', other: '{n} items' },
+    'n.modules': { one: '{n} module', other: '{n} modules' },
+    'n.folders': { one: '{n} folder', other: '{n} folders' },
+    'n.cores': { one: '{n} core', other: '{n} cores' },
+    'n.problems': { one: '{n} problem', other: '{n} problems' },
+    'n.seconds': { one: '{n} second', other: '{n} seconds' },
+    'n.minutes': { one: '{n} minute', other: '{n} minutes' },
+    'n.days': { one: '{n} day', other: '{n} days' },
+    'n.oneYear': '1 year',
+  },
+  ko: {
+    'tagline': '감시 · 정리 · 맥을 깔끔하게',
+    'nav.screens': '화면',
+    'nav.dashboard': '대시보드',
+    'nav.clean': '정리',
+    'nav.history': '기록',
+    'nav.settings': '설정',
+    'scanNow': '지금 스캔',
+    'update.ready': '업데이트 준비됨',
+    'update.readyV': '업데이트 {v} 준비됨',
+    'update.availableV': '업데이트 {v} 사용 가능',
+    'update.clickDownload': '클릭하여 다운로드',
+    'update.downloadingV': '{v} 다운로드 중',
+
+    'health.waiting': '첫 측정을 기다리는 중',
+    'health.fine': '모두 정상입니다',
+    'health.more': '외 {n}개',
+    'alert.disk': '{name} {pct}% 사용 중',
+    'alert.memWarn': '메모리 압박이 높습니다',
+    'alert.memBad': '메모리 압박이 위험 수준입니다',
+    'sampled': '{ago} 측정',
+    'since': '{when}부터',
+    'ago.s': '{n}초 전',
+    'ago.min': '{n}분 전',
+    'ago.h': '{n}시간 전',
+    'ago.d': '{n}일 전',
+    'uptime.dh': '{d}일 {h}시간',
+    'uptime.hm': '{h}시간 {m}분',
+    'uptime.m': '{m}분',
+    'dur.s': '{s}초',
+    'dur.ms': '{m}분 {s}초',
+    'dur.hm': '{h}시간 {m}분',
+
+    'fda.text': '일부 폴더를 읽을 수 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 전체 디스크 접근 권한에서 G-Care를 허용하면 포함됩니다.',
+    'fda.open': '시스템 설정 열기',
+
+    'card.system': '시스템',
+    'card.external': '외장',
+    'card.used': '사용',
+    'card.ofTotal': '{total} 중 {used}',
+    'card.free': '{n} 남음',
+    'card.disks': '디스크',
+    'card.memory': '메모리',
+    'card.pressureBad': '압박 위험',
+    'card.pressureWarn': '압박 높음',
+    'card.pressureOK': '압박 정상',
+    'card.cpu': 'CPU 부하',
+    'card.oneMin': '1분',
+    'card.loadOnCores': '{cores} 기준 {load}',
+    'card.fiveMin': '5분 {v}',
+    'card.fifteenMin': '15분 {v}',
+    'card.uptime': '가동 시간',
+    'card.lastClean': '마지막 정리',
+    'card.noneYet': '아직 없음',
+    'card.view': '보기',
+    'card.nothingCleaned': '이 맥에서 아직 정리한 항목이 없습니다.',
+    'dash.scan': '쓸모없는 파일 찾기',
+    'dash.hint': '목록을 먼저 보여 드리기 전에는 아무것도 제거하지 않습니다. 항목은 휴지통으로 이동합니다.',
+
+    'bar.cleaning': '정리 중 · {total} 중 {done}',
+    'bar.scanningPath': '{path} 스캔 중…',
+    'bar.scanning': '스캔 중…',
+    'bar.connecting': '연결 중…',
+    'bar.watchingWait': '감시 중 · 첫 측정 대기',
+    'bar.watching': '감시 중 · {ago} 측정',
+    'bar.disk': '디스크 ',
+    'bar.memory': ' · 메모리 ',
+
+    'mod.caches': '앱 캐시',
+    'mod.caches.desc': '각 앱의 캐시 폴더 내용입니다. 앱이 필요할 때 다시 만듭니다.',
+    'mod.logs': '로그',
+    'mod.logs.desc': '앱이 기록한 로그 파일과 폴더입니다.',
+    'mod.installers': '오래된 설치 파일',
+    'mod.installers.desc': '다운로드 폴더에서 설정한 일수보다 오래된 디스크 이미지, 패키지, 압축 파일입니다.',
+    'mod.devcaches': '개발 캐시',
+    'mod.devcaches.desc': 'Xcode DerivedData, 시뮬레이터 캐시, 그리고 Homebrew, npm, Yarn, pnpm, pip, Go, Cargo 캐시입니다.',
+    'mod.trash': '휴지통',
+    'mod.trash.desc': '휴지통에 있는 항목입니다. 비우면 되돌릴 수 없습니다.',
+    'note.contents': '내용만 삭제하고 폴더는 유지합니다',
+    'note.contentsShort': '내용만',
+    'note.trash': 'Finder가 다른 모든 볼륨의 휴지통과 함께 이동하지 않고 비웁니다. 되돌릴 수 없습니다.',
+    'note.trashShort': '비움',
+    'note.recent': '최근',
+    'note.recentWhy': '지난 하루 사이 변경됨: 앱이 아직 사용 중일 수 있습니다',
+
+    'modules.title': '모듈',
+    'modules.aria': '정리 모듈',
+    'modules.included': '다음 스캔에 포함',
+    'modules.notScanned': '스캔 안 함',
+    'modules.scanAria': '{name} 스캔',
+    'modules.nothing': '없음',
+    'modules.permWhy': '영구 삭제됨 (설정 참조)',
+    'modules.perm': '영구 삭제',
+    'modules.emptyTrash': '휴지통 비우기',
+    'modules.inTrash': '휴지통에 {bytes}',
+    'modules.trashEmpty': '휴지통이 비어 있습니다',
+    'modules.sizeAfterScan': '스캔 후 크기 표시',
+    'modules.denied': '{folders}를 읽을 수 없음',
+
+    'idle.title': '쓸모없는 파일 찾기',
+    'idle.text': 'G-Care는 항목을 옮기기 전에 모두 목록으로 보여 줍니다. 왼쪽에서 모듈을 켜거나 끄세요.',
+    'idle.scan': '스캔',
+    'scan.failed': '스캔에 실패했습니다.',
+    'scan.phase': '스캔 중…',
+    'scan.stats': '{items} · {bytes} · 모듈 {total} 중 {i}',
+    'scan.cancel': '취소',
+
+    'results.canGo': '{bytes} 정리 가능',
+    'results.nothing': '정리할 항목 없음',
+    'results.sub': '{items} · {modules} · {when}',
+    'results.nothingSub': '켜 둔 모듈에서 제거할 항목을 찾지 못했습니다. {when} 스캔함.',
+    'results.selectSafe': '안전한 항목 선택',
+    'results.scanAgain': '다시 스캔',
+    'results.selectAllIn': '{name} 모두 선택',
+    'results.notReadable': '{folders} 읽기 불가',
+    'results.select': '{name} 선택',
+    'results.nothingReadable': '읽을 수 있는 항목이 없습니다.',
+    'results.nothingFound': '찾은 항목이 없습니다.',
+    'results.problems': '읽는 동안 문제 {problems}: {err}',
+    'results.selected': '{items} 선택 · {bytes}',
+    'results.noneSelected': '선택된 항목 없음',
+    'results.deletePermN': '{items} 영구 삭제',
+    'results.moveToTrash': '휴지통으로 이동',
+
+    'confirm.deleteQ': '{items}을 영구 삭제할까요?',
+    'confirm.moveQ': '{items}을 휴지통으로 이동할까요?',
+    'confirm.title': '휴지통으로 이동할까요?',
+    'confirm.sum': '{items} · {bytes}',
+    'confirm.line': '{name} · {items}',
+    'confirm.deletedPerm': '영구 삭제',
+    'confirm.noteAllPerm': '즉시 삭제되며 되돌릴 수 없습니다.',
+    'confirm.noteSomePerm': '{names}의 항목은 영구 삭제됩니다. 나머지는 휴지통으로 이동하며 되돌릴 수 있습니다.',
+    'confirm.noteTrash': '항목은 휴지통으로 이동하며 되돌릴 수 있습니다.',
+    'confirm.deletePerm': '영구 삭제',
+    'dlg.cancel': '취소',
+    'dlg.close': '닫기',
+
+    'apply.deleting': '삭제 중…',
+    'apply.moving': '휴지통으로 이동 중…',
+    'apply.stats': '{items} 중 {done} · {bytes}',
+    'applied.stopped': '정리 중단됨',
+    'applied.nothing': '제거한 항목 없음',
+    'applied.deleted': '{items} 삭제됨',
+    'applied.moved': '{items} 휴지통으로 이동됨',
+    'applied.cleaned': '{items} 정리됨',
+    'applied.failedPart': '{items} 제거 실패 · ',
+    'applied.freed': '{bytes} 확보',
+    'applied.onceEmptied': ' (휴지통을 비우면)',
+    'applied.factTrashed': '휴지통으로 이동',
+    'applied.factDeleted': '삭제',
+    'applied.factFailed': '실패',
+    'applied.factFreed': '확보',
+    'applied.errorsTitle': '{items}을 제거할 수 없음',
+    'applied.unknownError': '알 수 없는 오류',
+    'applied.reveal': 'Finder에서 보기',
+    'applied.done': '완료',
+
+    'trash.title': '휴지통을 비울까요?',
+    'trash.all': '휴지통의 모든 항목이 삭제됩니다.',
+    'trash.inTrash': '휴지통에 {bytes}',
+    'trash.empty': '휴지통이 비어 있습니다.',
+    'trash.note': '휴지통의 모든 항목이 영구 삭제됩니다. 되돌릴 수 없습니다.',
+    'trash.go': '휴지통 비우기',
+    'trash.emptied': '휴지통 비움 · {bytes}',
+
+    'history.sub': 'G-Care가 수행한 모든 정리, 최신순.',
+    'history.empty': '아직 기록이 없습니다. 완료된 정리가 여기에 표시됩니다.',
+    'history.toTrash': '{bytes} 휴지통으로',
+    'history.deletedPerm': '{items} 영구 삭제',
+    'history.cleaned': '{modules} 정리 · {what}',
+    'history.nothingRemoved': '제거한 항목 없음',
+    'history.failedPart': '{items} 실패 · ',
+    'history.noDetails': '세부 내용이 남아 있지 않습니다.',
+
+    'settings.sub': '변경하면 바로 저장됩니다.',
+    'settings.general': '일반',
+    'settings.language': '언어',
+    'settings.languageWhy': 'G-Care의 화면, 메뉴, 알림에 쓰는 언어입니다.',
+    'lang.system': '시스템 설정 따름',
+    'lang.en': 'English',
+    'lang.ko': '한국어',
+    'settings.watching': '감시',
+    'settings.diskWarn': '디스크 경고 수준',
+    'settings.diskWarnWhy': '볼륨이 이만큼 차면 경고와 알림을 표시합니다.',
+    'settings.diskBad': '디스크 위험 수준',
+    'settings.diskBadWhy': '경고 수준보다 높아야 합니다. 알림은 각 수준보다 3포인트 아래로 내려가면 해제됩니다.',
+    'settings.memoryAlerts': '메모리 압박 알림',
+    'settings.memoryAlertsWhy': 'macOS가 메모리 압박을 보고하면 알립니다.',
+    'settings.sampleSec': '측정 간격',
+    'settings.sampleSecWhy': '디스크, 메모리, CPU를 읽는 주기입니다.',
+    'settings.menuBar': '메뉴 막대 항목',
+    'settings.menuBarWhy': '메뉴 막대 아이콘 옆에 표시할 수치입니다.',
+    'menuBar.disk': '디스크 사용량 (가장 찬 볼륨)',
+    'menuBar.cpu': 'CPU 부하',
+    'menuBar.memory': '메모리 사용량',
+    'menuBar.none': '없음',
+    'settings.login': '로그인 시 실행',
+    'settings.loginWhy': '메뉴 막대에서 조용히 시작합니다.',
+    'settings.cleaning': '정리',
+    'settings.installerDays': '설치 파일 보관 기간',
+    'settings.installerDaysWhy': '다운로드 폴더에서 이보다 오래된 디스크 이미지, 패키지, 압축 파일을 표시합니다.',
+    'settings.pctUsed': '{n}% 사용',
+    'settings.permanent': '휴지통으로 이동하지 않고 영구 삭제',
+    'settings.permanentWhy': '끄면 항목이 휴지통으로 이동하며 되돌릴 수 있습니다. 켜면 즉시 삭제됩니다. 더 빠르고, 나중에 비울 필요가 없습니다.',
+    'settings.permAria': '{name} 영구 삭제',
+    'settings.updates': '업데이트',
+    'settings.autoUpdate': '자동으로 업데이트 확인',
+    'settings.autoUpdateWhy': '새 버전을 백그라운드에서 다운로드하고 종료할 때 설치합니다.',
+    'settings.checkNow': '지금 확인',
+    'settings.noUpdates': '이 빌드에서는 업데이트를 사용할 수 없습니다.',
+    'settings.autoInMenu': 'G-Care 메뉴의 ‘자동으로 업데이트 확인’에서 켜거나 끕니다.',
+
+    'up.title': '새 버전이 있습니다',
+    'up.later': '나중에',
+    'up.restart': '재시동하여 업데이트',
+    'up.checking': '업데이트 확인 중…',
+    'up.upToDate': 'G-Care가 최신 버전입니다',
+    'up.latest': '{v} 버전이 최신입니다.',
+    'up.ok': '확인',
+    'up.cannotCheck': '업데이트를 확인할 수 없음',
+    'up.unreachable': '업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요.',
+    'up.tryAgain': '다시 시도',
+    'up.download': '다운로드',
+    'up.autoOff': '자동 업데이트가 꺼져 있어 아직 다운로드하지 않았습니다.',
+    'up.downloading': '업데이트를 다운로드하고 확인하는 중…',
+    'up.waitCleanup': '정리가 끝날 때까지 기다리세요',
+    'up.hintBusy': '정리가 진행 중입니다. G-Care를 종료하면 설치됩니다.',
+    'up.hintLater': '‘나중에’를 선택하면 G-Care를 종료할 때 설치됩니다.',
+    'up.installFailed': '업데이트를 설치할 수 없습니다.',
+    'up.restarting': '재시동 중…',
+
+    'err.lost': 'G-Care와의 연결이 끊어졌습니다. 앱이 실행 중인지 확인하세요. 다시 연결되면 이 화면은 저절로 돌아옵니다.',
+    'err.expired': '세션이 만료되었습니다.',
+    'err.generic': '문제가 발생했습니다 ({code})',
+
+    'n.items': '{n}개 항목',
+    'n.modules': '{n}개 모듈',
+    'n.folders': '{n}개 폴더',
+    'n.cores': '{n}개 코어',
+    'n.problems': '{n}건',
+    'n.seconds': '{n}초',
+    'n.minutes': '{n}분',
+    'n.days': '{n}일',
+    'n.oneYear': '1년',
+  },
+};
+
+let LANG = 'en';
+
+// resolveLang applies the setting: "ko" / "en" as asked, "system" follows
+// the browser (the desktop app's language, which follows macOS).
+function resolveLang(setting) {
+  if (setting === 'ko' || setting === 'en') return setting;
+  return String(navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+}
+
+const fill = (s, vars) => vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+
+// t(key, vars) is the string for the current language, with {vars} filled
+// in; English when the key is missing in Korean, the key itself if nowhere.
+function t(key, vars) {
+  let s = STRINGS[LANG][key] ?? STRINGS.en[key] ?? key;
+  if (typeof s !== 'string') s = s.other;
+  return fill(s, vars);
+}
+
+// tn(key, vars) is t() as DOM nodes: a {var} named in bold is wrapped in <b>.
+function tn(key, vars, bold) {
+  let s = STRINGS[LANG][key] ?? STRINGS.en[key] ?? key;
+  if (typeof s !== 'string') s = s.other;
+  const out = [];
+  for (const part of s.split(/(\{\w+\})/)) {
+    const m = /^\{(\w+)\}$/.exec(part);
+    if (!m) { if (part) out.push(part); continue; }
+    const v = m[1] in vars ? vars[m[1]] : part;
+    out.push(bold && bold.includes(m[1]) ? h('b', {}, v) : v);
+  }
+  return out;
+}
+
+// Module names, descriptions and item notes: the engine's English, or the
+// dictionary's wording for the known ids and notes.
+const modName = (m) => (m && STRINGS[LANG]['mod.' + m.id]) || (m && m.name) || '';
+const modDesc = (m) => (m && STRINGS[LANG]['mod.' + m.id + '.desc']) || (m && m.description) || '';
+function noteText(note) {
+  if (/^Contents only/i.test(note)) return t('note.contents');
+  if (/^Emptied, not moved/i.test(note)) return LANG === 'ko' ? t('note.trash') : note;
+  return note;
+}
+
+// ── numbers, bytes and times ────────────────────────────────────────────
+
+let nf, dfLong, dfDay;
+function buildFormatters() {
+  const loc = LANG === 'ko' ? 'ko-KR' : 'en-US';
+  nf = new Intl.NumberFormat(loc);
+  dfLong = new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  dfDay = new Intl.DateTimeFormat(loc, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+buildFormatters();
 const num = (n) => nf.format(n || 0);
-// plural(3, 'item') → "3 items"
-const plural = (n, word, many) => num(n) + ' ' + (n === 1 ? word : many || word + 's');
+// plural(3, 'items') → "3 items" / "3개 항목"
+function plural(n, key) {
+  const v = STRINGS[LANG]['n.' + key] ?? STRINGS.en['n.' + key];
+  const s = typeof v === 'string' ? v : (n === 1 ? v.one : v.other);
+  return fill(s, { n: num(n) });
+}
 
 function fmtBytes(n) {
   n = Number(n) || 0;
@@ -48,31 +605,29 @@ function fmtBytes(n) {
 
 function fmtDur(sec) {
   sec = Math.max(0, Math.round(sec));
-  if (sec < 60) return sec + 's';
-  if (sec < 3600) return Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
-  return Math.floor(sec / 3600) + 'h ' + Math.floor((sec % 3600) / 60) + 'm';
+  if (sec < 60) return t('dur.s', { s: sec });
+  if (sec < 3600) return t('dur.ms', { m: Math.floor(sec / 60), s: sec % 60 });
+  return t('dur.hm', { h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60) });
 }
 
 // Uptime in the units people use for it: "3 h 12 m", "5 d 4 h".
 function fmtUptime(sec) {
   sec = Math.max(0, Math.round(sec));
   const d = Math.floor(sec / 86400), hh = Math.floor((sec % 86400) / 3600), mm = Math.floor((sec % 3600) / 60);
-  if (d > 0) return d + ' d ' + hh + ' h';
-  if (hh > 0) return hh + ' h ' + mm + ' m';
-  return mm + ' m';
+  if (d > 0) return t('uptime.dh', { d, h: hh });
+  if (hh > 0) return t('uptime.hm', { h: hh, m: mm });
+  return t('uptime.m', { m: mm });
 }
 
 // "12 s ago", "3 min ago", "2 h ago"
 function fmtAgo(iso) {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  if (s < 60) return s + ' s ago';
-  if (s < 3600) return Math.floor(s / 60) + ' min ago';
-  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
-  return Math.floor(s / 86400) + ' d ago';
+  if (s < 60) return t('ago.s', { n: s });
+  if (s < 3600) return t('ago.min', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('ago.h', { n: Math.floor(s / 3600) });
+  return t('ago.d', { n: Math.floor(s / 86400) });
 }
 
-const dfLong = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
-const dfDay = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 const fmtWhen = (iso) => dfLong.format(new Date(iso));
 
 // The home folder is written as "~" the way the Finder's path bar does.
@@ -127,16 +682,16 @@ async function api(path, body) {
   try {
     res = await fetch(path, opt);
   } catch (e) {
-    block('Lost the connection to G-Care. Check that the app is running — this screen comes back by itself when it reconnects.');
+    block(t('err.lost'));
     throw e;
   }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) {
-    block(data.error || 'Session expired.');
+    block(data.error || t('err.expired'));
     throw new Error('unauthorized');
   }
   unblock();
-  if (!res.ok) throw new Error(data.error || 'Something went wrong (' + res.status + ')');
+  if (!res.ok) throw new Error(data.error || t('err.generic', { code: res.status }));
   return data;
 }
 
@@ -158,6 +713,10 @@ const modById = (id) => state.modules.find((m) => m.id === id);
 
 // ── navigation ──────────────────────────────────────────────────────────
 
+function setTitle() {
+  document.title = state.screen === 'dashboard' ? 'G-Care' : 'G-Care — ' + t('nav.' + state.screen);
+}
+
 function showScreen(name) {
   state.screen = name;
   $('app').dataset.screen = name;
@@ -165,7 +724,7 @@ function showScreen(name) {
   for (const b of document.querySelectorAll('.nav')) {
     if (b.dataset.screen === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  document.title = name === 'dashboard' ? 'G-Care' : 'G-Care — ' + { clean: 'Clean', history: 'History', settings: 'Settings' }[name];
+  setTitle();
   if (name === 'history') loadHistory();
   if (name === 'settings') renderSettings();
   if (name === 'dashboard') pollStatus();
@@ -190,6 +749,22 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 const levelIcon = (level) => level === 'bad' || level === 'warn' ? 'alert' : 'check';
 
+// alertText words an alert from its kind, name and percentage; the
+// engine's English text is the fallback for anything else.
+function alertText(a) {
+  if (a.kind === 'disk') return t('alert.disk', { name: a.name, pct: a.pct });
+  if (a.kind === 'memory') return t(a.level === 'bad' ? 'alert.memBad' : 'alert.memWarn');
+  return a.text || '';
+}
+
+function healthText(health, first) {
+  if (first) return t('health.waiting');
+  if (!health.kind) return health.level === 'ok' || !health.text ? t('health.fine') : health.text;
+  let s = alertText(health);
+  if (health.more > 0) s += ' (' + t('health.more', { n: health.more }) + ')';
+  return s;
+}
+
 function renderStatus() {
   const st = state.status;
   if (!st) return;
@@ -197,59 +772,59 @@ function renderStatus() {
   const first = !st.disks || !st.disks.length;
   $('health').dataset.level = first ? 'wait' : health.level;
   $('health-icon').setAttribute('href', '#i-' + (first ? 'clock' : levelIcon(health.level)));
-  $('health-text').textContent = health.text || (first ? 'Waiting for the first reading' : 'Everything looks fine');
-  $('health-when').textContent = first ? '' : 'sampled ' + fmtAgo(st.at);
+  $('health-text').textContent = healthText(health, first);
+  $('health-when').textContent = first ? '' : t('sampled', { ago: fmtAgo(st.at) });
 
   $('fda-banner').hidden = st.fullDiskAccess !== 'missing';
 
   const alerts = st.alerts || [];
   $('alerts').hidden = !alerts.length;
-  $('alerts').replaceChildren(...alerts.map((a) => h('li', { 'data-level': a.level }, icon('alert'), h('span', {}, a.text), h('span', { class: 'when' }, 'since ' + fmtWhen(a.since)))));
+  $('alerts').replaceChildren(...alerts.map((a) => h('li', { 'data-level': a.level }, icon('alert'), h('span', {}, alertText(a)), h('span', { class: 'when' }, t('since', { when: fmtWhen(a.since) })))));
 
   const cards = [];
   for (const d of st.disks || []) {
     const card = h('div', { class: 'card', 'data-level': d.level },
-      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name', title: d.path }, d.name), d.name === 'System' ? null : h('span', { class: 'card-kind' }, d.kind === 'system' ? 'System' : 'External'), icon(levelIcon(d.level), 'st ' + d.level)),
-      h('div', { class: 'card-big' }, d.pct + '%', h('small', {}, 'used')),
+      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name', title: d.path }, d.name), d.name === 'System' ? null : h('span', { class: 'card-kind' }, t(d.kind === 'system' ? 'card.system' : 'card.external')), icon(levelIcon(d.level), 'st ' + d.level)),
+      h('div', { class: 'card-big' }, d.pct + '%', h('small', {}, t('card.used'))),
       h('div', { class: 'bar' }, h('div', { class: 'fill' })),
-      h('div', { class: 'card-sub' }, h('span', {}, h('b', {}, fmtBytes(d.used)), ' of ' + fmtBytes(d.total)), h('span', {}, fmtBytes(d.free) + ' free')));
+      h('div', { class: 'card-sub' }, h('span', {}, tn('card.ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }, ['used'])), h('span', {}, t('card.free', { n: fmtBytes(d.free) }))));
     card.querySelector('.fill').style.width = Math.max(0, Math.min(100, d.pct)) + '%';
     cards.push(card);
   }
   if (first) {
     cards.push(h('div', { class: 'card' },
-      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name' }, 'Disks')),
+      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name' }, t('card.disks'))),
       h('div', { class: 'card-big' }, '—'),
       h('div', { class: 'bar wait' }, h('div', { class: 'fill' })),
-      h('div', { class: 'card-sub' }, 'Waiting for the first reading')));
+      h('div', { class: 'card-sub' }, t('health.waiting'))));
   }
   const m = st.memory || {};
   const pLevel = m.pressure === 'critical' ? 'bad' : m.pressure === 'warn' ? 'warn' : 'ok';
-  const pText = m.pressure === 'critical' ? 'Pressure critical' : m.pressure === 'warn' ? 'Pressure raised' : 'Pressure normal';
+  const pText = t(m.pressure === 'critical' ? 'card.pressureBad' : m.pressure === 'warn' ? 'card.pressureWarn' : 'card.pressureOK');
   const mem = h('div', { class: 'card', 'data-level': pLevel },
-    h('div', { class: 'card-head' }, icon('memory'), h('span', { class: 'card-name' }, 'Memory'), icon(levelIcon(pLevel), 'st ' + pLevel)),
-    h('div', { class: 'card-big' }, first ? '—' : m.pct + '%', h('small', {}, 'used')),
+    h('div', { class: 'card-head' }, icon('memory'), h('span', { class: 'card-name' }, t('card.memory')), icon(levelIcon(pLevel), 'st ' + pLevel)),
+    h('div', { class: 'card-big' }, first ? '—' : m.pct + '%', h('small', {}, t('card.used'))),
     h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
-    h('div', { class: 'card-sub' }, first ? 'Waiting for the first reading' : [h('span', {}, h('b', {}, fmtBytes(m.used)), ' of ' + fmtBytes(m.total)), h('span', {}, pText)]));
+    h('div', { class: 'card-sub' }, first ? t('health.waiting') : [h('span', {}, tn('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }, ['used'])), h('span', {}, pText)]));
   if (!first) mem.querySelector('.fill').style.width = Math.max(0, Math.min(100, m.pct)) + '%';
   cards.push(mem);
   const c = st.cpu || {};
   const cpu = h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, icon('cpu'), h('span', { class: 'card-name' }, 'CPU load'), h('span', { class: 'card-kind' }, '1 min')),
-    h('div', { class: 'card-big' }, first ? '—' : c.pct + '%', h('small', {}, first ? '' : (c.load1 ?? 0).toFixed(2) + ' on ' + plural(c.cores, 'core'))),
+    h('div', { class: 'card-head' }, icon('cpu'), h('span', { class: 'card-name' }, t('card.cpu')), h('span', { class: 'card-kind' }, t('card.oneMin'))),
+    h('div', { class: 'card-big' }, first ? '—' : c.pct + '%', h('small', {}, first ? '' : t('card.loadOnCores', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }))),
     h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
-    h('div', { class: 'card-sub' }, first ? 'Waiting for the first reading' : [h('span', {}, '5 min ', h('b', {}, (c.load5 ?? 0).toFixed(2))), h('span', {}, '15 min ', h('b', {}, (c.load15 ?? 0).toFixed(2)))]));
+    h('div', { class: 'card-sub' }, first ? t('health.waiting') : [h('span', {}, tn('card.fiveMin', { v: (c.load5 ?? 0).toFixed(2) }, ['v'])), h('span', {}, tn('card.fifteenMin', { v: (c.load15 ?? 0).toFixed(2) }, ['v']))]));
   if (!first) cpu.querySelector('.fill').style.width = Math.max(0, Math.min(100, c.pct)) + '%';
   cards.push(cpu);
   cards.push(h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, icon('clock'), h('span', { class: 'card-name' }, 'Uptime')),
+    h('div', { class: 'card-head' }, icon('clock'), h('span', { class: 'card-name' }, t('card.uptime'))),
     h('div', { class: 'card-big' }, first ? '—' : fmtUptime(st.uptimeSec)),
-    h('div', { class: 'card-sub' }, first ? 'Waiting for the first reading' : 'since ' + fmtWhen(new Date(Date.now() - st.uptimeSec * 1000).toISOString()))));
+    h('div', { class: 'card-sub' }, first ? t('health.waiting') : t('since', { when: fmtWhen(new Date(Date.now() - st.uptimeSec * 1000).toISOString()) }))));
   const lc = st.lastClean;
   cards.push(h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, icon('broom'), h('span', { class: 'card-name' }, 'Last cleanup')),
-    h('div', { class: 'card-big' }, lc ? fmtBytes(lc.bytes) : 'None yet', lc ? h('small', {}, plural(lc.items, 'item')) : null),
-    h('div', { class: 'card-sub' }, lc ? [h('span', {}, fmtWhen(lc.at)), h('button', { class: 'link', type: 'button', onclick: () => showScreen('history') }, 'View')] : 'Nothing has been cleaned up on this Mac yet.')));
+    h('div', { class: 'card-head' }, icon('broom'), h('span', { class: 'card-name' }, t('card.lastClean'))),
+    h('div', { class: 'card-big' }, lc ? fmtBytes(lc.bytes) : t('card.noneYet'), lc ? h('small', {}, plural(lc.items, 'items')) : null),
+    h('div', { class: 'card-sub' }, lc ? [h('span', {}, fmtWhen(lc.at)), h('button', { class: 'link', type: 'button', onclick: () => showScreen('history') }, t('card.view'))] : t('card.nothingCleaned'))));
   $('dash-cards').replaceChildren(...cards);
   renderStatusBar();
 }
@@ -261,21 +836,21 @@ function renderStatusBar() {
   let left;
   if (state.apply && state.apply.status === 'applying') {
     const p = state.apply.progress || {};
-    left = h('span', {}, 'Cleaning up · ', h('b', {}, num(p.done)), ' of ' + num(p.total));
+    left = h('span', {}, tn('bar.cleaning', { done: num(p.done), total: num(p.total) }, ['done']));
   } else if (state.scan && state.scan.status === 'scanning') {
     const cur = state.scan.progress && state.scan.progress.current;
-    left = h('span', {}, cur ? 'Scanning ' + tilde(cur) + '…' : 'Scanning…');
+    left = h('span', {}, cur ? t('bar.scanningPath', { path: tilde(cur) }) : t('bar.scanning'));
   } else if (!st) {
-    left = h('span', {}, 'Connecting…');
+    left = h('span', {}, t('bar.connecting'));
   } else if (!st.disks || !st.disks.length) {
-    left = h('span', {}, 'Watching · waiting for the first reading');
+    left = h('span', {}, t('bar.watchingWait'));
   } else {
-    left = h('span', {}, 'Watching · sampled ' + fmtAgo(st.at));
+    left = h('span', {}, t('bar.watching', { ago: fmtAgo(st.at) }));
   }
   $('st-left').replaceChildren(left);
   if (st && st.disks && st.disks.length) {
     const worst = Math.max(...st.disks.map((d) => d.pct));
-    $('st-right').replaceChildren(h('span', {}, 'Disk ', h('b', {}, worst + '%'), ' · Memory ', h('b', {}, (st.memory || {}).pct + '%')));
+    $('st-right').replaceChildren(h('span', {}, t('bar.disk'), h('b', {}, worst + '%'), t('bar.memory'), h('b', {}, (st.memory || {}).pct + '%')));
   } else {
     $('st-right').textContent = '';
   }
@@ -299,20 +874,20 @@ function renderModules() {
   $('module-list').replaceChildren(...state.modules.map((m) => {
     const r = moduleResult(m.id);
     const checked = on[m.id] ?? m.defaultOn;
-    const sw = h('label', { class: 'switch', title: checked ? 'Included in the next scan' : 'Not scanned' },
-      h('input', { type: 'checkbox', checked, disabled: busy, 'aria-label': 'Scan ' + m.name, onchange: (e) => {
+    const sw = h('label', { class: 'switch', title: t(checked ? 'modules.included' : 'modules.notScanned') },
+      h('input', { type: 'checkbox', checked, disabled: busy, 'aria-label': t('modules.scanAria', { name: modName(m) }), onchange: (e) => {
         store.set('modulesOn', { ...store.get('modulesOn', {}), [m.id]: e.target.checked });
         renderModules();
       } }), h('span'));
-    const size = r ? h('span', { class: 'm-size' + (r.bytes ? '' : ' empty') }, r.bytes ? fmtBytes(r.bytes) : 'nothing') : null;
+    const size = r ? h('span', { class: 'm-size' + (r.bytes ? '' : ' empty') }, r.bytes ? fmtBytes(r.bytes) : t('modules.nothing')) : null;
     const li = h('li', { class: 'mod' + (checked ? '' : ' off'), 'data-module': m.id }, sw,
-      h('div', { class: 'm-name' }, h('span', {}, m.name), m.permanent ? h('span', { class: 'm-perm', title: 'Deleted permanently (see Settings)' }, icon('alert'), 'permanent') : null, size),
-      h('div', { class: 'm-desc' }, m.description));
+      h('div', { class: 'm-name' }, h('span', {}, modName(m)), m.permanent ? h('span', { class: 'm-perm', title: t('modules.permWhy') }, icon('alert'), t('modules.perm')) : null, size),
+      h('div', { class: 'm-desc' }, modDesc(m)));
     if (m.id === 'trash') {
-      const emptyBtn = h('button', { class: 'btn small', type: 'button', disabled: applyRunning() || (r && !r.bytes), onclick: () => askEmptyTrash(r ? r.bytes : null) }, 'Empty Trash');
-      li.append(h('div', { class: 'm-extra' }, h('span', {}, r ? (r.bytes ? fmtBytes(r.bytes) + ' in the Trash' : 'The Trash is empty') : 'Size known after a scan'), emptyBtn));
+      const emptyBtn = h('button', { class: 'btn small', type: 'button', disabled: applyRunning() || (r && !r.bytes), onclick: () => askEmptyTrash(r ? r.bytes : null) }, t('modules.emptyTrash'));
+      li.append(h('div', { class: 'm-extra' }, h('span', {}, r ? (r.bytes ? t('modules.inTrash', { bytes: fmtBytes(r.bytes) }) : t('modules.trashEmpty')) : t('modules.sizeAfterScan')), emptyBtn));
     } else if (r && r.denied) {
-      li.append(h('div', { class: 'm-extra' }, icon('lock'), h('span', {}, plural(r.denied, 'folder') + ' could not be read')));
+      li.append(h('div', { class: 'm-extra' }, icon('lock'), h('span', {}, t('modules.denied', { folders: plural(r.denied, 'folders') }))));
     }
     return li;
   }));
@@ -423,13 +998,13 @@ function renderClean(full) {
   $('btn-scan-cancel').disabled = !scanRunning();
 
   if (mode === 'idle' && scan && scan.status === 'failed' && full) {
-    $('scan-err').textContent = scan.error || 'The scan failed.';
+    $('scan-err').textContent = scan.error || t('scan.failed');
     $('scan-err').hidden = false;
   }
   if (mode === 'scanning') {
     const p = scan.progress || {};
-    $('scan-phase').textContent = 'Scanning…';
-    $('scan-stats').textContent = plural(p.items, 'item') + ' · ' + fmtBytes(p.bytes) + ' · module ' + Math.min(p.modulesDone + 1, p.modulesTotal) + ' of ' + p.modulesTotal;
+    $('scan-phase').textContent = t('scan.phase');
+    $('scan-stats').textContent = t('scan.stats', { items: plural(p.items, 'items'), bytes: fmtBytes(p.bytes), i: Math.min(p.modulesDone + 1, p.modulesTotal), total: p.modulesTotal });
     $('scan-track').classList.toggle('busy', !p.modulesDone); // nothing to measure against yet
     $('scan-fill').style.width = (p.modulesTotal ? Math.round(p.modulesDone / p.modulesTotal * 100) : 0) + '%';
     $('scan-file').textContent = p.current ? tailPath(tilde(p.current)) : '';
@@ -449,44 +1024,45 @@ function renderResults() {
   const scan = state.scan;
   const items = allItems();
   const total = items.reduce((n, it) => n + it.bytes, 0);
-  $('results-title').textContent = items.length ? fmtBytes(total) + ' can go' : 'Nothing to clean up';
+  const when = fmtWhen(scan.endedAt || scan.startedAt);
+  $('results-title').textContent = items.length ? t('results.canGo', { bytes: fmtBytes(total) }) : t('results.nothing');
   $('results-sub').textContent = items.length
-    ? plural(items.length, 'item') + ' · ' + plural((scan.modules || []).filter((m) => m.id !== 'trash' && m.items && m.items.length).length, 'module') + ' · ' + fmtWhen(scan.endedAt || scan.startedAt)
-    : 'The modules switched on found nothing to remove. Scanned ' + fmtWhen(scan.endedAt || scan.startedAt) + '.';
+    ? t('results.sub', { items: plural(items.length, 'items'), modules: plural((scan.modules || []).filter((m) => m.id !== 'trash' && m.items && m.items.length).length, 'modules'), when })
+    : t('results.nothingSub', { when });
   $('results-err').hidden = true;
   const tables = [];
   for (const m of scan.modules || []) {
     if (m.id === 'trash') continue;
     const its = m.items || [];
     const head = h('header', {});
-    const all = h('input', { type: 'checkbox', 'aria-label': 'Select all in ' + m.name, disabled: !its.length, onchange: (e) => {
+    const all = h('input', { type: 'checkbox', 'aria-label': t('results.selectAllIn', { name: modName(m) }), disabled: !its.length, onchange: (e) => {
       for (const it of its) if (e.target.checked) state.sel.add(it.id); else state.sel.delete(it.id);
       renderSelection();
     } });
-    head.append(all, h('strong', {}, m.name), h('span', { class: 'count' }, plural(its.length, 'item')));
-    if (m.denied) head.append(h('span', { class: 'denied' }, icon('lock'), plural(m.denied, 'folder') + ' not readable'));
+    head.append(all, h('strong', {}, modName(m)), h('span', { class: 'count' }, plural(its.length, 'items')));
+    if (m.denied) head.append(h('span', { class: 'denied' }, icon('lock'), t('results.notReadable', { folders: plural(m.denied, 'folders') })));
     head.append(h('span', { class: 'size' }, fmtBytes(m.bytes)));
     const box = h('div', { class: 'rtable', 'data-module': m.id }, head);
     if (its.length) {
       const tbody = h('tbody', {});
       for (const it of its) {
-        const cb = h('input', { type: 'checkbox', 'aria-label': 'Select ' + it.name, 'data-id': it.id, onchange: (e) => {
+        const cb = h('input', { type: 'checkbox', 'aria-label': t('results.select', { name: it.name }), 'data-id': it.id, onchange: (e) => {
           if (e.target.checked) state.sel.add(it.id); else state.sel.delete(it.id);
           renderSelection();
         } });
         tbody.append(h('tr', { 'data-id': it.id },
           h('td', { class: 'c-check' }, cb),
           h('td', { class: 'c-name' },
-            h('div', { class: 'nm' }, icon(it.kind === 'dir' ? 'folder' : 'file'), h('span', { title: it.name }, it.name), it.note ? h('span', { class: 'note', title: it.note }, shortNote(it.note)) : null, it.safe ? null : h('span', { class: 'note', title: 'Changed in the last day: an app may still be using it' }, 'recent')),
+            h('div', { class: 'nm' }, icon(it.kind === 'dir' ? 'folder' : 'file'), h('span', { title: it.name }, it.name), it.note ? h('span', { class: 'note', title: noteText(it.note) }, shortNote(it.note)) : null, it.safe ? null : h('span', { class: 'note', title: t('note.recentWhy') }, t('note.recent'))),
             h('div', { class: 'pth', title: it.path }, tailPath(tilde(it.path)))),
           h('td', { class: 'c-size' }, fmtBytes(it.bytes)),
           h('td', { class: 'c-mod' }, dfDay.format(new Date(it.modified)))));
       }
       box.append(h('table', {}, h('colgroup', {}, h('col', { class: 'c-check' }), h('col', { class: 'c-name' }), h('col', { class: 'c-size' }), h('col', { class: 'c-mod' })), tbody));
     } else {
-      box.append(h('p', { class: 'none' }, m.denied ? 'Nothing readable was found.' : 'Nothing found.'));
+      box.append(h('p', { class: 'none' }, t(m.denied ? 'results.nothingReadable' : 'results.nothingFound')));
     }
-    if (m.errors && m.errors.length) box.append(h('p', { class: 'errs', title: m.errors.join('\n') }, plural(m.errors.length, 'problem') + ' while reading: ' + m.errors[0]));
+    if (m.errors && m.errors.length) box.append(h('p', { class: 'errs', title: m.errors.join('\n') }, t('results.problems', { problems: plural(m.errors.length, 'problems'), err: m.errors[0] })));
     tables.push(box);
   }
   $('result-tables').replaceChildren(...tables);
@@ -496,8 +1072,8 @@ function renderResults() {
 // The engine's notes are sentences; the badge shows the gist and the
 // tooltip the whole note.
 function shortNote(note) {
-  if (/^Contents only/i.test(note)) return 'contents only';
-  if (/^Emptied, not moved/i.test(note)) return 'emptied';
+  if (/^Contents only/i.test(note)) return t('note.contentsShort');
+  if (/^Emptied, not moved/i.test(note)) return t('note.trashShort');
   return note.length > 24 ? note.slice(0, 22) + '…' : note;
 }
 
@@ -523,9 +1099,9 @@ function renderSelection() {
   $('sel-safe').checked = safe.length > 0 && state.sel.size === safe.length && safe.every((id) => state.sel.has(id));
   const sel = [...state.sel].map((id) => byId.get(id));
   const bytes = sel.reduce((n, it) => n + it.bytes, 0);
-  $('results-count').replaceChildren(sel.length ? h('span', {}, h('b', {}, plural(sel.length, 'item')), ' selected · ', h('b', {}, fmtBytes(bytes))) : 'Nothing selected');
+  $('results-count').replaceChildren(sel.length ? h('span', {}, tn('results.selected', { items: plural(sel.length, 'items'), bytes: fmtBytes(bytes) }, ['items', 'bytes'])) : t('results.noneSelected'));
   const perm = sel.length > 0 && sel.every((it) => (modById(it.module) || {}).permanent);
-  $('apply-label').textContent = perm ? 'Delete ' + plural(sel.length, 'item') + ' permanently' : 'Move to Trash';
+  $('apply-label').textContent = perm ? t('results.deletePermN', { items: plural(sel.length, 'items') }) : t('results.moveToTrash');
   $('apply-warn').hidden = !perm;
   $('btn-apply').disabled = !sel.length || applyRunning();
   $('btn-apply').classList.toggle('primary', true);
@@ -555,22 +1131,22 @@ function askApply() {
   const bytes = sel.reduce((n, it) => n + it.bytes, 0);
   const permMods = [...byMod.keys()].filter((id) => (modById(id) || {}).permanent);
   const allPerm = permMods.length === byMod.size;
-  $('cf-title').textContent = allPerm ? 'Delete ' + plural(sel.length, 'item') + ' permanently?' : 'Move ' + plural(sel.length, 'item') + ' to the Trash?';
-  $('cf-sum').textContent = fmtBytes(bytes) + ' in ' + plural(sel.length, 'item');
+  $('cf-title').textContent = t(allPerm ? 'confirm.deleteQ' : 'confirm.moveQ', { items: plural(sel.length, 'items') });
+  $('cf-sum').textContent = t('confirm.sum', { bytes: fmtBytes(bytes), items: plural(sel.length, 'items') });
   $('cf-list').replaceChildren(...state.modules.filter((m) => byMod.has(m.id)).map((m) => {
     const e = byMod.get(m.id);
-    return h('li', {}, h('span', {}, h('b', {}, m.name), ' · ' + plural(e.n, 'item'), m.permanent ? [' · ', h('span', { class: 'perm' }, icon('alert'), 'deleted permanently')] : null), h('span', {}, fmtBytes(e.bytes)));
+    return h('li', {}, h('span', {}, tn('confirm.line', { name: modName(m), items: plural(e.n, 'items') }, ['name']), m.permanent ? [' · ', h('span', { class: 'perm' }, icon('alert'), t('confirm.deletedPerm'))] : null), h('span', {}, fmtBytes(e.bytes)));
   }));
   const note = $('cf-note');
   note.classList.toggle('warn', allPerm);
   note.textContent = allPerm
-    ? 'They are deleted at once and cannot be put back.'
-    : permMods.length ? 'Items from ' + permMods.map((id) => (modById(id) || {}).name).join(', ') + ' are deleted permanently. The rest go to the Trash, where you can put them back.'
-    : 'Items go to the Trash. You can put them back.';
+    ? t('confirm.noteAllPerm')
+    : permMods.length ? t('confirm.noteSomePerm', { names: permMods.map((id) => modName(modById(id))).join(', ') })
+    : t('confirm.noteTrash');
   const go = $('cf-go');
-  go.replaceChildren(...[allPerm ? icon('alert', 'warn-ico') : null, allPerm ? 'Delete Permanently' : 'Move to Trash'].filter(Boolean));
+  go.replaceChildren(...[allPerm ? icon('alert', 'warn-ico') : null, t(allPerm ? 'confirm.deletePerm' : 'results.moveToTrash')].filter(Boolean));
   go.disabled = false;
-  $('confirm-dlg').showModal();
+  if (!$('confirm-dlg').open) $('confirm-dlg').showModal();
 }
 
 async function startApply() {
@@ -592,8 +1168,8 @@ async function startApply() {
 function renderApply() {
   const a = state.apply, p = a.progress || {};
   const perm = (a.results || []).some((r) => r.action === 'deleted') || selectedItems().every((it) => (modById(it.module) || {}).permanent);
-  $('apply-phase').textContent = perm ? 'Deleting…' : 'Moving to the Trash…';
-  $('apply-stats').textContent = num(p.done) + ' of ' + plural(p.total, 'item') + ' · ' + fmtBytes(p.bytes);
+  $('apply-phase').textContent = t(perm ? 'apply.deleting' : 'apply.moving');
+  $('apply-stats').textContent = t('apply.stats', { done: num(p.done), items: plural(p.total, 'items'), bytes: fmtBytes(p.bytes) });
   const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
   $('apply-pct').textContent = pct + '%';
   $('apply-fill').style.width = pct + '%';
@@ -608,24 +1184,24 @@ function renderApplied() {
   $('apply-done').dataset.tone = tone;
   $('res-icon').setAttribute('href', '#i-' + (tone === 'ok' ? 'check' : a.status === 'cancelled' ? 'stop' : 'alert'));
   let title;
-  if (a.status === 'cancelled') title = 'Cleanup stopped';
-  else if (!ok) title = 'Nothing could be removed';
-  else if (s.deleted && !s.trashed) title = 'Deleted ' + plural(ok, 'item');
-  else if (s.trashed && !s.deleted) title = 'Moved ' + plural(ok, 'item') + ' to the Trash';
-  else title = 'Cleaned up ' + plural(ok, 'item');
+  if (a.status === 'cancelled') title = t('applied.stopped');
+  else if (!ok) title = t('applied.nothing');
+  else if (s.deleted && !s.trashed) title = t('applied.deleted', { items: plural(ok, 'items') });
+  else if (s.trashed && !s.deleted) title = t('applied.moved', { items: plural(ok, 'items') });
+  else title = t('applied.cleaned', { items: plural(ok, 'items') });
   $('res-title').textContent = title;
-  $('res-sub').textContent = (s.failed ? plural(s.failed, 'item') + ' could not be removed · ' : '') + fmtBytes(s.bytes) + ' freed' + (s.trashed ? ' once the Trash is emptied' : '') + ' · ' + fmtWhen(a.endedAt || a.startedAt);
+  $('res-sub').textContent = (s.failed ? t('applied.failedPart', { items: plural(s.failed, 'items') }) : '') + t('applied.freed', { bytes: fmtBytes(s.bytes) }) + (s.trashed ? t('applied.onceEmptied') : '') + ' · ' + fmtWhen(a.endedAt || a.startedAt);
   $('res-facts').replaceChildren(
-    h('div', {}, h('dt', {}, 'Moved to Trash'), h('dd', {}, num(s.trashed))),
-    h('div', {}, h('dt', {}, 'Deleted'), h('dd', {}, num(s.deleted))),
-    h('div', {}, h('dt', {}, 'Failed'), h('dd', {}, num(s.failed))),
-    h('div', {}, h('dt', {}, 'Freed'), h('dd', {}, fmtBytes(s.bytes))));
+    h('div', {}, h('dt', {}, t('applied.factTrashed')), h('dd', {}, num(s.trashed))),
+    h('div', {}, h('dt', {}, t('applied.factDeleted')), h('dd', {}, num(s.deleted))),
+    h('div', {}, h('dt', {}, t('applied.factFailed')), h('dd', {}, num(s.failed))),
+    h('div', {}, h('dt', {}, t('applied.factFreed')), h('dd', {}, fmtBytes(s.bytes))));
   const fails = (a.results || []).filter((r) => r.action === 'failed');
   $('res-errors-wrap').hidden = !fails.length;
-  $('res-errors-title').textContent = plural(fails.length, 'item') + ' could not be removed';
+  $('res-errors-title').textContent = t('applied.errorsTitle', { items: plural(fails.length, 'items') });
   $('res-errors').replaceChildren(...fails.map((r) => h('li', {},
-    h('div', { class: 'etext' }, h('div', { class: 'where', title: r.path }, tilde(r.path)), h('div', { class: 'why' }, r.error || 'Unknown error')),
-    h('button', { class: 'btn small', type: 'button', onclick: (e) => reveal(r.path, e.target) }, 'Reveal'))));
+    h('div', { class: 'etext' }, h('div', { class: 'where', title: r.path }, tilde(r.path)), h('div', { class: 'why' }, r.error || t('applied.unknownError'))),
+    h('button', { class: 'btn small', type: 'button', onclick: (e) => reveal(r.path, e.target) }, t('applied.reveal')))));
 }
 
 async function reveal(path, btn) {
@@ -657,7 +1233,7 @@ for (const id of ['fda-open', 'denied-open']) $(id).addEventListener('click', ()
 // ── emptying the Trash ──────────────────────────────────────────────────
 
 function askEmptyTrash(bytes) {
-  $('td-sum').textContent = bytes == null ? 'Everything in the Trash is deleted.' : bytes ? fmtBytes(bytes) + ' in the Trash' : 'The Trash is empty.';
+  $('td-sum').textContent = bytes == null ? t('trash.all') : bytes ? t('trash.inTrash', { bytes: fmtBytes(bytes) }) : t('trash.empty');
   $('td-err').hidden = true;
   $('td-go').disabled = false;
   $('trash-dlg').showModal();
@@ -669,13 +1245,13 @@ $('td-go').addEventListener('click', async () => {
     const r = await api('/api/trash/empty', {});
     $('trash-dlg').close();
     if (state.scan && FINISHED.includes(state.scan.status)) { // the Trash row shows the new size
-      const t = (state.scan.modules || []).find((m) => m.id === 'trash');
-      if (t) { t.bytes = 0; t.items = []; }
+      const tr = (state.scan.modules || []).find((m) => m.id === 'trash');
+      if (tr) { tr.bytes = 0; tr.items = []; }
     }
     renderModules();
     pollStatus();
     state.history = [];
-    if (native && native.notify) native.notify('G-Care', 'Emptied the Trash · ' + fmtBytes(r.bytes));
+    if (native && native.notify) native.notify('G-Care', t('trash.emptied', { bytes: fmtBytes(r.bytes) }));
   } catch (e) {
     $('td-err').textContent = e.message;
     $('td-err').hidden = false;
@@ -691,23 +1267,23 @@ async function loadHistory() {
   try { ops = (await api('/api/history')).operations || []; } catch { return; }
   state.history = ops;
   if (!ops.length) {
-    list.replaceChildren(h('li', { class: 'empty' }, 'No history yet. Finished cleanups appear here.'));
+    list.replaceChildren(h('li', { class: 'empty' }, t('history.empty')));
     return;
   }
   list.replaceChildren(...ops.map((op) => {
     const tone = op.failed ? (op.trashed + op.deleted ? 'warn' : 'bad') : 'ok';
     const ico = icon(op.kind === 'empty-trash' ? 'trash' : tone === 'ok' ? 'check' : 'alert', tone);
     let what;
-    if (op.kind === 'empty-trash') what = 'Emptied the Trash · ' + fmtBytes(op.bytes);
+    if (op.kind === 'empty-trash') what = t('trash.emptied', { bytes: fmtBytes(op.bytes) });
     else {
       const parts = [];
-      if (op.trashed) parts.push(fmtBytes(op.bytes) + ' to Trash');
-      if (op.deleted) parts.push(plural(op.deleted, 'item') + ' deleted permanently');
-      what = 'Cleaned ' + plural((op.modules || []).length, 'module') + ' · ' + (parts.length ? parts.join(' · ') : 'nothing removed');
+      if (op.trashed) parts.push(t('history.toTrash', { bytes: fmtBytes(op.bytes) }));
+      if (op.deleted) parts.push(t('history.deletedPerm', { items: plural(op.deleted, 'items') }));
+      what = t('history.cleaned', { modules: plural((op.modules || []).length, 'modules'), what: parts.length ? parts.join(' · ') : t('history.nothingRemoved') });
     }
-    const mods = (op.modules || []).map((id) => (modById(id) || { name: id }).name).join(', ');
-    let detail = plural(op.items, 'item') + ' · ' + fmtBytes(op.bytes);
-    if (op.failed) detail = plural(op.failed, 'item') + ' failed · ' + detail;
+    const mods = (op.modules || []).map((id) => modName(modById(id) || { id, name: id })).join(', ');
+    let detail = plural(op.items, 'items') + ' · ' + fmtBytes(op.bytes);
+    if (op.failed) detail = t('history.failedPart', { items: plural(op.failed, 'items') }) + detail;
     if (mods) detail += ' · ' + mods;
     const li = h('li', {});
     const row = h('button', { class: 'h-row', type: 'button', 'aria-expanded': 'false', onclick: () => {
@@ -719,9 +1295,9 @@ async function loadHistory() {
       icon(d.action === 'failed' ? 'alert' : d.action === 'deleted' ? 'x' : 'check', d.action === 'failed' ? 'bad' : ''),
       h('span', { class: 'd-path', title: d.path }, tailPath(tilde(d.path))),
       h('span', { class: 'd-size' }, fmtBytes(d.bytes)),
-      d.action === 'failed' ? h('button', { class: 'btn small', type: 'button', onclick: (e) => reveal(d.path, e.target) }, 'Reveal') : null,
+      d.action === 'failed' ? h('button', { class: 'btn small', type: 'button', onclick: (e) => reveal(d.path, e.target) }, t('applied.reveal')) : null,
       d.error ? h('span', { class: 'd-err' }, d.error) : null))));
-    if (!(op.details || []).length) body.firstChild.append(h('li', {}, h('span', { class: 'd-path' }, 'No details were kept.')));
+    if (!(op.details || []).length) body.firstChild.append(h('li', {}, h('span', { class: 'd-path' }, t('history.noDetails'))));
     body.hidden = true;
     li.append(row, body);
     return li;
@@ -731,26 +1307,37 @@ async function loadHistory() {
 // ── settings ────────────────────────────────────────────────────────────
 
 function fillSelect(sel, values, label) {
+  const keep = sel.value;
   sel.replaceChildren(...values.map((v) => h('option', { value: String(v) }, label(v))));
+  if (keep !== '') sel.value = keep;
 }
-fillSelect($('set-diskWarn'), [50, 55, 60, 65, 70, 75, 80, 85, 90, 95], (v) => v + '% used');
-fillSelect($('set-diskBad'), [55, 60, 65, 70, 75, 80, 85, 90, 95, 99], (v) => v + '% used');
 
-const SETTING_SELECTS = ['diskWarn', 'diskBad', 'sampleSec', 'installerDays', 'menuBar'];
+// The option labels are in the current language: rebuilt by applyLanguage.
+function fillSettingSelects() {
+  fillSelect($('set-diskWarn'), [50, 55, 60, 65, 70, 75, 80, 85, 90, 95], (v) => t('settings.pctUsed', { n: v }));
+  fillSelect($('set-diskBad'), [55, 60, 65, 70, 75, 80, 85, 90, 95, 99], (v) => t('settings.pctUsed', { n: v }));
+  fillSelect($('set-sampleSec'), [15, 30, 60, 120, 300, 600], (v) => v < 60 ? plural(v, 'seconds') : plural(v / 60, 'minutes'));
+  fillSelect($('set-menuBar'), ['disk', 'cpu', 'memory', 'none'], (v) => t('menuBar.' + v));
+  fillSelect($('set-installerDays'), [7, 14, 30, 60, 90, 180, 365], (v) => v === 365 ? t('n.oneYear') : plural(v, 'days'));
+  fillSelect($('set-language'), ['system', 'en', 'ko'], (v) => t('lang.' + v));
+}
+
+const SETTING_SELECTS = ['language', 'diskWarn', 'diskBad', 'sampleSec', 'installerDays', 'menuBar'];
+const STRING_SETTINGS = ['language', 'menuBar'];
 
 function renderSettings() {
   const d = store.data;
   for (const key of SETTING_SELECTS) {
     const sel = $('set-' + key);
     const v = String(d[key] ?? '');
-    if (![...sel.options].some((o) => o.value === v) && v !== '') sel.append(h('option', { value: v }, key === 'sampleSec' ? v + ' seconds' : key === 'installerDays' ? v + ' days' : v + '% used'));
+    if (![...sel.options].some((o) => o.value === v) && v !== '') sel.append(h('option', { value: v }, key === 'sampleSec' ? plural(Number(v), 'seconds') : key === 'installerDays' ? plural(Number(v), 'days') : STRING_SETTINGS.includes(key) ? v : t('settings.pctUsed', { n: v })));
     sel.value = v;
   }
   $('set-memoryAlerts').checked = d.memoryAlerts !== false;
   const perm = d.permanent || {};
   $('perm-list').replaceChildren(...state.modules.filter((m) => m.permanentAllowed).map((m) => h('div', { class: 'row sub' },
-    h('div', { class: 'row-text' }, h('span', { class: 'row-label' }, m.name), h('span', { class: 'row-why' }, m.description)),
-    h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!perm[m.id], 'aria-label': 'Delete ' + m.name + ' permanently', onchange: (e) => saveSetting({ permanent: { [m.id]: e.target.checked } }) }), h('span')))));
+    h('div', { class: 'row-text' }, h('span', { class: 'row-label' }, modName(m)), h('span', { class: 'row-why' }, modDesc(m))),
+    h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!perm[m.id], 'aria-label': t('settings.permAria', { name: modName(m) }), onchange: (e) => saveSetting({ permanent: { [m.id]: e.target.checked } }) }), h('span')))));
   $('version-line').textContent = 'G-Care ' + ((state.status || {}).version || '');
   if (native) {
     native.getLoginItem().then((on) => { $('set-login').checked = !!on; }).catch(() => {});
@@ -762,10 +1349,10 @@ function renderSettings() {
       native.getAutoUpdate().then((on) => {
         if (on === null) { // updates are disabled in this build: nothing to switch
           $('auto-update-switch').hidden = true;
-          $('auto-update-why').textContent = 'Updates are not available in this build.';
+          $('auto-update-why').textContent = t('settings.noUpdates');
         } else $('set-autoUpdate').checked = !!on;
       }).catch(() => {});
-    } else $('auto-update-why').textContent = 'Switched on or off in the G-Care menu: Check for Updates Automatically.';
+    } else $('auto-update-why').textContent = t('settings.autoInMenu');
   }
 }
 
@@ -778,17 +1365,44 @@ async function saveSetting(fields) {
     $('settings-err').textContent = e.message;
     $('settings-err').hidden = false;
   }
-  renderSettings(); // show what was really saved
+  if ('language' in fields) applyLanguage(); // renders every screen again
+  else renderSettings(); // show what was really saved
   if ('diskWarn' in fields || 'diskBad' in fields) pollStatus();
 }
 
 for (const key of SETTING_SELECTS) {
-  $('set-' + key).addEventListener('change', (e) => saveSetting({ [key]: key === 'menuBar' ? e.target.value : Number(e.target.value) }));
+  $('set-' + key).addEventListener('change', (e) => saveSetting({ [key]: STRING_SETTINGS.includes(key) ? e.target.value : Number(e.target.value) }));
 }
 $('set-memoryAlerts').addEventListener('change', (e) => saveSetting({ memoryAlerts: e.target.checked }));
 $('set-login').addEventListener('change', (e) => native && native.setLoginItem(e.target.checked));
 $('set-autoUpdate').addEventListener('change', (e) => native && native.setAutoUpdate && native.setAutoUpdate(e.target.checked));
 $('btn-check-update').addEventListener('click', () => checkNow());
+
+// ── applying the language ───────────────────────────────────────────────
+//
+// Static markup carries data-i18n (text), data-i18n-title and
+// data-i18n-aria; everything built by script asks t() when it renders, so
+// a change of language re-renders every screen.
+
+function applyLanguage() {
+  LANG = resolveLang(store.get('language', 'system'));
+  document.documentElement.lang = LANG;
+  buildFormatters();
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  fillSettingSelects();
+  setTitle();
+  renderStatus();
+  renderStatusBar();
+  renderModules();
+  renderClean(true);
+  renderSettings();
+  if (state.screen === 'history') loadHistory();
+  if (updates.state) renderUpdatePill(updates.state);
+  if ($('update-dlg').open) renderUpdateDialog();
+  if ($('confirm-dlg').open) askApply();
+}
 
 // ── dialogs: close buttons, click outside ───────────────────────────────
 
@@ -803,27 +1417,31 @@ for (const dlg of document.querySelectorAll('dialog')) {
 
 const updates = { state: null };
 
-function renderUpdate(st) {
-  updates.state = st;
+function renderUpdatePill(st) {
   const pill = $('update-pill');
   if (st.status === 'ready') {
     pill.hidden = false;
     pill.classList.remove('loading');
-    $('update-pill-text').textContent = 'Update ' + st.version + ' ready';
-    pill.setAttribute('aria-label', 'Update ' + st.version + ' ready'); pill.title = 'Update ' + st.version + ' ready';
+    $('update-pill-text').textContent = t('update.readyV', { v: st.version });
+    pill.setAttribute('aria-label', $('update-pill-text').textContent); pill.title = $('update-pill-text').textContent;
   } else if (st.status === 'available') { // found, not downloaded: automatic updates are switched off
     pill.hidden = false;
     pill.classList.remove('loading');
-    $('update-pill-text').textContent = 'Update ' + st.version + ' available';
-    pill.setAttribute('aria-label', $('update-pill-text').textContent); pill.title = 'Click to download it';
+    $('update-pill-text').textContent = t('update.availableV', { v: st.version });
+    pill.setAttribute('aria-label', $('update-pill-text').textContent); pill.title = t('update.clickDownload');
   } else if (st.status === 'downloading') {
     pill.hidden = false;
     pill.classList.add('loading');
-    $('update-pill-text').textContent = 'Downloading ' + st.version + (st.progress ? ' · ' + Math.floor(st.progress * 100) + '%' : '');
+    $('update-pill-text').textContent = t('update.downloadingV', { v: st.version }) + (st.progress ? ' · ' + Math.floor(st.progress * 100) + '%' : '');
     pill.setAttribute('aria-label', $('update-pill-text').textContent); pill.title = $('update-pill-text').textContent;
   } else {
     pill.hidden = true;
   }
+}
+
+function renderUpdate(st) {
+  updates.state = st;
+  renderUpdatePill(st);
   if ($('update-dlg').open && UPD.mode === 'update') renderUpdateDialog();
   else if ($('update-dlg').open && UPD.mode === 'checking' && ['downloading', 'ready', 'available'].includes(st.status)) openUpdateDialog('update');
   maybeShowUpdate();
@@ -845,54 +1463,54 @@ function renderUpdateDialog() {
   $('up-versions').textContent = '';
   $('up-sub').textContent = '';
   $('up-sub').title = '';
-  later.hidden = false; later.textContent = 'Later';
+  later.hidden = false; later.textContent = t('up.later');
   btn.hidden = false; btn.disabled = false; btn.title = '';
   if (UPD.mode === 'checking') {
     show('up-dot', false);
-    $('up-title').textContent = 'Checking for updates…';
-    btn.hidden = true; later.textContent = 'Close';
+    $('up-title').textContent = t('up.checking');
+    btn.hidden = true; later.textContent = t('dlg.close');
     $('up-hint').textContent = '';
     return;
   }
   if (UPD.mode === 'uptodate') {
     show('up-dot', false);
-    $('up-title').textContent = 'G-Care is up to date';
-    $('up-sub').textContent = 'Version ' + (st.current || '') + ' is the latest.';
-    later.hidden = true; btn.textContent = 'OK';
+    $('up-title').textContent = t('up.upToDate');
+    $('up-sub').textContent = t('up.latest', { v: st.current || '' });
+    later.hidden = true; btn.textContent = t('up.ok');
     $('up-hint').textContent = '';
     return;
   }
   if (UPD.mode === 'error') {
     show('up-dot', false);
-    $('up-title').textContent = 'Could not check for updates';
+    $('up-title').textContent = t('up.cannotCheck');
     // in plain words; the technical reason is kept for whoever needs it
     const why = String(UPD.message || '');
     $('up-sub').textContent = /net::|ENOTFOUND|ECONN|ETIMEDOUT|timed? ?out|abort|fetch failed/i.test(why) || !why
-      ? 'The update server could not be reached. Check the internet connection, then Try Again.'
+      ? t('up.unreachable')
       : why;
     $('up-sub').title = why;
-    later.textContent = 'Close'; btn.textContent = 'Try Again';
+    later.textContent = t('dlg.close'); btn.textContent = t('up.tryAgain');
     $('up-hint').textContent = '';
     return;
   }
-  $('up-title').textContent = 'A new version is available';
+  $('up-title').textContent = t('up.title');
   $('up-versions').textContent = (st.current || '') + ' → ' + (st.version || '');
   $('up-notes').textContent = st.notes || '';
   if (st.status === 'available') { // automatic updates are off: download when asked
-    btn.textContent = 'Download';
-    $('up-hint').textContent = 'Automatic updates are off, so it has not been downloaded yet.';
+    btn.textContent = t('up.download');
+    $('up-hint').textContent = t('up.autoOff');
   } else if (st.status === 'downloading') {
     show('up-progress', true);
     const p = Math.floor((st.progress || 0) * 100);
     $('up-fill').style.width = p + '%';
     $('up-pct').textContent = p + '%';
-    btn.textContent = 'Restart to Update'; btn.disabled = true;
-    $('up-hint').textContent = 'Downloading and checking the update…';
+    btn.textContent = t('up.restart'); btn.disabled = true;
+    $('up-hint').textContent = t('up.downloading');
   } else {
-    btn.textContent = 'Restart to Update';
+    btn.textContent = t('up.restart');
     btn.disabled = busy;
-    btn.title = busy ? 'Wait until the cleanup has finished' : '';
-    $('up-hint').textContent = busy ? 'A cleanup is running — it will be installed after you quit G-Care.' : 'Choose Later and it installs when you quit G-Care.';
+    btn.title = busy ? t('up.waitCleanup') : '';
+    $('up-hint').textContent = t(busy ? 'up.hintBusy' : 'up.hintLater');
   }
 }
 
@@ -936,11 +1554,11 @@ if (native && native.getUpdate) {
     $('up-install').disabled = true;
     const r = await native.installUpdate();
     if (r.status !== 'installing') {
-      $('up-err').textContent = r.message || 'The update could not be installed.';
+      $('up-err').textContent = r.message || t('up.installFailed');
       $('up-err').hidden = false;
       renderUpdateDialog();
     } else {
-      $('up-install').textContent = 'Restarting…';
+      $('up-install').textContent = t('up.restarting');
     }
   });
   native.onUpdate(renderUpdate);
@@ -952,9 +1570,12 @@ if (native && native.getUpdate) {
 
 // ── start-up ────────────────────────────────────────────────────────────
 
+applyLanguage(); // the browser's language until the settings have loaded
+
 (async function init() {
   await store.load();
   storeReady = true;
+  applyLanguage();
   await loadModules();
   await pollJobs();     // a scan or cleanup already running (page reload) is picked up again
   await pollStatus();

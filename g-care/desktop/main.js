@@ -15,6 +15,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { Updater } = require('./updater');
 const { Launch } = require('./launch');
+const strings = require('./strings');
 const pkg = require('./package.json');
 
 let engine = null;        // child process
@@ -38,6 +39,35 @@ let status = null;        // GET /api/status
 let settings = {};        // GET /api/settings
 let cleanRunning = false; // GET /api/clean says a cleanup is in progress
 const seenAlerts = new Set(); // alert ids already shown as a notification
+
+// ── language ─────────────────────────────────────────────────────────────
+
+// The shell speaks English or Korean, as the Language setting says
+// ("system" follows the system locale). The dictionary is in strings.js;
+// `lang` is the language resolved last, and every word the shell shows
+// goes through tr().
+let lang = 'en';
+const tr = (key, vars) => strings.tr(lang, key, vars);
+
+function resolveLanguage() {
+  let locale = '';
+  try { locale = app.getLocale(); } catch { /* before ready: English */ }
+  return strings.resolveLanguage(settings.language, locale);
+}
+
+// applyLanguage re-resolves the language and, when it changed, rebuilds
+// what is built once and kept: the application menu, the menu bar's
+// context menu (where it is set rather than popped up) and its tooltip.
+function applyLanguage() {
+  const next = resolveLanguage();
+  if (next === lang) return;
+  lang = next;
+  buildMenu();
+  if (tray) {
+    if (process.platform !== 'darwin') tray.setContextMenu(trayMenu());
+    updateTray();
+  }
+}
 
 const POPOVER_W = 320, POPOVER_H = 420;
 const DEFAULT_POLL_SEC = 60, MIN_POLL_SEC = 15, SETTINGS_EVERY = 10, CLEAN_POLL_MS = 3000;
@@ -104,7 +134,7 @@ async function stopEngine() {
 
 function engineDied(code) {
   if (shuttingDown) return;
-  dialog.showErrorBox('G-Care', 'The engine stopped unexpectedly (code ' + code + ').\nPlease open G-Care again. Items already moved to the Trash stay there.');
+  dialog.showErrorBox('G-Care', tr('engineStopped', { code }));
   shuttingDown = true;
   app.quit();
 }
@@ -152,7 +182,7 @@ function createWindow(url) {
       shellPrefs.toldAboutBackground = true;
       saveShellPrefs();
       if (Notification.isSupported()) {
-        const n = new Notification({ title: 'G-Care', body: 'G-Care keeps running in the menu bar.' });
+        const n = new Notification({ title: 'G-Care', body: tr('backgroundNote') });
         n.on('click', showWindow);
         n.show();
       }
@@ -167,11 +197,11 @@ function createWindow(url) {
 function askStopClean() {
   const box = {
     type: 'warning',
-    buttons: ['Keep Cleaning', 'Quit Anyway'],
+    buttons: [tr('stopCleanKeep'), tr('stopCleanQuit')],
     defaultId: 0,
     cancelId: 0,
-    message: 'A cleanup is in progress. Quit anyway?',
-    detail: 'Quitting now stops the cleanup. Items already moved to the Trash stay there; the rest is left as it was.',
+    message: tr('stopCleanMessage'),
+    detail: tr('stopCleanDetail'),
   };
   return (win && win.isVisible() ? dialog.showMessageBoxSync(win, box) : dialog.showMessageBoxSync(box)) === 1;
 }
@@ -223,6 +253,7 @@ async function pollStatus() {
       settings = s && typeof s === 'object' ? s : {};
       const n = Number(settings.sampleSec);
       pollSec = Number.isFinite(n) && n > 0 ? Math.max(MIN_POLL_SEC, Math.floor(n)) : DEFAULT_POLL_SEC;
+      applyLanguage(); // the Language setting may have changed
     }
     const s = await apiGet('/api/status');
     if (s && typeof s === 'object') { status = s; notifyAlerts(s.alerts); }
@@ -236,14 +267,18 @@ async function pollStatus() {
 }
 
 // notifyAlerts shows each alert once: the engine issues a new id every time
-// a threshold is crossed, and an id already seen is never repeated.
+// a threshold is crossed, and an id already seen is never repeated. The
+// text is worded here from the alert's kind, name and percent so it comes
+// in the shell's language; an alert without them keeps the engine's text.
 function notifyAlerts(alerts) {
   if (!Array.isArray(alerts)) return;
   for (const a of alerts) {
     if (!a || typeof a !== 'object' || !a.id || seenAlerts.has(a.id)) continue;
     seenAlerts.add(a.id);
     if (!Notification.isSupported()) continue;
-    const n = new Notification({ title: 'G-Care', body: String(a.text || '').slice(0, 300) });
+    const body = strings.alertText(lang, a).slice(0, 300);
+    if (!body) continue;
+    const n = new Notification({ title: 'G-Care', body });
     n.on('click', showWindow);
     n.show();
   }
@@ -298,21 +333,23 @@ function trayTitle() {
 }
 
 function trayTooltip() {
-  if (!status) return 'G-Care — starting';
+  if (!status) return tr('tipStarting');
   const parts = [];
   const d = pct(worstDiskPct());
-  if (d) parts.push('Disk ' + d);
-  const m = pressureWord() || pct(status.memory && status.memory.pct);
-  if (m) parts.push('Memory ' + m);
+  if (d) parts.push(tr('tipDisk', { v: d }));
+  const m = strings.pressureText(lang, pressureWord()) || pct(status.memory && status.memory.pct);
+  if (m) parts.push(tr('tipMemory', { v: m }));
   return 'G-Care' + (parts.length ? ' — ' + parts.join(' · ') : '');
 }
 
+// Built on demand (macOS pops it up on a right click) or set again by
+// applyLanguage (Linux keeps it), so it is always in the current language.
 function trayMenu() {
   return Menu.buildFromTemplate([
-    { label: 'Open G-Care', click: showWindow },
-    { label: 'Scan Now', click: scanNow },
+    { label: tr('menuOpen'), click: showWindow },
+    { label: tr('menuScan'), click: scanNow },
     { type: 'separator' },
-    { label: 'Quit G-Care', click: () => app.quit() },
+    { label: tr('menuQuit'), click: () => app.quit() },
   ]);
 }
 
@@ -392,8 +429,8 @@ function hidePopover() {
 function buildMenu() {
   const isMac = process.platform === 'darwin';
   const updates = [
-    { label: 'Check for Updates…', enabled: !!updater, click: () => checkForUpdates() },
-    { label: 'Check for Updates Automatically', type: 'checkbox', checked: !updater || updater.prefs.auto, enabled: !!updater, click: (item) => updater && updater.setAuto(item.checked) },
+    { label: tr('menuCheckUpdates'), enabled: !!updater, click: () => checkForUpdates() },
+    { label: tr('menuAutoUpdates'), type: 'checkbox', checked: !updater || updater.prefs.auto, enabled: !!updater, click: (item) => updater && updater.setAuto(item.checked) },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(isMac ? [{
@@ -403,7 +440,7 @@ function buildMenu() {
     }] : []),
     { role: 'editMenu' },   // copy and paste in the settings fields need this on macOS
     { role: 'windowMenu' },
-    ...(isMac ? [] : [{ label: 'Help', submenu: updates }]),
+    ...(isMac ? [] : [{ label: tr('menuHelp'), submenu: updates }]),
   ]));
 }
 
@@ -420,8 +457,8 @@ async function checkForUpdates() {
   if (!win || launching) {
     const s = await updater.check(true); // no window yet: fall back to a plain message
     const box = (o) => dialog.showMessageBox(o);
-    if (s.status === 'uptodate') box({ type: 'info', message: 'G-Care is up to date', detail: 'Version ' + app.getVersion() + ' is the latest.' });
-    else if (s.status === 'error' || s.status === 'unavailable') box({ type: 'warning', message: 'Could not check for updates', detail: s.message });
+    if (s.status === 'uptodate') box({ type: 'info', message: tr('upToDate'), detail: tr('upToDateDetail', { version: app.getVersion() }) });
+    else if (s.status === 'error' || s.status === 'unavailable') box({ type: 'warning', message: tr('updateCheckFailed'), detail: s.message });
     return;
   }
   showWindow();
@@ -482,10 +519,10 @@ ipcMain.handle('auto-update', (event, value) => {
 });
 
 ipcMain.handle('update', async (event, action) => {
-  if (!trusted(event) || !updater) return { status: 'unavailable', message: 'Updates are not available in this build.' };
+  if (!trusted(event) || !updater) return { status: 'unavailable', message: tr('updatesUnavailable') };
   if (action === 'check') return updater.check(true);
   if (action === 'install') {
-    if (cleanRunning) return { ...updater.state, message: 'Wait until the cleanup has finished.' };
+    if (cleanRunning) return { ...updater.state, message: tr('waitForClean') };
     if (!updater.ready) return updater.state;
     relaunchAfterUpdate = true;
     setTimeout(() => app.quit(), 50);
@@ -555,6 +592,7 @@ async function launch() {
   try {
     if (!quiet) await screen.open();
     loadShellPrefs();
+    lang = resolveLanguage(); // the system locale, until the engine's Language setting is read
     ui.doing('Starting G-Care');
     ui.done(1);                                   // 1 the app itself is up
 
@@ -610,7 +648,7 @@ async function launch() {
   } catch (e) {
     console.log('[launch] ' + e.message);
     if (quiet || !screen.win) {
-      dialog.showErrorBox('G-Care could not start', e.message);
+      dialog.showErrorBox(tr('couldNotStart'), e.message);
       shuttingDown = true;
       app.quit();
       return;

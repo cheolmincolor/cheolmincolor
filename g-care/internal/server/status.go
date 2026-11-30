@@ -43,9 +43,16 @@ type statusCPU struct {
 	Pct    int     `json:"pct"` // load1 / cores, as a percentage, clamped to 0–100
 }
 
+// statusHealth is the one-line summary. Text is the English wording;
+// Kind, Name, Pct and More are copied from the worst alert so a client
+// can word it in its own language ("" / 0 when there is no alert).
 type statusHealth struct {
 	Level string `json:"level"` // "ok" | "warn" | "bad"
 	Text  string `json:"text"`
+	Kind  string `json:"kind"` // "disk" | "memory" | ""
+	Name  string `json:"name"` // the disk's name of the worst alert
+	Pct   int    `json:"pct"`  // percent used of that disk
+	More  int    `json:"more"` // further alerts beyond the worst
 }
 
 // status is the /api/status document.
@@ -104,6 +111,11 @@ func (s *Server) status() status {
 	c := smp.CPU
 	st.CPU = statusCPU{Load1: c.Load1, Load5: c.Load5, Load15: c.Load15, Cores: c.Cores, Pct: cpuPct(c.Load1, c.Cores)}
 	st.Health.Level, st.Health.Text = s.monitor.Health()
+	if len(alerts) > 0 {
+		a := alerts[0]
+		st.Health.Kind, st.Health.Name, st.Health.Pct = a.Kind, a.Name, a.Pct
+		st.Health.More = len(alerts) - 1
+	}
 	return st
 }
 

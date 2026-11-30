@@ -26,10 +26,14 @@ type Settings struct {
 	Permanent     map[string]bool `json:"permanent"`     // module id → delete for good (PermanentAllowed modules only)
 	ModulesOn     map[string]bool `json:"modulesOn"`     // module id → scanned by default
 	UpdateShown   string          `json:"updateShown"`   // the update version the user has seen the notice for
+	Language      string          `json:"language"`      // "system" | "en" | "ko"
 }
 
 // Menu bar choices.
 var menuBarChoices = map[string]bool{"disk": true, "cpu": true, "memory": true, "none": true}
+
+// Language choices: "system" follows the macOS language.
+var languageChoices = map[string]bool{"system": true, "en": true, "ko": true}
 
 // DefaultSettings are the shipped settings.
 func DefaultSettings() Settings {
@@ -40,6 +44,7 @@ func DefaultSettings() Settings {
 		SampleSec:     60,
 		MenuBar:       "disk",
 		InstallerDays: clean.DefaultInstallerDays,
+		Language:      "system",
 		Permanent:     map[string]bool{},
 		ModulesOn:     map[string]bool{},
 	}
@@ -73,9 +78,13 @@ func (st Settings) clone() Settings {
 
 // normalize keeps the module maps to the known modules: a key for every
 // module in ModulesOn, one for every PermanentAllowed module in
-// Permanent, nothing else.
+// Permanent, nothing else. An empty language (a settings file from an
+// older version) means "system".
 func (st *Settings) normalize() {
 	def := DefaultSettings()
+	if st.Language == "" {
+		st.Language = def.Language
+	}
 	on := map[string]bool{}
 	perm := map[string]bool{}
 	for _, m := range clean.Modules() {
@@ -105,6 +114,8 @@ func (st Settings) validate() error {
 		return errors.New("The installer age must be between 1 and 365 days")
 	case !menuBarChoices[st.MenuBar]:
 		return errors.New("The menu bar item must be disk, cpu, memory or none")
+	case !languageChoices[st.Language]:
+		return errors.New("The language must be system, en or ko")
 	}
 	return nil
 }

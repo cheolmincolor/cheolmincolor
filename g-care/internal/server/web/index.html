@@ -36,38 +36,38 @@
   <div class="brand">
     <img class="logo" src="icon.png" alt="" width="30" height="30">
     <h1>G-Care</h1>
-    <span class="tagline" id="tagline">Watch · Clean · Keep the Mac tidy</span>
+    <span class="tagline" id="tagline" data-i18n="tagline">Watch · Clean · Keep the Mac tidy</span>
   </div>
   <div class="top-actions">
     <span class="gz-mark">© GRAY ZONE</span>
-    <button class="btn update-pill" id="update-pill" type="button" aria-label="Update ready" hidden><span class="dot" aria-hidden="true"></span><span class="lbl" id="update-pill-text">Update ready</span></button>
-    <button class="btn ghost" id="btn-scan-now" type="button" aria-label="Scan Now" title="Scan Now"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span class="lbl">Scan Now</span></button>
+    <button class="btn update-pill" id="update-pill" type="button" aria-label="Update ready" data-i18n-aria="update.ready" hidden><span class="dot" aria-hidden="true"></span><span class="lbl" id="update-pill-text" data-i18n="update.ready">Update ready</span></button>
+    <button class="btn ghost" id="btn-scan-now" type="button" aria-label="Scan Now" title="Scan Now" data-i18n-aria="scanNow" data-i18n-title="scanNow"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span class="lbl" data-i18n="scanNow">Scan Now</span></button>
   </div>
 </header>
 
 <div class="shell">
-  <nav class="side-nav" aria-label="Screens">
-    <button class="nav" type="button" data-screen="dashboard" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-gauge"/></svg><span class="lbl">Dashboard</span></button>
-    <button class="nav" type="button" data-screen="clean"><svg class="ico" aria-hidden="true"><use href="#i-broom"/></svg><span class="lbl">Clean</span><span class="nav-badge" id="nav-clean-badge" hidden></span></button>
-    <button class="nav" type="button" data-screen="history"><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span class="lbl">History</span></button>
-    <button class="nav" type="button" data-screen="settings"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span class="lbl">Settings</span></button>
+  <nav class="side-nav" aria-label="Screens" data-i18n-aria="nav.screens">
+    <button class="nav" type="button" data-screen="dashboard" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-gauge"/></svg><span class="lbl" data-i18n="nav.dashboard">Dashboard</span></button>
+    <button class="nav" type="button" data-screen="clean"><svg class="ico" aria-hidden="true"><use href="#i-broom"/></svg><span class="lbl" data-i18n="nav.clean">Clean</span><span class="nav-badge" id="nav-clean-badge" hidden></span></button>
+    <button class="nav" type="button" data-screen="history"><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span class="lbl" data-i18n="nav.history">History</span></button>
+    <button class="nav" type="button" data-screen="settings"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span class="lbl" data-i18n="nav.settings">Settings</span></button>
   </nav>
 
   <main id="app" data-screen="dashboard">
 
     <!-- ── Dashboard ─────────────────────────────────────── -->
     <section class="screen" id="screen-dashboard" aria-labelledby="h-dashboard">
-      <h2 class="sr-only" id="h-dashboard">Dashboard</h2>
+      <h2 class="sr-only" id="h-dashboard" data-i18n="nav.dashboard">Dashboard</h2>
       <div class="health" id="health" data-level="ok">
         <svg class="ico" aria-hidden="true"><use id="health-icon" href="#i-check"/></svg>
-        <span class="health-text" id="health-text">Waiting for the first reading</span>
+        <span class="health-text" id="health-text" data-i18n="health.waiting">Waiting for the first reading</span>
         <span class="health-when" id="health-when"></span>
       </div>
 
       <div class="banner" id="fda-banner" data-tone="warn" role="status" hidden>
         <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
-        <span class="sb-text">Some folders could not be read. Allow G-Care in System Settings › Privacy &amp; Security › Full Disk Access to include them.</span>
-        <button class="btn native-only" id="fda-open" type="button">Open System Settings</button>
+        <span class="sb-text" data-i18n="fda.text">Some folders could not be read. Allow G-Care in System Settings › Privacy &amp; Security › Full Disk Access to include them.</span>
+        <button class="btn native-only" id="fda-open" type="button" data-i18n="fda.open">Open System Settings</button>
       </div>
 
       <ul class="alerts" id="alerts" hidden></ul>
@@ -75,33 +75,33 @@
       <div class="cards" id="dash-cards"></div>
 
       <div class="dash-actions">
-        <button class="btn primary big" id="btn-dash-scan" type="button"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>Scan for Junk</button>
-        <p class="hint-line">Nothing is removed without showing you the list first. Items go to the Trash.</p>
+        <button class="btn primary big" id="btn-dash-scan" type="button"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="dash.scan">Scan for Junk</span></button>
+        <p class="hint-line" data-i18n="dash.hint">Nothing is removed without showing you the list first. Items go to the Trash.</p>
       </div>
     </section>
 
     <!-- ── Clean ─────────────────────────────────────────── -->
     <section class="screen" id="screen-clean" aria-labelledby="h-clean" hidden>
-      <h2 class="sr-only" id="h-clean">Clean</h2>
+      <h2 class="sr-only" id="h-clean" data-i18n="nav.clean">Clean</h2>
       <div class="clean-grid">
-        <aside class="modules" aria-label="Cleanup modules">
-          <h3>Modules</h3>
+        <aside class="modules" aria-label="Cleanup modules" data-i18n-aria="modules.aria">
+          <h3 data-i18n="modules.title">Modules</h3>
           <ul id="module-list"></ul>
         </aside>
 
         <div class="clean-main">
           <div class="banner" id="denied-banner" data-tone="warn" role="status" hidden>
             <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
-            <span class="sb-text">Some folders could not be read. Allow G-Care in System Settings › Privacy &amp; Security › Full Disk Access to include them.</span>
-            <button class="btn native-only" id="denied-open" type="button">Open System Settings</button>
+            <span class="sb-text" data-i18n="fda.text">Some folders could not be read. Allow G-Care in System Settings › Privacy &amp; Security › Full Disk Access to include them.</span>
+            <button class="btn native-only" id="denied-open" type="button" data-i18n="fda.open">Open System Settings</button>
           </div>
 
           <!-- before a scan -->
           <div class="clean-idle" id="clean-idle">
             <div class="clean-idle-ico"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg></div>
-            <h3>Find what can go</h3>
-            <p>G-Care lists every item before anything is moved. Switch modules on or off on the left.</p>
-            <button class="btn primary big" id="btn-scan" type="button">Scan</button>
+            <h3 data-i18n="idle.title">Find what can go</h3>
+            <p data-i18n="idle.text">G-Care lists every item before anything is moved. Switch modules on or off on the left.</p>
+            <button class="btn primary big" id="btn-scan" type="button" data-i18n="idle.scan">Scan</button>
             <p class="formerr" id="scan-err" role="alert" hidden></p>
           </div>
 
@@ -109,10 +109,10 @@
           <section class="panel" id="scan-run" hidden aria-live="off">
             <div class="run-head">
               <div class="run-title">
-                <strong id="scan-phase">Scanning…</strong>
+                <strong id="scan-phase" data-i18n="scan.phase">Scanning…</strong>
                 <p class="stats" id="scan-stats"></p>
               </div>
-              <button class="btn ghost" id="btn-scan-cancel" type="button">Cancel</button>
+              <button class="btn ghost" id="btn-scan-cancel" type="button" data-i18n="scan.cancel">Cancel</button>
             </div>
             <div class="bar" id="scan-track"><div class="fill" id="scan-fill"></div></div>
             <p class="file" id="scan-file"></p>
@@ -125,15 +125,15 @@
                 <strong id="results-title"></strong>
                 <p id="results-sub"></p>
               </div>
-              <label class="check"><input type="checkbox" id="sel-safe" checked><span>Select safe items</span></label>
-              <button class="btn ghost" id="btn-rescan" type="button">Scan Again</button>
+              <label class="check"><input type="checkbox" id="sel-safe" checked><span data-i18n="results.selectSafe">Select safe items</span></label>
+              <button class="btn ghost" id="btn-rescan" type="button" data-i18n="results.scanAgain">Scan Again</button>
             </div>
             <p class="formerr" id="results-err" role="alert" hidden></p>
             <div id="result-tables"></div>
             <div class="results-foot" id="results-foot">
               <span class="results-count" id="results-count"></span>
               <span class="grow"></span>
-              <button class="btn primary" id="btn-apply" type="button" disabled><svg class="ico warn-ico" id="apply-warn" aria-hidden="true" hidden><use href="#i-alert"/></svg><span id="apply-label">Move to Trash</span></button>
+              <button class="btn primary" id="btn-apply" type="button" disabled><svg class="ico warn-ico" id="apply-warn" aria-hidden="true" hidden><use href="#i-alert"/></svg><span id="apply-label" data-i18n="results.moveToTrash">Move to Trash</span></button>
             </div>
           </div>
 
@@ -141,7 +141,7 @@
           <section class="panel" id="apply-run" hidden aria-live="off">
             <div class="run-head">
               <div class="run-title">
-                <strong id="apply-phase">Moving to the Trash…</strong>
+                <strong id="apply-phase" data-i18n="apply.moving">Moving to the Trash…</strong>
                 <p class="stats" id="apply-stats"></p>
               </div>
               <span class="pct" id="apply-pct"></span>
@@ -159,8 +159,8 @@
                 <p id="res-sub"></p>
               </div>
               <div class="verdict-actions">
-                <button class="btn ghost" id="btn-res-rescan" type="button">Scan Again</button>
-                <button class="btn primary" id="btn-res-done" type="button">Done</button>
+                <button class="btn ghost" id="btn-res-rescan" type="button" data-i18n="results.scanAgain">Scan Again</button>
+                <button class="btn primary" id="btn-res-done" type="button" data-i18n="applied.done">Done</button>
               </div>
             </div>
             <dl class="facts" id="res-facts"></dl>
@@ -176,8 +176,8 @@
     <!-- ── History ───────────────────────────────────────── -->
     <section class="screen" id="screen-history" aria-labelledby="h-history" hidden>
       <div class="screen-head">
-        <h2 id="h-history">History</h2>
-        <p>Every cleanup G-Care has done, newest first.</p>
+        <h2 id="h-history" data-i18n="nav.history">History</h2>
+        <p data-i18n="history.sub">Every cleanup G-Care has done, newest first.</p>
       </div>
       <ul class="hist" id="hist-list"></ul>
     </section>
@@ -185,63 +185,63 @@
     <!-- ── Settings ──────────────────────────────────────── -->
     <section class="screen" id="screen-settings" aria-labelledby="h-settings" hidden>
       <div class="screen-head">
-        <h2 id="h-settings">Settings</h2>
-        <p>Saved as you change them.</p>
+        <h2 id="h-settings" data-i18n="nav.settings">Settings</h2>
+        <p data-i18n="settings.sub">Saved as you change them.</p>
       </div>
       <p class="formerr" id="settings-err" role="alert" hidden></p>
 
+      <section class="group" aria-labelledby="g-general">
+        <h3 id="g-general" data-i18n="settings.general">General</h3>
+        <div class="row">
+          <div class="row-text"><span class="row-label" data-i18n="settings.language">Language</span><span class="row-why" data-i18n="settings.languageWhy">The language of G-Care’s screens, menus and notifications.</span></div>
+          <select id="set-language" aria-label="Language" data-i18n-aria="settings.language"></select>
+        </div>
+      </section>
+
       <section class="group" aria-labelledby="g-watch">
-        <h3 id="g-watch">Watching</h3>
+        <h3 id="g-watch" data-i18n="settings.watching">Watching</h3>
         <div class="row">
-          <div class="row-text"><span class="row-label">Disk warning level</span><span class="row-why">A volume this full shows a warning and a notification.</span></div>
-          <select id="set-diskWarn" aria-label="Disk warning level"></select>
+          <div class="row-text"><span class="row-label" data-i18n="settings.diskWarn">Disk warning level</span><span class="row-why" data-i18n="settings.diskWarnWhy">A volume this full shows a warning and a notification.</span></div>
+          <select id="set-diskWarn" aria-label="Disk warning level" data-i18n-aria="settings.diskWarn"></select>
         </div>
         <div class="row">
-          <div class="row-text"><span class="row-label">Disk critical level</span><span class="row-why">Above the warning level. Alerts clear again 3 points below each level.</span></div>
-          <select id="set-diskBad" aria-label="Disk critical level"></select>
+          <div class="row-text"><span class="row-label" data-i18n="settings.diskBad">Disk critical level</span><span class="row-why" data-i18n="settings.diskBadWhy">Above the warning level. Alerts clear again 3 points below each level.</span></div>
+          <select id="set-diskBad" aria-label="Disk critical level" data-i18n-aria="settings.diskBad"></select>
         </div>
         <div class="row">
-          <div class="row-text"><span class="row-label">Memory pressure alerts</span><span class="row-why">Notify when macOS reports memory pressure.</span></div>
+          <div class="row-text"><span class="row-label" data-i18n="settings.memoryAlerts">Memory pressure alerts</span><span class="row-why" data-i18n="settings.memoryAlertsWhy">Notify when macOS reports memory pressure.</span></div>
           <label class="switch"><input type="checkbox" id="set-memoryAlerts"><span></span></label>
         </div>
         <div class="row">
-          <div class="row-text"><span class="row-label">Sample interval</span><span class="row-why">How often disk, memory and CPU are read.</span></div>
-          <select id="set-sampleSec" aria-label="Sample interval">
-            <option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option>
-            <option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option>
-          </select>
+          <div class="row-text"><span class="row-label" data-i18n="settings.sampleSec">Sample interval</span><span class="row-why" data-i18n="settings.sampleSecWhy">How often disk, memory and CPU are read.</span></div>
+          <select id="set-sampleSec" aria-label="Sample interval" data-i18n-aria="settings.sampleSec"></select>
         </div>
         <div class="row">
-          <div class="row-text"><span class="row-label">Menu bar item</span><span class="row-why">The figure shown next to the icon in the menu bar.</span></div>
-          <select id="set-menuBar" aria-label="Menu bar item">
-            <option value="disk">Disk used (fullest volume)</option><option value="cpu">CPU load</option><option value="memory">Memory used</option><option value="none">None</option>
-          </select>
+          <div class="row-text"><span class="row-label" data-i18n="settings.menuBar">Menu bar item</span><span class="row-why" data-i18n="settings.menuBarWhy">The figure shown next to the icon in the menu bar.</span></div>
+          <select id="set-menuBar" aria-label="Menu bar item" data-i18n-aria="settings.menuBar"></select>
         </div>
         <div class="row native-only">
-          <div class="row-text"><span class="row-label">Open G-Care at login</span><span class="row-why">Starts quietly in the menu bar.</span></div>
+          <div class="row-text"><span class="row-label" data-i18n="settings.login">Open G-Care at login</span><span class="row-why" data-i18n="settings.loginWhy">Starts quietly in the menu bar.</span></div>
           <label class="switch"><input type="checkbox" id="set-login"><span></span></label>
         </div>
       </section>
 
       <section class="group" aria-labelledby="g-clean">
-        <h3 id="g-clean">Cleaning</h3>
+        <h3 id="g-clean" data-i18n="settings.cleaning">Cleaning</h3>
         <div class="row">
-          <div class="row-text"><span class="row-label">Installer age</span><span class="row-why">Disk images, packages and archives in Downloads older than this are listed.</span></div>
-          <select id="set-installerDays" aria-label="Installer age">
-            <option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option>
-            <option value="60">60 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option>
-          </select>
+          <div class="row-text"><span class="row-label" data-i18n="settings.installerDays">Installer age</span><span class="row-why" data-i18n="settings.installerDaysWhy">Disk images, packages and archives in Downloads older than this are listed.</span></div>
+          <select id="set-installerDays" aria-label="Installer age" data-i18n-aria="settings.installerDays"></select>
         </div>
-        <div class="row row-head"><div class="row-text"><span class="row-label">Delete permanently instead of moving to the Trash</span><span class="row-why">Off, items go to the Trash and can be put back. On, they are gone at once: faster, and nothing to empty later.</span></div></div>
+        <div class="row row-head"><div class="row-text"><span class="row-label" data-i18n="settings.permanent">Delete permanently instead of moving to the Trash</span><span class="row-why" data-i18n="settings.permanentWhy">Off, items go to the Trash and can be put back. On, they are gone at once: faster, and nothing to empty later.</span></div></div>
         <div id="perm-list"></div>
       </section>
 
       <section class="group native-only" aria-labelledby="g-upd">
-        <h3 id="g-upd">Updates</h3>
+        <h3 id="g-upd" data-i18n="settings.updates">Updates</h3>
         <div class="row" id="row-auto-update">
-          <div class="row-text"><span class="row-label">Check for updates automatically</span><span class="row-why" id="auto-update-why">New versions are downloaded in the background and installed when you quit.</span></div>
+          <div class="row-text"><span class="row-label" data-i18n="settings.autoUpdate">Check for updates automatically</span><span class="row-why" id="auto-update-why" data-i18n="settings.autoUpdateWhy">New versions are downloaded in the background and installed when you quit.</span></div>
           <label class="switch" id="auto-update-switch"><input type="checkbox" id="set-autoUpdate"><span></span></label>
-          <button class="btn ghost" id="btn-check-update" type="button">Check Now</button>
+          <button class="btn ghost" id="btn-check-update" type="button" data-i18n="settings.checkNow">Check Now</button>
         </div>
       </section>
 
@@ -251,14 +251,14 @@
 </div>
 
 <footer class="statusbar" aria-live="off">
-  <span class="st-left" id="st-left">Connecting…</span>
+  <span class="st-left" id="st-left" data-i18n="bar.connecting">Connecting…</span>
   <span class="st-right" id="st-right"></span>
 </footer>
 
 <dialog id="confirm-dlg" aria-labelledby="cf-title">
   <div class="dlg-head">
-    <h3 id="cf-title">Move to the Trash?</h3>
-    <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+    <h3 id="cf-title" data-i18n="confirm.title">Move to the Trash?</h3>
+    <button class="iconbtn" data-close type="button" aria-label="Close" data-i18n-aria="dlg.close"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <div class="cf-body">
     <p class="cf-sum" id="cf-sum"></p>
@@ -267,32 +267,32 @@
   </div>
   <div class="dlg-foot">
     <span class="grow"></span>
-    <button class="btn ghost" data-close type="button">Cancel</button>
-    <button class="btn primary" id="cf-go" type="button">Move to Trash</button>
+    <button class="btn ghost" data-close type="button" data-i18n="dlg.cancel">Cancel</button>
+    <button class="btn primary" id="cf-go" type="button" data-i18n="results.moveToTrash">Move to Trash</button>
   </div>
 </dialog>
 
 <dialog id="trash-dlg" aria-labelledby="td-title">
   <div class="dlg-head">
-    <h3 id="td-title">Empty the Trash?</h3>
-    <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+    <h3 id="td-title" data-i18n="trash.title">Empty the Trash?</h3>
+    <button class="iconbtn" data-close type="button" aria-label="Close" data-i18n-aria="dlg.close"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <div class="cf-body">
     <p class="cf-sum" id="td-sum"></p>
-    <p class="cf-note warn" id="td-note">Everything in the Trash is deleted for good. This cannot be undone.</p>
+    <p class="cf-note warn" id="td-note" data-i18n="trash.note">Everything in the Trash is deleted for good. This cannot be undone.</p>
     <p class="formerr" id="td-err" role="alert" hidden></p>
   </div>
   <div class="dlg-foot">
     <span class="grow"></span>
-    <button class="btn ghost" data-close type="button">Cancel</button>
-    <button class="btn primary" id="td-go" type="button">Empty Trash</button>
+    <button class="btn ghost" data-close type="button" data-i18n="dlg.cancel">Cancel</button>
+    <button class="btn primary" id="td-go" type="button" data-i18n="trash.go">Empty Trash</button>
   </div>
 </dialog>
 
 <dialog id="update-dlg" aria-labelledby="up-title">
   <div class="dlg-head">
-    <h3 class="up-head"><span class="up-dot" id="up-dot" aria-hidden="true"></span><span id="up-title">A new version is available</span></h3>
-    <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+    <h3 class="up-head"><span class="up-dot" id="up-dot" aria-hidden="true"></span><span id="up-title" data-i18n="up.title">A new version is available</span></h3>
+    <button class="iconbtn" data-close type="button" aria-label="Close" data-i18n-aria="dlg.close"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <div class="up-body">
     <p class="up-versions" id="up-versions"></p>
@@ -306,8 +306,8 @@
   </div>
   <div class="dlg-foot">
     <span class="grow up-hint" id="up-hint"></span>
-    <button class="btn ghost" id="up-later" data-close type="button" autofocus>Later</button>
-    <button class="btn primary" id="up-install" type="button">Restart to Update</button>
+    <button class="btn ghost" id="up-later" data-close type="button" autofocus data-i18n="up.later">Later</button>
+    <button class="btn primary" id="up-install" type="button" data-i18n="up.restart">Restart to Update</button>
   </div>
 </dialog>
 

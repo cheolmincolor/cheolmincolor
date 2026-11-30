@@ -29,12 +29,22 @@ const (
 	LevelBad  = "bad"
 )
 
+// Alert kinds.
+const (
+	AlertDisk   = "disk"
+	AlertMemory = "memory"
+)
+
 // Alert is one active condition. A new ID is minted at every crossing, so
-// the desktop app can notify exactly once per ID.
+// the desktop app can notify exactly once per ID. Text is the English
+// wording; Kind, Name and Pct let a client word it in its own language.
 type Alert struct {
 	ID    string    `json:"id"`
 	Level string    `json:"level"` // "warn" | "bad"
 	Text  string    `json:"text"`
+	Kind  string    `json:"kind"` // "disk" | "memory"
+	Name  string    `json:"name"` // the disk's name; "" for memory
+	Pct   int       `json:"pct"`  // percent of the disk used; 0 for memory
 	Since time.Time `json:"since"`
 }
 
@@ -160,11 +170,11 @@ func (m *Monitor) evaluate(smp Sample) {
 		m.present[key] = true
 		pct := Pct(d.Used, d.Total)
 		text := fmt.Sprintf("%s is %d%% full", d.Name, pct)
-		m.update(key, m.diskLevel(key, pct), text)
+		m.update(key, m.diskLevel(key, pct), Alert{Text: text, Kind: AlertDisk, Name: d.Name, Pct: pct})
 	}
 	key := "memory"
 	m.present[key] = true
-	m.update(key, m.memoryLevel(smp.Memory.Pressure), memoryText(smp.Memory.Pressure))
+	m.update(key, m.memoryLevel(smp.Memory.Pressure), Alert{Text: memoryText(smp.Memory.Pressure), Kind: AlertMemory})
 
 	// A disk that was unmounted takes its alert with it.
 	for k := range m.alerts {
@@ -217,8 +227,9 @@ func memoryText(pressure string) string {
 }
 
 // update raises, replaces, refreshes or clears the alert for key so that
-// it has level (""=none). A change of level mints a new ID.
-func (m *Monitor) update(key, level, text string) {
+// it has level (""=none). a carries the wording (Text, Kind, Name, Pct);
+// a change of level mints a new ID.
+func (m *Monitor) update(key, level string, a Alert) {
 	cur, has := m.alerts[key]
 	if level == "" {
 		if has {
@@ -227,18 +238,16 @@ func (m *Monitor) update(key, level, text string) {
 		return
 	}
 	if has && cur.Level == level {
-		cur.Text = text
+		cur.Text, cur.Kind, cur.Name, cur.Pct = a.Text, a.Kind, a.Name, a.Pct
 		m.alerts[key] = cur
 		return
 	}
 	now := m.now()
 	m.seq++
-	m.alerts[key] = Alert{
-		ID:    fmt.Sprintf("%s:%s:%d:%d", key, level, now.Unix(), m.seq),
-		Level: level,
-		Text:  text,
-		Since: now,
-	}
+	a.ID = fmt.Sprintf("%s:%s:%d:%d", key, level, now.Unix(), m.seq)
+	a.Level = level
+	a.Since = now
+	m.alerts[key] = a
 }
 
 // sortedAlerts returns the alerts, bad before warn, then by subject so the

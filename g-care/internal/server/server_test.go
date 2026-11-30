@@ -158,7 +158,7 @@ func TestStatusShape(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("status: %d", code)
 	}
-	if h := out["health"].(map[string]any); h["level"] != "ok" || h["text"] != "Waiting for the first reading" {
+	if h := out["health"].(map[string]any); h["level"] != "ok" || h["text"] != "Waiting for the first reading" || h["kind"] != "" || h["name"] != "" || h["pct"] != 0.0 || h["more"] != 0.0 {
 		t.Errorf("health before the first tick: %v", h)
 	}
 	if out["lastClean"] != nil || out["fullDiskAccess"] != "unknown" || len(out["disks"].([]any)) != 0 || len(out["alerts"].([]any)) != 0 {
@@ -194,7 +194,7 @@ func TestStatusShape(t *testing.T) {
 	if out["uptimeSec"] != 5400.0 {
 		t.Errorf("uptimeSec: %v", out["uptimeSec"])
 	}
-	if h := out["health"].(map[string]any); h["level"] != "bad" || h["text"] != "Macintosh HD is 91% full" {
+	if h := out["health"].(map[string]any); h["level"] != "bad" || h["text"] != "Macintosh HD is 91% full" || h["kind"] != "disk" || h["name"] != "Macintosh HD" || h["pct"] != 91.0 || h["more"] != 0.0 {
 		t.Errorf("health: %v", h)
 	}
 	alerts := out["alerts"].([]any)
@@ -202,7 +202,8 @@ func TestStatusShape(t *testing.T) {
 		t.Fatalf("alerts: %v", alerts)
 	}
 	a := alerts[0].(map[string]any)
-	if a["level"] != "bad" || a["text"] != "Macintosh HD is 91% full" || a["id"] == "" || a["since"] != fixedNow.Format(time.RFC3339Nano) {
+	if a["level"] != "bad" || a["text"] != "Macintosh HD is 91% full" || a["id"] == "" || a["since"] != fixedNow.Format(time.RFC3339Nano) ||
+		a["kind"] != "disk" || a["name"] != "Macintosh HD" || a["pct"] != 91.0 {
 		t.Errorf("alert: %v", a)
 	}
 	if out["lastClean"] != nil || out["fullDiskAccess"] != "unknown" {
@@ -229,7 +230,7 @@ func TestSettingsRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("first read: %d", code)
 	}
 	if out["diskWarn"] != 80.0 || out["diskBad"] != 90.0 || out["memoryAlerts"] != true || out["sampleSec"] != 60.0 ||
-		out["menuBar"] != "disk" || out["installerDays"] != 30.0 || out["updateShown"] != "" {
+		out["menuBar"] != "disk" || out["installerDays"] != 30.0 || out["updateShown"] != "" || out["language"] != "system" {
 		t.Errorf("defaults: %v", out)
 	}
 	perm := out["permanent"].(map[string]any)
@@ -243,14 +244,14 @@ func TestSettingsRoundTripAndValidation(t *testing.T) {
 
 	// A partial update keeps the rest, and the monitor follows.
 	code, out = c.do("POST", "/api/settings", map[string]any{"diskWarn": 70, "diskBad": 85, "memoryAlerts": false, "sampleSec": 15,
-		"permanent": map[string]bool{"caches": true, "trash": true, "bogus": true}, "modulesOn": map[string]bool{"devcaches": true}, "menuBar": "cpu", "installerDays": 7, "updateShown": "0.2.0"}, nil)
+		"permanent": map[string]bool{"caches": true, "trash": true, "bogus": true}, "modulesOn": map[string]bool{"devcaches": true}, "menuBar": "cpu", "installerDays": 7, "updateShown": "0.2.0", "language": "ko"}, nil)
 	if code != 200 {
 		t.Fatalf("save: %d %v", code, out)
 	}
 	if th := s.monitor.Thresholds(); th != (sys.Thresholds{DiskWarn: 70, DiskBad: 85, MemoryAlerts: false}) {
 		t.Errorf("thresholds not applied: %+v", th)
 	}
-	if out["diskWarn"] != 70.0 || out["sampleSec"] != 15.0 || out["menuBar"] != "cpu" || out["installerDays"] != 7.0 || out["updateShown"] != "0.2.0" {
+	if out["diskWarn"] != 70.0 || out["sampleSec"] != 15.0 || out["menuBar"] != "cpu" || out["installerDays"] != 7.0 || out["updateShown"] != "0.2.0" || out["language"] != "ko" {
 		t.Errorf("saved: %v", out)
 	}
 	perm = out["permanent"].(map[string]any)
@@ -270,8 +271,18 @@ func TestSettingsRoundTripAndValidation(t *testing.T) {
 
 	// A new engine (as after restarting the app) reads them back.
 	again := newServer(s.configDir, &fakeSampler{}, s.home)
-	if st := again.currentSettings(); st.DiskWarn != 70 || st.DiskBad != 85 || st.MemoryAlerts || st.SampleSec != 15 || st.MenuBar != "cpu" || st.InstallerDays != 7 || !st.Permanent["caches"] || !st.ModulesOn["devcaches"] || st.UpdateShown != "0.2.0" {
+	if st := again.currentSettings(); st.DiskWarn != 70 || st.DiskBad != 85 || st.MemoryAlerts || st.SampleSec != 15 || st.MenuBar != "cpu" || st.InstallerDays != 7 || !st.Permanent["caches"] || !st.ModulesOn["devcaches"] || st.UpdateShown != "0.2.0" || st.Language != "ko" {
 		t.Errorf("read back: %+v", st)
+	}
+	// Every language choice is accepted, and an empty one means "system".
+	for _, lang := range []string{"en", "system", "ko", ""} {
+		want := lang
+		if want == "" {
+			want = "system"
+		}
+		if code, out := c.do("POST", "/api/settings", map[string]any{"language": lang}, nil); code != 200 || out["language"] != want {
+			t.Errorf("language %q: %d %v", lang, code, out)
+		}
 	}
 	if th := again.monitor.Thresholds(); th.DiskWarn != 70 {
 		t.Errorf("monitor of the new engine: %+v", th)
@@ -287,6 +298,7 @@ func TestSettingsRoundTripAndValidation(t *testing.T) {
 		"days zero":          {"installerDays": 0},
 		"days too many":      {"installerDays": 366},
 		"menu bar unknown":   {"menuBar": "battery"},
+		"language unknown":   {"language": "fr"},
 		"wrong type":         {"diskWarn": "eighty"},
 		"not an object":      nil,
 		"array settings":     nil,
