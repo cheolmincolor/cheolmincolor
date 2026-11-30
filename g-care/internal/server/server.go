@@ -1,0 +1,243 @@
+// Package server exposes the G-Care engine (system readings, the cleanup
+// modules and the operation log) to the browser UI over a loopback-only
+// HTTP API.
+package server
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"gcare/internal/clean"
+	"gcare/internal/sys"
+)
+
+//go:embed web
+var webFS embed.FS
+
+const cookieName = "gcare_session"
+
+// Server holds the monitor, the current scan and cleanup, and the settings.
+type Server struct {
+	token     string
+	configDir string
+	home      string // the home folder the cleanup modules look in
+	now       func() time.Time
+
+	monitor *sys.Monitor
+	log     *clean.OpLog
+
+	mu        sync.Mutex
+	settings  Settings
+	scan      *clean.Scan
+	apply     *clean.Apply
+	fda       string // fullDiskAccess as the last finished scan showed it
+	closing   bool   // shutting down: start nothing new
+	trashBusy bool   // /api/trash/empty is in progress: no cleanup meanwhile
+
+	// Test hooks.
+	readDir func(string) ([]fs.DirEntry, error) // clean.Options.ReadDir for scans
+	reveal  func(path string) error             // how /api/reveal shows a path
+}
+
+// New creates a server. configDir is where the settings and the
+// operation log are kept. The home folder comes from GCARE_HOME when
+// set (development and tests), otherwise from the user's home.
+func New(configDir string) *Server {
+	home := os.Getenv("GCARE_HOME")
+	if home == "" {
+		h, err := os.UserHomeDir()
+		if err != nil {
+			h = os.TempDir()
+		}
+		home = h
+	}
+	return newServer(configDir, sys.NewSampler(), home)
+}
+
+// newServer is New with the sampler and the home folder injected.
+func newServer(configDir string, sampler sys.Sampler, home string) *Server {
+	s := &Server{
+		token:     randomHex(24),
+		configDir: configDir,
+		home:      filepath.Clean(home),
+		now:       time.Now,
+		fda:       fdaUnknown,
+	}
+	s.settings = s.loadSettings()
+	s.monitor = sys.NewMonitor(sampler, s.settings.thresholds(), func() time.Time { return s.now() })
+	l, err := clean.OpenOpLog(filepath.Join(configDir, "operations.json"))
+	if err != nil {
+		log.Printf("operation log: %v (starting with an empty one)", err)
+	}
+	s.log = l
+	s.reveal = revealPath
+	return s
+}
+
+// Token is the secret the browser must present; it is part of the URL the
+// app opens at launch.
+func (s *Server) Token() string { return s.token }
+
+// RunMonitor samples the machine until stop is closed. The interval is
+// read from the settings before every wait, so a change applies at once.
+func (s *Server) RunMonitor(stop <-chan struct{}) {
+	s.monitor.Run(stop, func() time.Duration {
+		s.mu.Lock()
+		sec := s.settings.SampleSec
+		s.mu.Unlock()
+		return time.Duration(sec) * time.Second
+	})
+}
+
+// CancelRunning stops the scan and the cleanup in flight, if any, and
+// waits for them. Nothing new starts afterwards: it is called when
+// G-Care quits.
+func (s *Server) CancelRunning() {
+	s.mu.Lock()
+	s.closing = true
+	sc, ap := s.scan, s.apply
+	s.mu.Unlock()
+	if sc != nil {
+		sc.Cancel()
+		sc.Wait()
+	}
+	if ap != nil {
+		ap.Cancel()
+		ap.Wait()
+	}
+}
+
+// Handler returns the HTTP handler for the app.
+func (s *Server) Handler() http.Handler {
+	static, _ := fs.Sub(webFS, "web")
+	files := http.FileServer(http.FS(static))
+
+	api := http.NewServeMux()
+	api.HandleFunc("GET /api/status", s.handleStatus)
+	api.HandleFunc("GET /api/modules", s.handleModules)
+	api.HandleFunc("POST /api/scan", s.handleScanStart)
+	api.HandleFunc("GET /api/scan", s.handleScanGet)
+	api.HandleFunc("POST /api/scan/cancel", s.handleScanCancel)
+	api.HandleFunc("POST /api/scan/dismiss", s.handleScanDismiss)
+	api.HandleFunc("POST /api/clean", s.handleCleanStart)
+	api.HandleFunc("GET /api/clean", s.handleCleanGet)
+	api.HandleFunc("POST /api/clean/dismiss", s.handleCleanDismiss)
+	api.HandleFunc("POST /api/trash/empty", s.handleTrashEmpty)
+	api.HandleFunc("GET /api/history", s.handleHistory)
+	api.HandleFunc("GET /api/settings", s.handleSettingsGet)
+	api.HandleFunc("POST /api/settings", s.handleSettingsSet)
+	api.HandleFunc("POST /api/reveal", s.handleReveal)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Only answer requests addressed to this machine by its loopback
+		// name. This stops other websites from reaching the app through a
+		// DNS name that they point at 127.0.0.1.
+		if !loopbackHost(r.Host) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+
+		if r.URL.Path == "/" {
+			if t := r.URL.Query().Get("token"); t != "" {
+				if !s.validToken(t) {
+					http.Error(w, "This address is no longer valid. Open the address shown where G-Care was started.", http.StatusForbidden)
+					return
+				}
+				http.SetCookie(w, &http.Cookie{Name: cookieName, Value: t, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			c, err := r.Cookie(cookieName)
+			if err != nil || !s.validToken(c.Value) {
+				writeErr(w, http.StatusUnauthorized, "Session expired. Open the address shown where G-Care was started.")
+				return
+			}
+			if r.Method != http.MethodGet {
+				// State-changing calls must come from the app's own page.
+				if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+					writeErr(w, http.StatusForbidden, "forbidden")
+					return
+				}
+				if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+					writeErr(w, http.StatusUnsupportedMediaType, "application/json required")
+					return
+				}
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			api.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+		files.ServeHTTP(w, r)
+	})
+}
+
+// randomHex returns n random bytes as hex.
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+func (s *Server) validToken(t string) bool {
+	return subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) == 1
+}
+
+func loopbackHost(hostport string) bool {
+	host := hostport
+	if i := strings.LastIndex(hostport, ":"); i >= 0 && !strings.HasSuffix(hostport, "]") {
+		host = hostport[:i]
+	}
+	return host == "127.0.0.1" || host == "localhost" || host == "[::1]"
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		writeErr(w, http.StatusBadRequest, "Cannot read the request")
+		return false
+	}
+	return true
+}
+
+func writeOK(w http.ResponseWriter) {
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// scanRunning and applyRunning say whether work is in flight. Caller
+// holds s.mu.
+func (s *Server) scanRunning() bool {
+	return s.scan != nil && s.scan.Status() == clean.StatusScanning
+}
+
+func (s *Server) applyRunning() bool {
+	return s.apply != nil && s.apply.Status() == clean.StatusApplying
+}

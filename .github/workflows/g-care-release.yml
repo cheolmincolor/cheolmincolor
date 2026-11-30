@@ -1,0 +1,206 @@
+# G-Care: test on Linux and build and test on a real Mac on every push, and
+# publish a release whenever the version in g-care/desktop/package.json has
+# not been released yet. Installed apps then pick it up through their
+# automatic update check.
+#
+# To release: raise the version in g-care/desktop/package.json and
+# g-care/internal/server/version.go, describe the changes in
+# g-care/desktop/RELEASE_NOTES.md, commit and push. Nothing else.
+#
+# Needs one repository secret, GCARE_UPDATE_KEY: the private signing key
+# (the whole PEM text) that matches g-care/desktop/update-key.pem.
+
+name: G-Care
+
+on:
+  push:
+    paths:
+      - 'g-care/**'
+      - '.github/workflows/g-care-release.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: g-care-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: g-care/desktop
+
+jobs:
+  linux:
+    name: Engine checks on Linux
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: g-care/go.sum
+
+      - name: go vet
+        working-directory: g-care
+        run: go vet ./...
+
+      - name: go test
+        working-directory: g-care
+        run: go test -count=1 -race ./...
+
+      - name: Cross-compiles for macOS without cgo
+        working-directory: g-care
+        run: |
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /dev/null .
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o /dev/null .
+
+  mac:
+    name: Build and test on a Mac
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # Go 1.24 or later: older linkers leave out LC_UUID, and current macOS
+      # refuses to start such programs ("dyld: missing LC_UUID").
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: g-care/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Versions agree
+        run: |
+          v=$(node -p "require('./package.json').version")
+          e=$(sed -n 's/^const Version = "\(.*\)"/\1/p' ../internal/server/version.go)
+          echo "app $v, engine $e"
+          [ "$v" = "$e" ] || { echo "package.json says $v but version.go says $e"; exit 1; }
+
+      - name: Engine tests (real Mac)
+        working-directory: g-care
+        run: go test -count=1 -race ./...
+
+      - name: Build the Mac apps
+        run: |
+          npm ci
+          OUT=dist bash package.sh
+
+      - name: The built apps start on this Mac
+        run: |
+          for arch in arm64 x64; do
+            codesign --verify --deep --strict "dist/G-Care-darwin-$arch/G-Care.app"
+            echo "$arch: signature ok"
+          done
+          # the engine of the build for this Mac must start and answer
+          eng="dist/G-Care-darwin-arm64/G-Care.app/Contents/Resources/engine/gcare-engine"
+          export GCARE_CONFIG_DIR="$RUNNER_TEMP/gcare-cfg"
+          "$eng" -no-open -port 47910 > "$RUNNER_TEMP/engine.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 50); do grep -q 'token=' "$RUNNER_TEMP/engine.log" && break; sleep 0.2; done
+          url=$(grep -o 'http://127.0.0.1:[0-9]*/?token=[0-9a-f]*' "$RUNNER_TEMP/engine.log" || true)
+          [ -n "$url" ] || { echo "the engine did not start:"; cat "$RUNNER_TEMP/engine.log"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -L -c "$RUNNER_TEMP/jar" "$url")
+          echo "page answered $code"
+          [ "$code" = 200 ] || { kill "$pid"; exit 1; }
+          # …and so must its readings, signed in with the cookie the page set
+          origin=${url%%/?token=*}
+          code=$(curl -s -o "$RUNNER_TEMP/status.json" -w '%{http_code}' -b "$RUNNER_TEMP/jar" "$origin/api/status")
+          kill "$pid"
+          echo "status answered $code"; cat "$RUNNER_TEMP/status.json"; echo
+          [ "$code" = 200 ]
+
+      # Start the real app: every start-up step must complete (the launch
+      # screen's wedge reaches 11 of 11) and it must quit cleanly.
+      - name: The app launches on this Mac
+        run: |
+          export GCARE_CONFIG_DIR="$RUNNER_TEMP/gcare-launch-cfg"
+          export GCARE_SELFTEST_SHOT="$RUNNER_TEMP/launch-screen.png"
+          log="$RUNNER_TEMP/launch.log"
+          "dist/G-Care-darwin-arm64/G-Care.app/Contents/MacOS/G-Care" > "$log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 90); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; echo "the app did not finish starting within 90 seconds:"; cat "$log"; exit 1; fi
+          code=0; wait "$pid" || code=$?
+          grep '^\[launch\]' "$log" || true
+          [ "$code" = 0 ] || { echo "the app exited with $code:"; cat "$log"; exit 1; }
+          grep -q '11/11 Ready' "$log" && grep -q 'self-test passed' "$log"
+          [ -s "$GCARE_SELFTEST_SHOT" ] && cp "$GCARE_SELFTEST_SHOT" dist/launch-screen.png
+          ! pgrep -x gcare-engine || { echo "the engine was left running"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g-care-mac
+          path: g-care/desktop/dist/G-Care-*-mac-*.zip
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g-care-launch-screen
+          path: g-care/desktop/dist/launch-screen.png
+          retention-days: 14
+
+  release:
+    name: Publish the release
+    needs: [linux, mac]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: g-care-mac
+          path: g-care/desktop/dist
+
+      - name: Is this version new?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "TAG=g-care-v$v" >> "$GITHUB_ENV"
+          if gh release view "g-care-v$v" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.json; then
+            echo "G-Care $v is already released; nothing to do."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Write and sign the update manifest
+        if: env.SKIP != '1'
+        env:
+          GCARE_UPDATE_KEY: ${{ secrets.GCARE_UPDATE_KEY }}
+        run: node make-release.mjs dist "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" RELEASE_NOTES.md
+
+      - name: Publish
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files="dist/G-Care-$VERSION-mac-arm64.zip dist/G-Care-$VERSION-mac-x64.zip dist/latest.json dist/latest.json.sig"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # made earlier by hand, without the apps: complete it
+            gh release upload "$TAG" $files --clobber
+          else
+            # --latest=false: the other apps in this repository keep their "latest"
+            gh release create "$TAG" $files --target "$GITHUB_SHA" \
+              --title "G-Care $VERSION" --notes-file RELEASE_NOTES.md --latest=false
+          fi
+
+      # The installed apps read latest.json from this one fixed place.
+      - name: Update the G-Care update channel
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view g-care-updates >/dev/null 2>&1; then
+            gh release create g-care-updates --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "G-Care update channel" --notes "Read by G-Care's automatic updates. Do not delete."
+          fi
+          gh release upload g-care-updates dist/latest.json dist/latest.json.sig --clobber
+          echo "Released G-Care $VERSION"

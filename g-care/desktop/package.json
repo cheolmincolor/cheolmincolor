@@ -1,0 +1,18 @@
+{
+  "name": "gcare-desktop",
+  "productName": "G-Care",
+  "version": "0.1.0",
+  "description": "Watches your Mac from the menu bar and cleans the junk it finds",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "engine": "cd .. && go build -o desktop/engine/gcare-engine .",
+    "start": "npm run engine && electron .",
+    "package": "bash package.sh"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "45.3.3"
+  },
+  "updateFeed": "https://github.com/cheolmincolor/cheolmincolor/releases/download/g-care-updates"
+}

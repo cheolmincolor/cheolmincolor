@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>G-Care</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="tray.css">
+</head>
+<body>
+
+<svg class="defs" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5.2M12 16.6v.1"/><path d="M10.3 4.4 2.9 17.5a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+</svg>
+
+<header class="t-head">
+  <img class="logo" src="icon.png" alt="" width="22" height="22">
+  <h1>G-Care</h1>
+  <span class="t-health" id="t-health" data-level="wait"><svg class="ico" aria-hidden="true"><use id="t-health-icon" href="#i-clock"/></svg><span id="t-health-text">Waiting…</span></span>
+</header>
+
+<main class="t-body" id="t-body">
+  <div class="t-pair">
+    <div class="t-stat">
+      <span class="t-label">CPU load</span>
+      <span class="t-big" id="t-cpu">—</span>
+      <span class="t-small" id="t-cpu-sub"></span>
+    </div>
+    <div class="t-stat">
+      <span class="t-label" id="t-mem-label">Memory</span>
+      <span class="t-big" id="t-mem">—</span>
+      <span class="t-small" id="t-mem-sub"></span>
+    </div>
+  </div>
+
+  <ul class="t-disks" id="t-disks"></ul>
+
+  <ul class="t-alerts" id="t-alerts" hidden></ul>
+
+  <dl class="t-facts">
+    <div><dt>Uptime</dt><dd id="t-uptime">—</dd></div>
+    <div><dt>Last cleanup</dt><dd id="t-last">—</dd></div>
+  </dl>
+</main>
+
+<footer class="t-foot">
+  <div class="t-actions native-only">
+    <button class="btn primary" id="t-scan" type="button">Scan Now</button>
+    <button class="btn" id="t-open" type="button">Open G-Care</button>
+    <button class="btn" id="t-quit" type="button">Quit</button>
+  </div>
+  <span class="gz-mark">© GRAY ZONE</span>
+</footer>
+
+<script src="tray.js"></script>
+</body>
+</html>

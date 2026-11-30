@@ -1,0 +1,146 @@
+package server
+
+import (
+	"math"
+	"net/http"
+	"time"
+
+	"gcare/internal/clean"
+	"gcare/internal/sys"
+)
+
+// Full Disk Access states, as the last finished scan showed them.
+const (
+	fdaUnknown = "unknown" // no scan has finished yet
+	fdaMissing = "missing" // the last scan could not read some folders
+	fdaOK      = "ok"      // the last scan read everything
+)
+
+type statusDisk struct {
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	Kind  string `json:"kind"`
+	Total uint64 `json:"total"`
+	Free  uint64 `json:"free"`
+	Used  uint64 `json:"used"`
+	Pct   int    `json:"pct"`
+	Level string `json:"level"` // "ok" | "warn" | "bad"
+}
+
+type statusMemory struct {
+	Total    uint64 `json:"total"`
+	Used     uint64 `json:"used"`
+	Free     uint64 `json:"free"`
+	Pct      int    `json:"pct"`
+	Pressure string `json:"pressure"` // "normal" | "warn" | "critical"
+}
+
+type statusCPU struct {
+	Load1  float64 `json:"load1"`
+	Load5  float64 `json:"load5"`
+	Load15 float64 `json:"load15"`
+	Cores  int     `json:"cores"`
+	Pct    int     `json:"pct"` // load1 / cores, as a percentage, clamped to 0–100
+}
+
+type statusHealth struct {
+	Level string `json:"level"` // "ok" | "warn" | "bad"
+	Text  string `json:"text"`
+}
+
+// status is the /api/status document.
+type status struct {
+	Version        string       `json:"version"`
+	At             time.Time    `json:"at"`
+	Disks          []statusDisk `json:"disks"`
+	Memory         statusMemory `json:"memory"`
+	CPU            statusCPU    `json:"cpu"`
+	UptimeSec      int          `json:"uptimeSec"`
+	LastClean      *lastClean   `json:"lastClean"`
+	Health         statusHealth `json:"health"`
+	Alerts         []sys.Alert  `json:"alerts"`
+	FullDiskAccess string       `json:"fullDiskAccess"` // "unknown" | "missing" | "ok"
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.status())
+}
+
+func (s *Server) status() status {
+	smp, alerts, ok := s.monitor.Latest()
+	th := s.monitor.Thresholds()
+	s.mu.Lock()
+	fda := s.fda
+	s.mu.Unlock()
+	if !ok {
+		smp.At = s.now()
+	}
+	st := status{
+		Version:        Version,
+		At:             smp.At,
+		Disks:          make([]statusDisk, 0, len(smp.Disks)),
+		UptimeSec:      int(smp.Uptime.Seconds()),
+		LastClean:      s.lastClean(),
+		Alerts:         alerts,
+		FullDiskAccess: fda,
+	}
+	if st.Alerts == nil {
+		st.Alerts = []sys.Alert{}
+	}
+	for _, d := range smp.Disks {
+		pct := sys.Pct(d.Used, d.Total)
+		st.Disks = append(st.Disks, statusDisk{
+			Name: d.Name, Path: d.Path, Kind: d.Kind,
+			Total: d.Total, Free: d.Free, Used: d.Used,
+			Pct: pct, Level: diskLevel(pct, th),
+		})
+	}
+	m := smp.Memory
+	pressure := m.Pressure
+	if pressure == "" {
+		pressure = sys.PressureNormal
+	}
+	st.Memory = statusMemory{Total: m.Total, Used: m.Used, Free: m.Free, Pct: sys.Pct(m.Used, m.Total), Pressure: pressure}
+	c := smp.CPU
+	st.CPU = statusCPU{Load1: c.Load1, Load5: c.Load5, Load15: c.Load15, Cores: c.Cores, Pct: cpuPct(c.Load1, c.Cores)}
+	st.Health.Level, st.Health.Text = s.monitor.Health()
+	return st
+}
+
+// diskLevel is the dashboard colour of a disk at pct, from the thresholds
+// alone (the alerts carry the hysteresis).
+func diskLevel(pct int, th sys.Thresholds) string {
+	switch {
+	case th.DiskBad > 0 && pct >= th.DiskBad:
+		return sys.LevelBad
+	case th.DiskWarn > 0 && pct >= th.DiskWarn:
+		return sys.LevelWarn
+	}
+	return sys.LevelOK
+}
+
+// cpuPct is the 1-minute load as a percentage of the cores, 0–100.
+func cpuPct(load1 float64, cores int) int {
+	if cores <= 0 || math.IsNaN(load1) || load1 <= 0 {
+		return 0
+	}
+	p := int(math.Round(load1 / float64(cores) * 100))
+	if p > 100 {
+		p = 100
+	}
+	return p
+}
+
+// noteScan records what a finished scan says about Full Disk Access.
+func (s *Server) noteScan(snap clean.ScanSnapshot) {
+	if snap.Status != clean.StatusDone {
+		return // a cancelled or failed scan has not seen everything
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if snap.Denied {
+		s.fda = fdaMissing
+	} else {
+		s.fda = fdaOK
+	}
+}

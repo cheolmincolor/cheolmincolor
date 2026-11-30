@@ -1,0 +1,277 @@
+package sys
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Thresholds says when the monitor raises alerts.
+type Thresholds struct {
+	DiskWarn     int  `json:"diskWarn"`     // percent used; 0 disables
+	DiskBad      int  `json:"diskBad"`      // percent used; 0 disables
+	MemoryAlerts bool `json:"memoryAlerts"` // alert on memory pressure warn/critical
+}
+
+// DefaultThresholds are the shipped settings.
+var DefaultThresholds = Thresholds{DiskWarn: 80, DiskBad: 90, MemoryAlerts: true}
+
+// Hysteresis is how far below a threshold a reading must fall before the
+// alert it raised is cleared, in percentage points.
+const Hysteresis = 3
+
+// Alert levels.
+const (
+	LevelOK   = "ok"
+	LevelWarn = "warn"
+	LevelBad  = "bad"
+)
+
+// Alert is one active condition. A new ID is minted at every crossing, so
+// the desktop app can notify exactly once per ID.
+type Alert struct {
+	ID    string    `json:"id"`
+	Level string    `json:"level"` // "warn" | "bad"
+	Text  string    `json:"text"`
+	Since time.Time `json:"since"`
+}
+
+// Monitor keeps the latest Sample and the set of active alerts.
+type Monitor struct {
+	s   Sampler
+	now func() time.Time
+
+	mu      sync.Mutex
+	th      Thresholds
+	latest  Sample
+	lastErr error
+	ok      bool
+	alerts  map[string]Alert // subject ("disk:/path" or "memory") -> alert
+	present map[string]bool  // subjects seen in the latest sample
+	seq     int              // alerts issued so far: keeps ids apart within one second
+}
+
+// NewMonitor returns a monitor that samples with s and reads the clock
+// through now (time.Now in production, a fake in tests).
+func NewMonitor(s Sampler, th Thresholds, now func() time.Time) *Monitor {
+	if now == nil {
+		now = time.Now
+	}
+	return &Monitor{s: s, now: now, th: th, alerts: map[string]Alert{}, present: map[string]bool{}}
+}
+
+// SetThresholds replaces the thresholds; the next Tick re-evaluates with them.
+func (m *Monitor) SetThresholds(th Thresholds) {
+	m.mu.Lock()
+	m.th = th
+	m.mu.Unlock()
+}
+
+// Thresholds returns the thresholds in force.
+func (m *Monitor) Thresholds() Thresholds {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.th
+}
+
+// Tick takes one sample and updates the alerts. The sample is kept even
+// when the sampler reports a partial failure; the error is returned for
+// the caller to log.
+func (m *Monitor) Tick() (Sample, error) {
+	smp, err := m.s.Sample()
+	if smp.At.IsZero() {
+		smp.At = m.now()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.latest = smp
+	m.lastErr = err
+	m.ok = true
+	m.evaluate(smp)
+	return smp, err
+}
+
+// Run ticks immediately and then every interval() until stop is closed.
+// interval is read again before each wait so a settings change applies
+// without restarting.
+func (m *Monitor) Run(stop <-chan struct{}, interval func() time.Duration) {
+	for {
+		m.Tick()
+		d := interval()
+		if d < time.Second {
+			d = time.Second
+		}
+		t := time.NewTimer(d)
+		select {
+		case <-stop:
+			t.Stop()
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// Latest returns the most recent sample and the active alerts, sorted.
+// ok is false until the first Tick has run.
+func (m *Monitor) Latest() (sample Sample, alerts []Alert, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.latest, m.sortedAlerts(), m.ok
+}
+
+// LastErr returns the error of the latest Tick, nil when it was clean.
+func (m *Monitor) LastErr() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lastErr
+}
+
+// Health is the one-line summary the dashboard shows:
+// the worst active alert, or "ok" with a reassuring text.
+func (m *Monitor) Health() (level string, text string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.ok {
+		return LevelOK, "Waiting for the first reading"
+	}
+	alerts := m.sortedAlerts()
+	if len(alerts) == 0 {
+		return LevelOK, "Everything looks fine"
+	}
+	a := alerts[0]
+	if len(alerts) > 1 {
+		return a.Level, fmt.Sprintf("%s (+%d more)", a.Text, len(alerts)-1)
+	}
+	return a.Level, a.Text
+}
+
+// evaluate applies the thresholds to smp. Caller holds mu.
+func (m *Monitor) evaluate(smp Sample) {
+	for k := range m.present {
+		delete(m.present, k)
+	}
+	for _, d := range smp.Disks {
+		if d.Total == 0 {
+			continue
+		}
+		key := "disk:" + d.Path
+		m.present[key] = true
+		pct := Pct(d.Used, d.Total)
+		text := fmt.Sprintf("%s is %d%% full", d.Name, pct)
+		m.update(key, m.diskLevel(key, pct), text)
+	}
+	key := "memory"
+	m.present[key] = true
+	m.update(key, m.memoryLevel(smp.Memory.Pressure), memoryText(smp.Memory.Pressure))
+
+	// A disk that was unmounted takes its alert with it.
+	for k := range m.alerts {
+		if !m.present[k] {
+			delete(m.alerts, k)
+		}
+	}
+}
+
+// diskLevel decides the level a disk at pct should have, given the level
+// its alert has now (hysteresis: an alert clears only Hysteresis points
+// below the threshold that raised it).
+func (m *Monitor) diskLevel(key string, pct int) string {
+	cur := ""
+	if a, ok := m.alerts[key]; ok {
+		cur = a.Level
+	}
+	bad, warn := m.th.DiskBad > 0, m.th.DiskWarn > 0
+	switch {
+	case bad && pct >= m.th.DiskBad:
+		return LevelBad
+	case bad && cur == LevelBad && pct > m.th.DiskBad-Hysteresis:
+		return LevelBad
+	case warn && pct >= m.th.DiskWarn:
+		return LevelWarn
+	case warn && cur != "" && pct > m.th.DiskWarn-Hysteresis:
+		return LevelWarn
+	}
+	return ""
+}
+
+func (m *Monitor) memoryLevel(pressure string) string {
+	if !m.th.MemoryAlerts {
+		return ""
+	}
+	switch pressure {
+	case PressureWarn:
+		return LevelWarn
+	case PressureCritical:
+		return LevelBad
+	}
+	return ""
+}
+
+func memoryText(pressure string) string {
+	if pressure == PressureCritical {
+		return "Memory pressure is critical"
+	}
+	return "Memory pressure is high"
+}
+
+// update raises, replaces, refreshes or clears the alert for key so that
+// it has level (""=none). A change of level mints a new ID.
+func (m *Monitor) update(key, level, text string) {
+	cur, has := m.alerts[key]
+	if level == "" {
+		if has {
+			delete(m.alerts, key)
+		}
+		return
+	}
+	if has && cur.Level == level {
+		cur.Text = text
+		m.alerts[key] = cur
+		return
+	}
+	now := m.now()
+	m.seq++
+	m.alerts[key] = Alert{
+		ID:    fmt.Sprintf("%s:%s:%d:%d", key, level, now.Unix(), m.seq),
+		Level: level,
+		Text:  text,
+		Since: now,
+	}
+}
+
+// sortedAlerts returns the alerts, bad before warn, then by subject so the
+// order is stable between ticks. Caller holds mu.
+func (m *Monitor) sortedAlerts() []Alert {
+	type kv struct {
+		key string
+		a   Alert
+	}
+	list := make([]kv, 0, len(m.alerts))
+	for k, a := range m.alerts {
+		list = append(list, kv{k, a})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		ri, rj := levelRank(list[i].a.Level), levelRank(list[j].a.Level)
+		if ri != rj {
+			return ri < rj
+		}
+		return strings.Compare(list[i].key, list[j].key) < 0
+	})
+	out := make([]Alert, len(list))
+	for i, e := range list {
+		out[i] = e.a
+	}
+	return out
+}
+
+func levelRank(level string) int {
+	switch level {
+	case LevelBad:
+		return 0
+	case LevelWarn:
+		return 1
+	}
+	return 2
+}

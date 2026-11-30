@@ -1,0 +1,209 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"gcare/internal/clean"
+	"gcare/internal/sys"
+)
+
+// Settings are kept by the engine, not by the browser: the desktop app's
+// window gets a new address at every launch, so anything stored on the
+// browser side would be forgotten.
+type Settings struct {
+	DiskWarn      int             `json:"diskWarn"`      // percent used that raises a warning (50–95)
+	DiskBad       int             `json:"diskBad"`       // percent used that is bad (> DiskWarn, ≤ 99)
+	MemoryAlerts  bool            `json:"memoryAlerts"`  // alert on memory pressure
+	SampleSec     int             `json:"sampleSec"`     // monitor interval (15–3600)
+	MenuBar       string          `json:"menuBar"`       // "disk" | "cpu" | "memory" | "none"
+	InstallerDays int             `json:"installerDays"` // installers older than this are listed (1–365)
+	Permanent     map[string]bool `json:"permanent"`     // module id → delete for good (PermanentAllowed modules only)
+	ModulesOn     map[string]bool `json:"modulesOn"`     // module id → scanned by default
+	UpdateShown   string          `json:"updateShown"`   // the update version the user has seen the notice for
+}
+
+// Menu bar choices.
+var menuBarChoices = map[string]bool{"disk": true, "cpu": true, "memory": true, "none": true}
+
+// DefaultSettings are the shipped settings.
+func DefaultSettings() Settings {
+	s := Settings{
+		DiskWarn:      sys.DefaultThresholds.DiskWarn,
+		DiskBad:       sys.DefaultThresholds.DiskBad,
+		MemoryAlerts:  sys.DefaultThresholds.MemoryAlerts,
+		SampleSec:     60,
+		MenuBar:       "disk",
+		InstallerDays: clean.DefaultInstallerDays,
+		Permanent:     map[string]bool{},
+		ModulesOn:     map[string]bool{},
+	}
+	for _, m := range clean.Modules() {
+		s.ModulesOn[m.ID] = m.DefaultOn
+		if m.PermanentAllowed {
+			s.Permanent[m.ID] = false
+		}
+	}
+	return s
+}
+
+// thresholds is what the monitor needs from the settings.
+func (st Settings) thresholds() sys.Thresholds {
+	return sys.Thresholds{DiskWarn: st.DiskWarn, DiskBad: st.DiskBad, MemoryAlerts: st.MemoryAlerts}
+}
+
+// clone returns a copy that shares no maps with st.
+func (st Settings) clone() Settings {
+	c := st
+	c.Permanent = make(map[string]bool, len(st.Permanent))
+	for k, v := range st.Permanent {
+		c.Permanent[k] = v
+	}
+	c.ModulesOn = make(map[string]bool, len(st.ModulesOn))
+	for k, v := range st.ModulesOn {
+		c.ModulesOn[k] = v
+	}
+	return c
+}
+
+// normalize keeps the module maps to the known modules: a key for every
+// module in ModulesOn, one for every PermanentAllowed module in
+// Permanent, nothing else.
+func (st *Settings) normalize() {
+	def := DefaultSettings()
+	on := map[string]bool{}
+	perm := map[string]bool{}
+	for _, m := range clean.Modules() {
+		if v, ok := st.ModulesOn[m.ID]; ok {
+			on[m.ID] = v
+		} else {
+			on[m.ID] = def.ModulesOn[m.ID]
+		}
+		if m.PermanentAllowed {
+			perm[m.ID] = st.Permanent[m.ID]
+		}
+	}
+	st.ModulesOn = on
+	st.Permanent = perm
+}
+
+// validate says what is wrong with the settings, or nil.
+func (st Settings) validate() error {
+	switch {
+	case st.DiskWarn < 50 || st.DiskWarn > 95:
+		return errors.New("The disk warning level must be between 50 and 95 percent")
+	case st.DiskBad <= st.DiskWarn || st.DiskBad > 99:
+		return errors.New("The disk critical level must be above the warning level and at most 99 percent")
+	case st.SampleSec < 15 || st.SampleSec > 3600:
+		return errors.New("The sample interval must be between 15 and 3600 seconds")
+	case st.InstallerDays < 1 || st.InstallerDays > 365:
+		return errors.New("The installer age must be between 1 and 365 days")
+	case !menuBarChoices[st.MenuBar]:
+		return errors.New("The menu bar item must be disk, cpu, memory or none")
+	}
+	return nil
+}
+
+func (s *Server) settingsPath() string { return filepath.Join(s.configDir, "settings.json") }
+
+// loadSettings reads the settings file; a missing or broken file gives
+// the defaults, and a file from an older version keeps the defaults for
+// what it lacks.
+func (s *Server) loadSettings() Settings {
+	st := DefaultSettings()
+	data, err := os.ReadFile(s.settingsPath())
+	if err != nil {
+		return st
+	}
+	if err := json.Unmarshal(data, &st); err != nil {
+		return DefaultSettings()
+	}
+	st.normalize()
+	if st.validate() != nil {
+		return DefaultSettings()
+	}
+	return st
+}
+
+// saveSettings writes st through a temporary file and a rename.
+func (s *Server) saveSettings(st Settings) error {
+	data, err := json.MarshalIndent(st, "", " ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(s.configDir, 0o755); err != nil {
+		return err
+	}
+	tmp := s.settingsPath() + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.settingsPath())
+}
+
+// currentSettings returns a copy of the settings in force.
+func (s *Server) currentSettings() Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settings.clone()
+}
+
+func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.currentSettings())
+}
+
+// handleSettingsSet takes the whole settings object, or only the fields
+// to change: what the request leaves out keeps its value.
+func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
+	st := s.currentSettings()
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
+		writeErr(w, http.StatusBadRequest, "Cannot read the settings")
+		return
+	}
+	st.normalize()
+	if err := st.validate(); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.saveSettings(st); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Cannot save the settings")
+		return
+	}
+	s.settings = st
+	s.monitor.SetThresholds(st.thresholds())
+	writeJSON(w, http.StatusOK, st.clone())
+}
+
+// handleHistory lists the cleanups, newest first.
+func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"operations": s.log.List()})
+}
+
+// lastClean is the dashboard's "last cleanup" card.
+type lastClean struct {
+	At    time.Time `json:"at"`
+	Bytes int64     `json:"bytes"`
+	Items int       `json:"items"`
+}
+
+func (s *Server) lastClean() *lastClean {
+	op, ok := s.log.Last()
+	if !ok {
+		return nil
+	}
+	return &lastClean{At: op.At, Bytes: op.Bytes, Items: op.Items}
+}
+
+func appendLog(l *clean.OpLog, op clean.Operation) {
+	if err := l.Append(op); err != nil {
+		fmt.Fprintln(os.Stderr, "operation log:", err)
+	}
+}
