@@ -2,3 +2,4 @@
 - Menu bar: the fullest disk (or CPU, or memory) next to the icon, a popover with the live readings, and a notification once when a disk or memory crosses its threshold.
 - Cleanup modules: caches, logs, old installers, developer caches and the Trash. Everything is listed first, moved to the Trash by default, and never removed without confirmation.
 - History: every cleanup is recorded with what was moved and where it failed.
+- Language: System, English or 한국어 in Settings; the menu bar, popover, notifications and dialogs follow it.
