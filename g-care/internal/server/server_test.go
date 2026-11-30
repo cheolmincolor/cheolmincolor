@@ -223,6 +223,42 @@ func TestCPUPct(t *testing.T) {
 	}
 }
 
+// The pages go out with the saved Language setting on <html data-language>,
+// so they paint in the right language before /api/settings has answered.
+func TestPagesCarryTheLanguageSetting(t *testing.T) {
+	_, ts, c := setup(t)
+	page := func(path string) string {
+		t.Helper()
+		res, err := c.http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+			t.Fatalf("%s: %d %s", path, res.StatusCode, res.Header.Get("Content-Type"))
+		}
+		return string(b)
+	}
+	for _, path := range []string{"/", "/index.html", "/tray.html"} {
+		if html := page(path); !strings.Contains(html, `<html lang="en" data-language="system">`) {
+			t.Errorf("%s by default: no data-language=system in %q", path, html[:120])
+		}
+	}
+	if code, _ := c.do("POST", "/api/settings", map[string]any{"language": "ko"}, nil); code != 200 {
+		t.Fatalf("set language: %d", code)
+	}
+	for _, path := range []string{"/", "/tray.html"} {
+		if html := page(path); !strings.Contains(html, `<html lang="en" data-language="ko">`) {
+			t.Errorf("%s with ko: no data-language=ko in %q", path, html[:120])
+		}
+	}
+	// The rest of the page is served as it is embedded.
+	if html := page("/"); !strings.Contains(html, "app.js") || !strings.Contains(html, "GRAY ZONE") {
+		t.Error("index.html is not whole")
+	}
+}
+
 func TestSettingsRoundTripAndValidation(t *testing.T) {
 	s, _, c := setup(t)
 	code, out := c.do("GET", "/api/settings", nil, nil)

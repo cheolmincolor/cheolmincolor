@@ -70,13 +70,13 @@ const STRINGS = {
     'health.waiting': '첫 측정을 기다리는 중',
     'health.more': '외 {n}개',
     'alert.disk': '{name} {pct}% 사용 중',
-    'alert.memWarn': '메모리 압박이 높습니다',
-    'alert.memBad': '메모리 압박이 위험 수준입니다',
+    'alert.memWarn': '메모리 압박 주의',
+    'alert.memBad': '메모리 압박 위험',
     'cpu': 'CPU 부하',
     'memory': '메모리',
     'memoryWith': '메모리 · {p}',
     'pressureBad': '위험',
-    'pressureWarn': '압박 높음',
+    'pressureWarn': '주의',
     'pressureOK': '정상',
     'ofTotal': '{total} 중 {used}',
     'free': '{n} 남음',
@@ -117,7 +117,7 @@ function applyLanguage(setting) {
   df = new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
 }
-applyLanguage('system');
+applyLanguage(document.documentElement.dataset.language || 'system'); // the engine's hint on <html>, until the settings are read
 const num = (n) => nf.format(n || 0);
 
 function fmtBytes(n) {

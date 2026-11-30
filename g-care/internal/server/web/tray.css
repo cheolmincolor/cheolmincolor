@@ -85,7 +85,7 @@ body:not(.native) .native-only { display: none !important; }
 .t-actions { display: flex; gap: 6px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; flex: 1; min-width: 0;
-  height: 30px; padding: 0 10px; font-size: 12.5px; font-weight: 500; color: var(--text); background: transparent;
+  height: 30px; padding: 0 8px; font-size: 12.5px; font-weight: 500; color: var(--text); background: transparent;
   border: 1px solid #5E5E5E; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .btn:hover { border-color: #ABABAB; }

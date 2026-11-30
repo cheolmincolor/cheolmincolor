@@ -227,7 +227,7 @@ body:not(.native) .native-only { display: none !important; }
 .rtable > header .denied { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 .rtable > header .denied .ico { width: 13px; height: 13px; color: var(--warn); stroke-width: 2.2; }
 .rtable table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.rtable col.c-check { width: 36px; } .rtable col.c-size { width: 88px; } .rtable col.c-mod { width: 104px; }
+.rtable col.c-check { width: 36px; } .rtable col.c-size { width: 88px; } .rtable col.c-mod { width: 118px; }
 .rtable td { padding: 7px 10px; border-top: 1px solid var(--line-soft); vertical-align: middle; }
 .rtable tr:first-child td { border-top: 0; }
 .rtable tr:hover td { background: var(--surface-2); }

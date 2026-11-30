@@ -41,9 +41,14 @@ const STR = {
     stopCleanDetail: 'Quitting now stops the cleanup. Items already moved to the Trash stay there; the rest is left as it was.',
     engineStopped: 'The engine stopped unexpectedly (code {code}).\nPlease open G-Care again. Items already moved to the Trash stay there.',
     couldNotStart: 'G-Care could not start',
+    engineNoAnswer: 'The engine did not respond. Open G-Care again.',
+    engineCannotStart: 'The engine could not be started: {detail}',
+    engineExitedEarly: 'The engine stopped while starting (code {code}). Open G-Care again.',
+    interfaceNotLoaded: 'The G-Care window could not be loaded. Open G-Care again.',
     upToDate: 'G-Care is up to date',
     upToDateDetail: 'Version {version} is the latest.',
     updateCheckFailed: 'Could not check for updates',
+    updateUnreachable: 'The update server could not be reached. Check the internet connection, then try again.',
 
     // answers to the page
     updatesUnavailable: 'Updates are not available in this build.',
@@ -71,16 +76,21 @@ const STR = {
 
     stopCleanKeep: '계속 정리',
     stopCleanQuit: '그래도 종료',
-    stopCleanMessage: '정리가 진행 중입니다. 그래도 종료할까요?',
+    stopCleanMessage: '정리가 진행 중입니다. 그래도 종료하시겠습니까?',
     stopCleanDetail: '지금 종료하면 정리가 중단됩니다. 이미 휴지통으로 이동한 항목은 그대로 남고, 나머지는 원래 상태로 유지됩니다.',
-    engineStopped: '엔진이 예기치 않게 중지되었습니다 (코드 {code}).\nG-Care를 다시 열어 주세요. 이미 휴지통으로 이동한 항목은 그대로 남아 있습니다.',
+    engineStopped: '엔진이 예기치 않게 중지되었습니다 (코드 {code}).\nG-Care를 다시 실행하십시오. 이미 휴지통으로 이동한 항목은 그대로 남아 있습니다.',
     couldNotStart: 'G-Care를 시작할 수 없습니다',
+    engineNoAnswer: '엔진이 응답하지 않습니다. G-Care를 다시 실행하십시오.',
+    engineCannotStart: '엔진을 시작할 수 없습니다: {detail}',
+    engineExitedEarly: '엔진이 시작 중에 중지되었습니다 (코드 {code}). G-Care를 다시 실행하십시오.',
+    interfaceNotLoaded: 'G-Care 창을 불러올 수 없습니다. G-Care를 다시 실행하십시오.',
     upToDate: 'G-Care가 최신 버전입니다',
     upToDateDetail: '최신 버전은 {version}입니다.',
     updateCheckFailed: '업데이트를 확인할 수 없습니다',
+    updateUnreachable: '업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하십시오.',
 
     updatesUnavailable: '이 빌드에서는 업데이트를 사용할 수 없습니다.',
-    waitForClean: '정리가 끝날 때까지 기다려 주세요.',
+    waitForClean: '정리가 끝날 때까지 기다리십시오.',
   },
 };
 
@@ -109,8 +119,10 @@ function tr(lang, key, vars) {
 }
 
 // alertText words one engine alert ({kind, name, pct, level, text}) in
-// the given language. Without the structured fields (an older engine) the
-// engine's English text is used as it is.
+// the given language. The engine's alert levels are "warn" and "bad"
+// (sys.LevelWarn / sys.LevelBad); "critical" is taken as "bad" too. Without
+// the structured fields (an older engine) the engine's English text is
+// used as it is.
 function alertText(lang, a) {
   if (!a || typeof a !== 'object') return '';
   const pct = Number(a.pct);
@@ -118,17 +130,19 @@ function alertText(lang, a) {
     return tr(lang, 'alertDisk', { name: a.name, pct: Math.round(pct) });
   }
   if (a.kind === 'memory') {
-    return tr(lang, String(a.level).toLowerCase() === 'critical' ? 'alertMemoryCritical' : 'alertMemoryWarning');
+    const lvl = String(a.level).toLowerCase();
+    return tr(lang, lvl === 'bad' || lvl === 'critical' ? 'alertMemoryCritical' : 'alertMemoryWarning');
   }
   return String(a.text || '');
 }
 
-// pressureText words a memory pressure level ("normal" | "warning" |
-// "critical"); any other word is shown as it came.
+// pressureText words a memory pressure level as the engine reports it
+// ("normal" | "warn" | "critical", see sys.Pressure; "warning" is taken
+// too); any other word is shown as it came.
 function pressureText(lang, word) {
   const w = String(word || '').toLowerCase();
   if (w === 'normal') return tr(lang, 'pressureNormal');
-  if (w === 'warning') return tr(lang, 'pressureWarning');
+  if (w === 'warn' || w === 'warning') return tr(lang, 'pressureWarning');
   if (w === 'critical') return tr(lang, 'pressureCritical');
   return w;
 }

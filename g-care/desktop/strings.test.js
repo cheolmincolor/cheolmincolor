@@ -49,24 +49,29 @@ test('tr: lookup, placeholders, fallbacks', () => {
 });
 
 test('alertText: structured alerts in both languages, old text as fallback', () => {
-  const disk = { id: 'a1', level: 'critical', kind: 'disk', name: 'Macintosh HD', pct: 91, text: 'Macintosh HD is 91% full' };
+  // the engine's shape: level is "warn" | "bad" (sys.LevelWarn / sys.LevelBad)
+  const disk = { id: 'a1', level: 'bad', kind: 'disk', name: 'Macintosh HD', pct: 91, text: 'Macintosh HD is 91% full' };
   assert.equal(alertText('en', disk), 'Macintosh HD is 91% full');
   assert.equal(alertText('ko', disk), 'Macintosh HD 91% 사용 중');
   assert.equal(alertText('ko', { ...disk, pct: 90.6 }), 'Macintosh HD 91% 사용 중');
-  const warn = { id: 'm1', level: 'warning', kind: 'memory', name: '', pct: 0, text: 'Memory pressure is high' };
+  const warn = { id: 'm1', level: 'warn', kind: 'memory', name: '', pct: 0, text: 'Memory pressure is high' };
   assert.equal(alertText('en', warn), 'Memory pressure is high');
   assert.equal(alertText('ko', warn), '메모리 압박이 높습니다');
-  assert.equal(alertText('en', { ...warn, level: 'critical' }), 'Memory pressure is critical');
-  assert.equal(alertText('ko', { ...warn, level: 'critical' }), '메모리 압박이 위험 수준입니다');
+  const bad = { ...warn, level: 'bad', text: 'Memory pressure is critical' };
+  assert.equal(alertText('en', bad), 'Memory pressure is critical');
+  assert.equal(alertText('ko', bad), '메모리 압박이 위험 수준입니다');
+  assert.equal(alertText('ko', { ...bad, level: 'critical' }), '메모리 압박이 위험 수준입니다'); // taken as bad too
   // an older engine: no kind/name/pct
-  assert.equal(alertText('ko', { id: 'x', level: 'critical', text: 'Macintosh HD is 91% full' }), 'Macintosh HD is 91% full');
+  assert.equal(alertText('ko', { id: 'x', level: 'bad', text: 'Macintosh HD is 91% full' }), 'Macintosh HD is 91% full');
   assert.equal(alertText('ko', { id: 'x', kind: 'disk', text: 'Data is 95% full' }), 'Data is 95% full'); // kind without name/pct
   assert.equal(alertText('ko', null), '');
 });
 
-test('pressureText', () => {
+test('pressureText: the engine\'s words (normal | warn | critical)', () => {
   assert.equal(pressureText('en', 'normal'), 'normal');
   assert.equal(pressureText('ko', 'normal'), '정상');
+  assert.equal(pressureText('en', 'warn'), 'warning');
+  assert.equal(pressureText('ko', 'warn'), '주의');
   assert.equal(pressureText('ko', 'WARNING'), '주의');
   assert.equal(pressureText('ko', 'critical'), '위험');
   assert.equal(pressureText('ko', ''), '');

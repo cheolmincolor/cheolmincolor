@@ -70,7 +70,7 @@ function applyLanguage() {
 }
 
 const POPOVER_W = 320, POPOVER_H = 420;
-const DEFAULT_POLL_SEC = 60, MIN_POLL_SEC = 15, SETTINGS_EVERY = 10, CLEAN_POLL_MS = 3000;
+const DEFAULT_POLL_SEC = 60, MIN_POLL_SEC = 15, CLEAN_POLL_MS = 3000;
 
 // shell.json keeps the shell's own few bits (what the user has been told).
 const shellPrefsPath = () => path.join(app.getPath('userData'), 'shell.json');
@@ -99,8 +99,10 @@ function startEngine(onSpawn) {
 
     let out = '';
     let settled = false;
-    const fail = (msg) => { if (!settled) { settled = true; reject(new Error(msg)); } };
-    const timer = setTimeout(() => fail('The engine did not respond within 10 seconds.'), 10000);
+    // The message is for the log (English); key and vars word it for the
+    // user through the dictionary (see startProblem).
+    const fail = (msg, key, vars) => { if (!settled) { settled = true; reject(Object.assign(new Error(msg), { key, vars })); } };
+    const timer = setTimeout(() => fail('The engine did not respond within 10 seconds.', 'engineNoAnswer'), 10000);
 
     child.stdout.on('data', (d) => {
       if (settled) return;
@@ -112,12 +114,12 @@ function startEngine(onSpawn) {
     child.once('error', (e) => {
       clearTimeout(timer);
       if (engine === child && child.pid === undefined) engine = null; // it never ran: nothing to wait for when quitting
-      fail('Cannot start the engine: ' + e.message);
+      fail('Cannot start the engine: ' + e.message, 'engineCannotStart', { detail: e.message });
     });
     child.once('exit', (code) => {
       clearTimeout(timer);
       const wasUp = settled; // it had started: this is a crash, not a failed start
-      fail('The engine exited right after starting (code ' + code + '). ' + out.trim().slice(-300));
+      fail('The engine exited right after starting (code ' + code + '). ' + out.trim().slice(-300), 'engineExitedEarly', { code });
       if (wasUp && !shuttingDown) engineDied(code);
     });
   });
@@ -189,6 +191,9 @@ function createWindow(url) {
     }
   });
   win.on('closed', () => { win = null; });
+  // Leaving the window (for the menu bar, say) right after a change in
+  // Settings: the shell follows the new language and menu bar figure now.
+  win.on('blur', () => { if (!launching) refreshSettings().then(updateTray); });
 
   win.loadURL(url);
 }
@@ -239,25 +244,35 @@ function apiGet(p) {
   });
 }
 
+// refreshSettings reads the settings (a small local answer) and applies
+// what the shell takes from them: the poll pace, the menu bar figure and
+// the language. It runs with every status poll, when the main window
+// loses focus (the Settings screen was just used) and before the menu bar
+// menu pops up, so a change of Language reaches the shell at once.
+async function refreshSettings() {
+  if (shuttingDown || !engineOrigin) return;
+  try {
+    const s = await apiGet('/api/settings');
+    settings = s && typeof s === 'object' ? s : {};
+    const n = Number(settings.sampleSec);
+    pollSec = Number.isFinite(n) && n > 0 ? Math.max(MIN_POLL_SEC, Math.floor(n)) : DEFAULT_POLL_SEC;
+    applyLanguage();
+  } catch (e) {
+    if (!shuttingDown) console.log('[settings] ' + e.message);
+  }
+}
+
 // pollStatus keeps the latest readings even while the window is hidden, so
 // the menu bar and the notifications work without it. The pace follows the
-// engine's sample period, re-read every SETTINGS_EVERY polls.
-let pollCount = 0;
+// engine's sample period.
 let pollSec = DEFAULT_POLL_SEC;
 let statusTimer = null;
 async function pollStatus() {
   if (shuttingDown || !engineOrigin) return;
+  await refreshSettings();
   try {
-    if (pollCount % SETTINGS_EVERY === 0) {
-      const s = await apiGet('/api/settings');
-      settings = s && typeof s === 'object' ? s : {};
-      const n = Number(settings.sampleSec);
-      pollSec = Number.isFinite(n) && n > 0 ? Math.max(MIN_POLL_SEC, Math.floor(n)) : DEFAULT_POLL_SEC;
-      applyLanguage(); // the Language setting may have changed
-    }
     const s = await apiGet('/api/status');
     if (s && typeof s === 'object') { status = s; notifyAlerts(s.alerts); }
-    pollCount++;
   } catch (e) {
     if (!shuttingDown) console.log('[status] ' + e.message);
   }
@@ -353,6 +368,13 @@ function trayMenu() {
   ]);
 }
 
+// popTrayMenu pops the menu up in the language the settings say now; the
+// settings are read first, but never waited for longer than a moment.
+async function popTrayMenu() {
+  await Promise.race([refreshSettings(), new Promise((r) => setTimeout(r, 700))]);
+  if (tray) tray.popUpContextMenu(trayMenu());
+}
+
 // The menu bar icon: a left click opens the popover, a right click the menu.
 function updateTray() {
   try {
@@ -362,7 +384,7 @@ function updateTray() {
       tray = new Tray(img);
       if (process.platform === 'darwin') {
         tray.on('click', togglePopover);
-        tray.on('right-click', () => tray.popUpContextMenu(trayMenu()));
+        tray.on('right-click', popTrayMenu);
       } else {
         tray.setContextMenu(trayMenu()); // click events do not come on Linux: the menu is the way in
       }
@@ -458,7 +480,11 @@ async function checkForUpdates() {
     const s = await updater.check(true); // no window yet: fall back to a plain message
     const box = (o) => dialog.showMessageBox(o);
     if (s.status === 'uptodate') box({ type: 'info', message: tr('upToDate'), detail: tr('upToDateDetail', { version: app.getVersion() }) });
-    else if (s.status === 'error' || s.status === 'unavailable') box({ type: 'warning', message: tr('updateCheckFailed'), detail: s.message });
+    else if (s.status === 'unavailable') box({ type: 'warning', message: tr('updateCheckFailed'), detail: tr('updatesUnavailable') });
+    else if (s.status === 'error') {
+      console.log('[update] check failed: ' + s.message); // the technical reason, in the log
+      box({ type: 'warning', message: tr('updateCheckFailed'), detail: tr('updateUnreachable') });
+    }
     return;
   }
   showWindow();
@@ -564,8 +590,14 @@ function pingEngine(origin) {
   return new Promise((resolve, reject) => {
     const req = http.get(origin + '/', (res) => { res.resume(); resolve(); });
     req.setTimeout(5000, () => req.destroy(new Error('no answer within 5 seconds')));
-    req.on('error', (e) => reject(new Error('The engine does not answer: ' + e.message)));
+    req.on('error', (e) => reject(Object.assign(new Error('The engine does not answer: ' + e.message), { key: 'engineNoAnswer' })));
   });
+}
+
+// startProblem words a start-up error for the user in the shell's language:
+// the error's dictionary key when it has one, else the text as it is.
+function startProblem(e) {
+  return e && e.key ? tr(e.key, e.vars) : String(e && e.message || e);
 }
 
 // launchProblem says in one short line what stopped the start-up and what
@@ -615,7 +647,7 @@ async function launch() {
     const wc = win.webContents;
     const once = (emitter, event) => new Promise((r) => emitter.once(event, r));
     const loadFailed = new Promise((_, reject) => wc.once('did-fail-load', (_e, code, desc, _u, isMain) => {
-      if (isMain) reject(new Error('The interface could not be loaded: ' + desc + ' (' + code + ')'));
+      if (isMain) reject(Object.assign(new Error('The interface could not be loaded: ' + desc + ' (' + code + ')'), { key: 'interfaceNotLoaded' }));
     }));
     const [navigated, domReady, loaded, drawn] = [once(wc, 'did-navigate'), once(wc, 'dom-ready'), once(wc, 'did-finish-load'), once(win, 'ready-to-show')];
     ui.done(6);                                   // 6 main window exists
@@ -648,7 +680,7 @@ async function launch() {
   } catch (e) {
     console.log('[launch] ' + e.message);
     if (quiet || !screen.win) {
-      dialog.showErrorBox(tr('couldNotStart'), e.message);
+      dialog.showErrorBox(tr('couldNotStart'), startProblem(e));
       shuttingDown = true;
       app.quit();
       return;

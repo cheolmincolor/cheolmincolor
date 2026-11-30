@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
@@ -118,6 +119,29 @@ func (s *Server) CancelRunning() {
 	}
 }
 
+// pages are the two HTML pages, served by Handler itself: they go out
+// with the saved Language setting on <html data-language>, so a page
+// paints in the right language before it has read /api/settings.
+var pages = map[string][]byte{}
+
+func init() {
+	for _, name := range []string{"index.html", "tray.html"} {
+		b, err := webFS.ReadFile("web/" + name)
+		if err != nil {
+			panic(err) // embedded at build time: cannot be missing
+		}
+		pages["/"+name] = b
+	}
+}
+
+const htmlTag = `<html lang="en">`
+
+func (s *Server) servePage(w http.ResponseWriter, page []byte) {
+	lang := s.currentSettings().Language // "system" | "en" | "ko" (validated), safe in an attribute
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(bytes.Replace(page, []byte(htmlTag), []byte(`<html lang="en" data-language="`+lang+`">`), 1))
+}
+
 // Handler returns the HTTP handler for the app.
 func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(webFS, "web")
@@ -184,6 +208,14 @@ func (s *Server) Handler() http.Handler {
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+		p := r.URL.Path
+		if p == "/" {
+			p = "/index.html"
+		}
+		if page, ok := pages[p]; ok && r.Method == http.MethodGet {
+			s.servePage(w, page)
+			return
+		}
 		files.ServeHTTP(w, r)
 	})
 }

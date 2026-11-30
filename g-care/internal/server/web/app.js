@@ -287,7 +287,7 @@ const STRINGS = {
     'n.oneYear': '1 year',
   },
   ko: {
-    'tagline': '감시 · 정리 · 맥을 깔끔하게',
+    'tagline': '감시 · 정리 · Mac을 깔끔하게',
     'nav.screens': '화면',
     'nav.dashboard': '대시보드',
     'nav.clean': '정리',
@@ -301,11 +301,11 @@ const STRINGS = {
     'update.downloadingV': '{v} 다운로드 중',
 
     'health.waiting': '첫 측정을 기다리는 중',
-    'health.fine': '모두 정상입니다',
+    'health.fine': '모두 정상',
     'health.more': '외 {n}개',
     'alert.disk': '{name} {pct}% 사용 중',
-    'alert.memWarn': '메모리 압박이 높습니다',
-    'alert.memBad': '메모리 압박이 위험 수준입니다',
+    'alert.memWarn': '메모리 압박 주의',
+    'alert.memBad': '메모리 압박 위험',
     'sampled': '{ago} 측정',
     'since': '{when}부터',
     'ago.s': '{n}초 전',
@@ -330,7 +330,7 @@ const STRINGS = {
     'card.disks': '디스크',
     'card.memory': '메모리',
     'card.pressureBad': '압박 위험',
-    'card.pressureWarn': '압박 높음',
+    'card.pressureWarn': '압박 주의',
     'card.pressureOK': '압박 정상',
     'card.cpu': 'CPU 부하',
     'card.oneMin': '1분',
@@ -341,11 +341,11 @@ const STRINGS = {
     'card.lastClean': '마지막 정리',
     'card.noneYet': '아직 없음',
     'card.view': '보기',
-    'card.nothingCleaned': '이 맥에서 아직 정리한 항목이 없습니다.',
+    'card.nothingCleaned': '이 Mac에서 아직 정리한 항목이 없습니다.',
     'dash.scan': '쓸모없는 파일 찾기',
-    'dash.hint': '목록을 먼저 보여 드리기 전에는 아무것도 제거하지 않습니다. 항목은 휴지통으로 이동합니다.',
+    'dash.hint': '목록을 먼저 보여 드린 뒤에만 제거합니다. 항목은 휴지통으로 이동합니다.',
 
-    'bar.cleaning': '정리 중 · {total} 중 {done}',
+    'bar.cleaning': '정리 중 · {total}개 중 {done}개',
     'bar.scanningPath': '{path} 스캔 중…',
     'bar.scanning': '스캔 중…',
     'bar.connecting': '연결 중…',
@@ -366,7 +366,7 @@ const STRINGS = {
     'mod.trash.desc': '휴지통에 있는 항목입니다. 비우면 되돌릴 수 없습니다.',
     'note.contents': '내용만 삭제하고 폴더는 유지합니다',
     'note.contentsShort': '내용만',
-    'note.trash': 'Finder가 다른 모든 볼륨의 휴지통과 함께 이동하지 않고 비웁니다. 되돌릴 수 없습니다.',
+    'note.trash': '휴지통으로 이동하지 않고 Finder가 바로 비웁니다. 다른 모든 볼륨의 휴지통도 함께 비워지며, 되돌릴 수 없습니다.',
     'note.trashShort': '비움',
     'note.recent': '최근',
     'note.recentWhy': '지난 하루 사이 변경됨: 앱이 아직 사용 중일 수 있습니다',
@@ -386,17 +386,17 @@ const STRINGS = {
     'modules.denied': '{folders}를 읽을 수 없음',
 
     'idle.title': '쓸모없는 파일 찾기',
-    'idle.text': 'G-Care는 항목을 옮기기 전에 모두 목록으로 보여 줍니다. 왼쪽에서 모듈을 켜거나 끄세요.',
+    'idle.text': 'G-Care는 항목을 옮기기 전에 모두 목록으로 보여 줍니다. 왼쪽에서 모듈을 켜거나 끌 수 있습니다.',
     'idle.scan': '스캔',
     'scan.failed': '스캔에 실패했습니다.',
     'scan.phase': '스캔 중…',
-    'scan.stats': '{items} · {bytes} · 모듈 {total} 중 {i}',
+    'scan.stats': '{items} · {bytes} · 모듈 {i}/{total}',
     'scan.cancel': '취소',
 
     'results.canGo': '{bytes} 정리 가능',
     'results.nothing': '정리할 항목 없음',
     'results.sub': '{items} · {modules} · {when}',
-    'results.nothingSub': '켜 둔 모듈에서 제거할 항목을 찾지 못했습니다. {when} 스캔함.',
+    'results.nothingSub': '켜 둔 모듈에서 제거할 항목을 찾지 못했습니다. {when}에 스캔했습니다.',
     'results.selectSafe': '안전한 항목 선택',
     'results.scanAgain': '다시 스캔',
     'results.selectAllIn': '{name} 모두 선택',
@@ -410,9 +410,9 @@ const STRINGS = {
     'results.deletePermN': '{items} 영구 삭제',
     'results.moveToTrash': '휴지통으로 이동',
 
-    'confirm.deleteQ': '{items}을 영구 삭제할까요?',
-    'confirm.moveQ': '{items}을 휴지통으로 이동할까요?',
-    'confirm.title': '휴지통으로 이동할까요?',
+    'confirm.deleteQ': '{items}을 영구 삭제하시겠습니까?',
+    'confirm.moveQ': '{items}을 휴지통으로 이동하시겠습니까?',
+    'confirm.title': '휴지통으로 이동하시겠습니까?',
     'confirm.sum': '{items} · {bytes}',
     'confirm.line': '{name} · {items}',
     'confirm.deletedPerm': '영구 삭제',
@@ -425,7 +425,7 @@ const STRINGS = {
 
     'apply.deleting': '삭제 중…',
     'apply.moving': '휴지통으로 이동 중…',
-    'apply.stats': '{items} 중 {done} · {bytes}',
+    'apply.stats': '{items} 중 {done}개 · {bytes}',
     'applied.stopped': '정리 중단됨',
     'applied.nothing': '제거한 항목 없음',
     'applied.deleted': '{items} 삭제됨',
@@ -443,7 +443,7 @@ const STRINGS = {
     'applied.reveal': 'Finder에서 보기',
     'applied.done': '완료',
 
-    'trash.title': '휴지통을 비울까요?',
+    'trash.title': '휴지통을 비우시겠습니까?',
     'trash.all': '휴지통의 모든 항목이 삭제됩니다.',
     'trash.inTrash': '휴지통에 {bytes}',
     'trash.empty': '휴지통이 비어 있습니다.',
@@ -464,7 +464,7 @@ const STRINGS = {
     'settings.general': '일반',
     'settings.language': '언어',
     'settings.languageWhy': 'G-Care의 화면, 메뉴, 알림에 쓰는 언어입니다.',
-    'lang.system': '시스템 설정 따름',
+    'lang.system': '시스템 (macOS 따름)',
     'lang.en': 'English',
     'lang.ko': '한국어',
     'settings.watching': '감시',
@@ -500,24 +500,24 @@ const STRINGS = {
 
     'up.title': '새 버전이 있습니다',
     'up.later': '나중에',
-    'up.restart': '재시동하여 업데이트',
+    'up.restart': '다시 실행하여 업데이트',
     'up.checking': '업데이트 확인 중…',
     'up.upToDate': 'G-Care가 최신 버전입니다',
     'up.latest': '{v} 버전이 최신입니다.',
     'up.ok': '확인',
     'up.cannotCheck': '업데이트를 확인할 수 없음',
-    'up.unreachable': '업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요.',
+    'up.unreachable': '업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하십시오.',
     'up.tryAgain': '다시 시도',
     'up.download': '다운로드',
     'up.autoOff': '자동 업데이트가 꺼져 있어 아직 다운로드하지 않았습니다.',
     'up.downloading': '업데이트를 다운로드하고 확인하는 중…',
-    'up.waitCleanup': '정리가 끝날 때까지 기다리세요',
+    'up.waitCleanup': '정리가 끝날 때까지 기다리십시오.',
     'up.hintBusy': '정리가 진행 중입니다. G-Care를 종료하면 설치됩니다.',
     'up.hintLater': '‘나중에’를 선택하면 G-Care를 종료할 때 설치됩니다.',
     'up.installFailed': '업데이트를 설치할 수 없습니다.',
-    'up.restarting': '재시동 중…',
+    'up.restarting': '다시 실행 중…',
 
-    'err.lost': 'G-Care와의 연결이 끊어졌습니다. 앱이 실행 중인지 확인하세요. 다시 연결되면 이 화면은 저절로 돌아옵니다.',
+    'err.lost': 'G-Care와의 연결이 끊어졌습니다. 앱이 실행 중인지 확인하십시오. 다시 연결되면 이 화면은 저절로 돌아옵니다.',
     'err.expired': '세션이 만료되었습니다.',
     'err.generic': '문제가 발생했습니다 ({code})',
 
@@ -1385,7 +1385,10 @@ $('btn-check-update').addEventListener('click', () => checkNow());
 // a change of language re-renders every screen.
 
 function applyLanguage() {
-  LANG = resolveLang(store.get('language', 'system'));
+  // Before the settings have loaded, the engine's hint on <html
+  // data-language> (the saved setting) keeps the first paint from
+  // flashing the other language.
+  LANG = resolveLang(store.get('language', document.documentElement.dataset.language || 'system'));
   document.documentElement.lang = LANG;
   buildFormatters();
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
@@ -1570,7 +1573,7 @@ if (native && native.getUpdate) {
 
 // ── start-up ────────────────────────────────────────────────────────────
 
-applyLanguage(); // the browser's language until the settings have loaded
+applyLanguage(); // the saved language (the engine's hint on <html>) until the settings have loaded
 
 (async function init() {
   await store.load();
