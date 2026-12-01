@@ -19,12 +19,29 @@ if (!dist || !baseUrl) {
   console.error('usage: node make-release.mjs <dist-folder> <base-url> [notes-file]');
   process.exit(2);
 }
+// tidyPem rebuilds a PEM whose line breaks were lost when it was pasted
+// into a secret field (one long line, or the key without its BEGIN/END
+// lines). OpenSSL refuses those; the key inside is still fine.
+function tidyPem(text) {
+  const m = String(text).match(/-----BEGIN ([^-]+)-----([\s\S]*?)-----END \1-----/);
+  const label = m ? m[1].trim() : 'PRIVATE KEY';
+  const body = (m ? m[2] : String(text)).replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/=]+$/.test(body)) return text; // not base64: let OpenSSL explain
+  return `-----BEGIN ${label}-----\n${body.match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`;
+}
+
 const here = path.dirname(new URL(import.meta.url).pathname);
 const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'));
 
-const pem = process.env.GCARE_UPDATE_KEY || (process.env.GCARE_UPDATE_KEY_FILE && fs.readFileSync(process.env.GCARE_UPDATE_KEY_FILE, 'utf8'));
-if (!pem) { console.error('Set GCARE_UPDATE_KEY or GCARE_UPDATE_KEY_FILE to the signing key.'); process.exit(2); }
-const privateKey = crypto.createPrivateKey(pem);
+const raw = process.env.GCARE_UPDATE_KEY || (process.env.GCARE_UPDATE_KEY_FILE && fs.readFileSync(process.env.GCARE_UPDATE_KEY_FILE, 'utf8'));
+if (!raw) { console.error('Set GCARE_UPDATE_KEY or GCARE_UPDATE_KEY_FILE to the signing key.'); process.exit(2); }
+let privateKey;
+try {
+  privateKey = crypto.createPrivateKey(tidyPem(raw));
+} catch (e) {
+  console.error('GCARE_UPDATE_KEY is not a readable private key (' + e.message + '). Paste the whole PEM: the BEGIN line, the key, the END line.');
+  process.exit(2);
+}
 const publicKey = crypto.createPublicKey(fs.readFileSync(path.join(here, 'update-key.pem')));
 const probe = Buffer.from('g-care key check');
 if (!crypto.verify(null, probe, publicKey, crypto.sign(null, probe, privateKey))) {
