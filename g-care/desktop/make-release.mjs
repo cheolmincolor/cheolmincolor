@@ -30,6 +30,17 @@ function tidyPem(text) {
   return `-----BEGIN ${label}-----\n${body.match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`;
 }
 
+// describeSecret says what kind of text a secret holds without showing it:
+// its PEM label, its size, and a short hash to compare with the file it
+// was copied from (sha256 of the text with all whitespace removed).
+function describeSecret(text) {
+  const t = String(text);
+  const label = (t.match(/-----BEGIN ([^-]+)-----/) || [])[1] || 'no BEGIN line';
+  const stripped = t.replace(/\s+/g, '');
+  const hash = crypto.createHash('sha256').update(stripped).digest('hex').slice(0, 16);
+  return `label "${label}", ${t.length} characters, ${t.split('\n').length} line(s), sha256(no whitespace) ${hash}…`;
+}
+
 const here = path.dirname(new URL(import.meta.url).pathname);
 const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'));
 
@@ -40,6 +51,7 @@ try {
   privateKey = crypto.createPrivateKey(tidyPem(raw));
 } catch (e) {
   console.error('GCARE_UPDATE_KEY is not a readable private key (' + e.message + '). Paste the whole PEM: the BEGIN line, the key, the END line.');
+  console.error('What arrived: ' + describeSecret(raw));
   process.exit(2);
 }
 const publicKey = crypto.createPublicKey(fs.readFileSync(path.join(here, 'update-key.pem')));
