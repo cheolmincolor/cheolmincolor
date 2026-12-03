@@ -29,6 +29,23 @@ const STR = {
     pressureWarning: 'warning',
     pressureCritical: 'critical',
 
+    // menu bar items of the live monitor (tooltips; the titles are figures only)
+    tipNoLive: 'no live reading',
+    tipCpu: 'CPU {pct} · user {user} · sys {sys}',
+    tipMemoryLive: 'Memory {pct} · app {app} · wired {wired} · compressed {compressed}',
+    tipNetwork: 'Network · download {down} · upload {up}',
+    tipDiskIO: 'Disk I/O · read {read} · write {write}',
+    tipBattery: 'Battery {pct}',
+    tipBatteryNone: 'Battery · none',
+    tipBatteryCharging: 'charging',
+    tipBatteryPlugged: 'on power',
+    tipBatteryRemaining: 'remaining {t}',
+    tipBatteryToFull: 'full in {t}',
+    tipBatteryCycles: '{n} cycles',
+    tipBatteryHealth: 'health {pct}',
+    timeHM: '{h} h {m} m',
+    timeM: '{m} m',
+
     // application menu
     menuCheckUpdates: 'Check for Updates…',
     menuAutoUpdates: 'Check for Updates Automatically',
@@ -69,6 +86,22 @@ const STR = {
     pressureNormal: '정상',
     pressureWarning: '주의',
     pressureCritical: '위험',
+
+    tipNoLive: '실시간 측정값 없음',
+    tipCpu: 'CPU 사용률 {pct} · 사용자 {user} · 시스템 {sys}',
+    tipMemoryLive: '메모리 {pct} · 앱 메모리 {app} · 와이어드 {wired} · 압축됨 {compressed}',
+    tipNetwork: '네트워크 · 다운로드 {down} · 업로드 {up}',
+    tipDiskIO: '디스크 I/O · 읽기 {read} · 쓰기 {write}',
+    tipBattery: '배터리 {pct}',
+    tipBatteryNone: '배터리 · 없음',
+    tipBatteryCharging: '충전 중',
+    tipBatteryPlugged: '전원 연결됨',
+    tipBatteryRemaining: '남은 시간 {t}',
+    tipBatteryToFull: '완충까지 {t}',
+    tipBatteryCycles: '사이클 {n}회',
+    tipBatteryHealth: '건강 {pct}',
+    timeHM: '{h}시간 {m}분',
+    timeM: '{m}분',
 
     menuCheckUpdates: '업데이트 확인…',
     menuAutoUpdates: '자동으로 업데이트 확인',
@@ -147,4 +180,155 @@ function pressureText(lang, word) {
   return w;
 }
 
-module.exports = { STR, LANGUAGES, resolveLanguage, tr, alertText, pressureText };
+// ── live monitor: menu bar titles and tooltips ─────────────────────────────
+//
+// The engine's GET /api/live?history=0 (see the v0.2 spec) feeds one menu
+// bar item per enabled entry of the menuBarItems setting. The formatting
+// lives here, without Electron, so strings.test.js can check it. Every
+// function takes whatever it is given: a missing document or field shows
+// as "—" (an older engine has no /api/live at all) and never throws.
+
+// The items in the order they stand in the menu bar.
+const MENU_BAR_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
+
+const DASH = '—';
+const num = (v) => { if (v === null || v === undefined || v === '') return NaN; const n = Number(v); return Number.isFinite(n) ? n : NaN; };
+const field = (o, k) => (o && typeof o === 'object' ? o[k] : undefined);
+
+// fmtRate words a bytes-per-second figure (or any byte count) with a
+// one-letter unit for the menu bar: 0 → "0", 512 → "512", 80e3 → "80K",
+// 1.2e6 → "1.2M", 3.45e9 → "3.5G" (base 1000, as the engine's pages do).
+function fmtRate(v) {
+  let n = num(v);
+  if (!Number.isFinite(n) || n < 0) return DASH;
+  if (n < 1) return '0';
+  if (n < 1000) return String(Math.round(n));
+  const units = ['K', 'M', 'G', 'T', 'P'];
+  let i = -1;
+  do { n /= 1000; i++; } while (n >= 1000 && i < units.length - 1);
+  const s = n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, '');
+  return s + units[i];
+}
+
+// fmtSize is fmtRate with the B: "4.2GB", "80KB", "512B" (tooltips);
+// fmtSpeed adds the per second: "1.2MB/s". A missing figure stays "—".
+function fmtSize(v) {
+  const s = fmtRate(v);
+  return s === DASH ? DASH : s + 'B';
+}
+function fmtSpeed(v) {
+  const s = fmtRate(v);
+  return s === DASH ? DASH : s + 'B/s';
+}
+
+// fmtPct rounds a percentage: 23.4 → "23%"; anything else → "—".
+function fmtPct(v) {
+  const n = num(v);
+  return Number.isFinite(n) ? Math.round(n) + '%' : DASH;
+}
+
+// fmtMinutes words a span of minutes in the given language: 95 → "1 h 35 m".
+function fmtMinutes(lang, v) {
+  const n = num(v);
+  if (!Number.isFinite(n) || n < 0) return DASH;
+  const m = Math.round(n);
+  return m >= 60 ? tr(lang, 'timeHM', { h: Math.floor(m / 60), m: m % 60 }) : tr(lang, 'timeM', { m });
+}
+
+// batteryTitle: "87%", "⚡87%" while charging; no battery → "—".
+function batteryTitle(b) {
+  const p = fmtPct(field(b, 'pct'));
+  if (p === DASH) return DASH;
+  return (field(b, 'charging') === true ? '⚡' : '') + p;
+}
+
+// liveTitle is the text next to the icon for one item of the live
+// document: cpu "23%", memory "63%", network "↓1.2M ↑80K", diskio
+// "R 2.1M W 0", battery "87%". The storage item is worded by the shell from
+// /api/status (its v0.1 logic) and is not handled here.
+function liveTitle(item, live) {
+  const doc = live && typeof live === 'object' ? live : null;
+  switch (item) {
+    case 'cpu': return fmtPct(field(doc && doc.cpu, 'pct'));
+    case 'memory': return fmtPct(field(doc && doc.memory, 'pct'));
+    case 'network': {
+      const n = doc && doc.network;
+      return '↓' + fmtRate(field(n, 'down')) + ' ↑' + fmtRate(field(n, 'up'));
+    }
+    case 'diskio': {
+      const d = doc && doc.diskIO;
+      return 'R ' + fmtRate(field(d, 'read')) + ' W ' + fmtRate(field(d, 'write'));
+    }
+    case 'battery': return batteryTitle(doc && doc.battery);
+    default: return DASH;
+  }
+}
+
+// liveTooltip words one item's tooltip in the given language, e.g.
+// "CPU 23% · user 10% · sys 13%". Without a live document it says so.
+function liveTooltip(lang, item, live) {
+  const doc = live && typeof live === 'object' ? live : null;
+  if (!doc) return tr(lang, 'tipNoLive');
+  switch (item) {
+    case 'cpu': {
+      const c = doc.cpu;
+      return tr(lang, 'tipCpu', { pct: fmtPct(field(c, 'pct')), user: fmtPct(field(c, 'user')), sys: fmtPct(field(c, 'sys')) });
+    }
+    case 'memory': {
+      const m = doc.memory;
+      return tr(lang, 'tipMemoryLive', {
+        pct: fmtPct(field(m, 'pct')), app: fmtSize(field(m, 'app')), wired: fmtSize(field(m, 'wired')), compressed: fmtSize(field(m, 'compressed')),
+      });
+    }
+    case 'network': {
+      const n = doc.network;
+      return tr(lang, 'tipNetwork', { down: fmtSpeed(field(n, 'down')), up: fmtSpeed(field(n, 'up')) });
+    }
+    case 'diskio': {
+      const d = doc.diskIO;
+      return tr(lang, 'tipDiskIO', { read: fmtSpeed(field(d, 'read')), write: fmtSpeed(field(d, 'write')) });
+    }
+    case 'battery': {
+      const b = doc.battery;
+      if (!b || typeof b !== 'object') return tr(lang, 'tipBatteryNone');
+      const parts = [tr(lang, 'tipBattery', { pct: fmtPct(b.pct) })];
+      if (b.charging === true) {
+        parts.push(tr(lang, 'tipBatteryCharging'));
+        const f = fmtMinutes(lang, b.timeToFullMin);
+        if (f !== DASH) parts.push(tr(lang, 'tipBatteryToFull', { t: f }));
+      } else if (b.plugged === true) {
+        parts.push(tr(lang, 'tipBatteryPlugged'));
+      } else {
+        const e = fmtMinutes(lang, b.timeToEmptyMin);
+        if (e !== DASH) parts.push(tr(lang, 'tipBatteryRemaining', { t: e }));
+      }
+      const cycles = num(b.cycles);
+      if (Number.isFinite(cycles) && cycles >= 0) parts.push(tr(lang, 'tipBatteryCycles', { n: Math.round(cycles) }));
+      const health = fmtPct(b.health);
+      if (health !== DASH) parts.push(tr(lang, 'tipBatteryHealth', { pct: health }));
+      return parts.join(' · ');
+    }
+    default: return tr(lang, 'tipNoLive');
+  }
+}
+
+// enabledMenuBarItems reads the menuBarItems setting into the ordered list
+// of items to show. Without the setting (an older engine) it is the v0.1
+// menu bar: the storage item alone.
+function enabledMenuBarItems(settings) {
+  const m = settings && typeof settings === 'object' ? settings.menuBarItems : undefined;
+  if (!m || typeof m !== 'object') return ['storage'];
+  return MENU_BAR_ITEMS.filter((k) => m[k] === true);
+}
+
+// liveSeconds clamps the liveSec setting to 1–10 s (default 2).
+function liveSeconds(settings) {
+  const n = num(settings && typeof settings === 'object' ? settings.liveSec : undefined);
+  if (!Number.isFinite(n) || n <= 0) return 2;
+  return Math.min(10, Math.max(1, Math.round(n)));
+}
+
+module.exports = {
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText,
+  fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
+};

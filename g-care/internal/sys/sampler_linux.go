@@ -149,6 +149,9 @@ func platformProbe(w io.Writer) error {
 	pr("runtime.NumCPU", runtime.NumCPU(), nil)
 	smp, err := platformSampler().Sample()
 	pr("Sample()", fmt.Sprintf("%+v", smp), err)
+	if err := probeLive(w); err != nil {
+		pr("live source", nil, err)
+	}
 	if len(failed) > 0 {
 		return fmt.Errorf("%d reading(s) failed: %v", len(failed), failed)
 	}

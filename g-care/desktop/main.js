@@ -25,7 +25,16 @@ let engineGone = null;    // resolves when the engine has exited
 let win = null;
 let popover = null;       // the menu bar popover window
 let popoverHiddenAt = 0;  // when it last hid (a click that hides it must not reopen it)
+let popoverTray = null;   // the menu bar item the popover was last opened under
+// The menu bar items: one Tray per enabled entry of the menuBarItems
+// setting, keyed by item name ("storage" | "cpu" | ...), in the spec's
+// order (strings.MENU_BAR_ITEMS). `trayItems` is the order they were
+// made in; `tray` stays the storage item (or the first one) for the code
+// that needs any one of them.
+const trays = new Map();
+let trayItems = [];
 let tray = null;
+let linuxTraysNoted = false; // Linux gets the first item only; said once in the log
 let closingOnPurpose = false;
 let shuttingDown = false;
 let quitting = false;     // the app is quitting (not just its window closing)
@@ -36,6 +45,7 @@ let launching = true;      // the launch screen is still up
 
 // What the engine last reported (see pollStatus and pollClean).
 let status = null;        // GET /api/status
+let live = null;          // GET /api/live?history=0 (null until read, or without /api/live)
 let settings = {};        // GET /api/settings
 let cleanRunning = false; // GET /api/clean says a cleanup is in progress
 const seenAlerts = new Set(); // alert ids already shown as a notification
@@ -63,14 +73,19 @@ function applyLanguage() {
   if (next === lang) return;
   lang = next;
   buildMenu();
-  if (tray) {
-    if (process.platform !== 'darwin') tray.setContextMenu(trayMenu());
-    updateTray();
+  if (trays.size) {
+    if (process.platform !== 'darwin') for (const t of trays.values()) t.setContextMenu(trayMenu());
+    updateTrays();
   }
 }
 
-const POPOVER_W = 320, POPOVER_H = 420;
+// The popover is 320 wide and, per the spec, 420–560 high as its content
+// needs: tray.js reports the content height after each render ('tray-height')
+// and popoverH follows it within the bounds (tray.css has the same ones).
+const POPOVER_W = 320, POPOVER_MIN_H = 420, POPOVER_MAX_H = 560;
+let popoverH = POPOVER_MIN_H;
 const DEFAULT_POLL_SEC = 60, MIN_POLL_SEC = 15, CLEAN_POLL_MS = 3000;
+const LIVE_MISSING_RETRY_MS = 60000; // /api/live answered 404 (an older engine): ask again this much later
 
 // shell.json keeps the shell's own few bits (what the user has been told).
 const shellPrefsPath = () => path.join(app.getPath('userData'), 'shell.json');
@@ -104,13 +119,17 @@ function startEngine(onSpawn) {
     const fail = (msg, key, vars) => { if (!settled) { settled = true; reject(Object.assign(new Error(msg), { key, vars })); } };
     const timer = setTimeout(() => fail('The engine did not respond within 10 seconds.', 'engineNoAnswer'), 10000);
 
+    // `out` is kept only until the engine has started (its address, or the
+    // reason it did not come) and never beyond a few KB: the engine's log
+    // lines (stderr) must not pile up in the shell for as long as it runs.
+    const keep = (d) => { if (settled) return; out += d; if (out.length > 8192) out = out.slice(-4096); };
     child.stdout.on('data', (d) => {
       if (settled) return;
-      out += d;
+      keep(d);
       const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[0-9a-f]+/);
       if (m) { settled = true; clearTimeout(timer); resolve(m[0]); }
     });
-    child.stderr.on('data', (d) => { out += d; });
+    child.stderr.on('data', keep);
     child.once('error', (e) => {
       clearTimeout(timer);
       if (engine === child && child.pid === undefined) engine = null; // it never ran: nothing to wait for when quitting
@@ -193,7 +212,7 @@ function createWindow(url) {
   win.on('closed', () => { win = null; });
   // Leaving the window (for the menu bar, say) right after a change in
   // Settings: the shell follows the new language and menu bar figure now.
-  win.on('blur', () => { if (!launching) refreshSettings().then(updateTray); });
+  win.on('blur', () => { if (!launching) refreshSettings().then(updateTrays); });
 
   win.loadURL(url);
 }
@@ -228,8 +247,12 @@ function scanNow() {
 // ── engine readings ──────────────────────────────────────────────────────
 
 // apiGet reads one JSON answer from the engine, signed in with its token.
+// Every request in flight is kept in `inflight` so that quitting can cut
+// them short (stopPolling) instead of waiting on the engine.
+const inflight = new Set();
 function apiGet(p) {
   return new Promise((resolve, reject) => {
+    if (pollingStopped) { reject(new Error(p + ': quitting')); return; }
     const req = http.get(engineOrigin + p, { headers: { Cookie: 'gcare_session=' + engineToken } }, (res) => {
       let body = '';
       res.setEncoding('utf8');
@@ -239,9 +262,24 @@ function apiGet(p) {
         try { resolve(JSON.parse(body)); } catch { reject(new Error(p + ' did not answer with JSON')); }
       });
     });
+    inflight.add(req);
+    req.on('close', () => inflight.delete(req));
     req.setTimeout(5000, () => req.destroy(new Error(p + ': no answer within 5 seconds')));
     req.on('error', reject);
   });
+}
+
+// stopPolling ends every poll for good (will-quit): the timers are
+// cleared, nothing re-arms them, and the requests in flight are aborted.
+let pollingStopped = false;
+function stopPolling() {
+  pollingStopped = true;
+  clearTimeout(statusTimer);
+  clearTimeout(cleanTimer);
+  clearTimeout(liveTimer);
+  statusTimer = cleanTimer = liveTimer = null;
+  for (const req of inflight) { try { req.destroy(new Error('quitting')); } catch { /* already closed */ } }
+  inflight.clear();
 }
 
 // refreshSettings reads the settings (a small local answer) and applies
@@ -256,9 +294,12 @@ async function refreshSettings() {
     settings = s && typeof s === 'object' ? s : {};
     const n = Number(settings.sampleSec);
     pollSec = Number.isFinite(n) && n > 0 ? Math.max(MIN_POLL_SEC, Math.floor(n)) : DEFAULT_POLL_SEC;
+    liveSec = strings.liveSeconds(settings);
     applyLanguage();
+    syncTrays();       // the menu bar items follow the menuBarItems setting
+    syncLivePolling(); // and /api/live is read only while one of them needs it
   } catch (e) {
-    if (!shuttingDown) console.log('[settings] ' + e.message);
+    if (!shuttingDown && !pollingStopped) console.log('[settings] ' + e.message);
   }
 }
 
@@ -274,11 +315,60 @@ async function pollStatus() {
     const s = await apiGet('/api/status');
     if (s && typeof s === 'object') { status = s; notifyAlerts(s.alerts); }
   } catch (e) {
-    if (!shuttingDown) console.log('[status] ' + e.message);
+    if (!shuttingDown && !pollingStopped) console.log('[status] ' + e.message);
   }
-  if (shuttingDown) return; // quit began while waiting: will-quit has cleared the timers
-  updateTray();
+  if (shuttingDown || pollingStopped) return; // quit began while waiting: will-quit has cleared the timers
+  updateTrays();
   statusTimer = setTimeout(pollStatus, pollSec * 1000);
+}
+
+// pollLive reads the live document (CPU, memory, network, disk I/O,
+// battery; no history) every liveSec seconds for the menu bar items other
+// than storage. It runs only while one of them is enabled (syncLivePolling)
+// — with the storage item alone the shell polls /api/status only, as in
+// v0.1. An engine without /api/live (404) leaves `live` null, so the items
+// show "—", and is asked again only once a minute.
+let liveSec = 2;
+let liveTimer = null;
+let livePolling = false;
+let liveBusy = false; // a pollLive is running (so a second loop is never started)
+let liveMissingNoted = false;
+async function pollLive() {
+  if (shuttingDown || pollingStopped || !livePolling || !engineOrigin || liveBusy) return;
+  liveBusy = true;
+  clearTimeout(liveTimer);
+  liveTimer = null;
+  let wait = liveSec * 1000;
+  try {
+    const l = await apiGet('/api/live?history=0');
+    live = l && typeof l === 'object' ? l : null;
+    liveMissingNoted = false;
+  } catch (e) {
+    live = null;
+    if (/answered 404/.test(e.message)) {
+      wait = LIVE_MISSING_RETRY_MS;
+      if (!liveMissingNoted) { liveMissingNoted = true; console.log('[live] the engine has no /api/live: the live menu bar items show —'); }
+    } else if (!shuttingDown && !pollingStopped) console.log('[live] ' + e.message);
+  }
+  liveBusy = false;
+  if (shuttingDown || pollingStopped || !livePolling) return;
+  updateTrays();
+  liveTimer = setTimeout(pollLive, wait);
+}
+
+// syncLivePolling starts or stops the live poll as the enabled menu bar
+// items say: any item but storage needs it.
+function syncLivePolling() {
+  const need = trayItems.some((k) => k !== 'storage');
+  if (need && !livePolling) {
+    livePolling = true;
+    if (engineOrigin && !launching) pollLive(); // else launch() starts it once the launch screen is done
+  } else if (!need && livePolling) {
+    livePolling = false;
+    clearTimeout(liveTimer);
+    liveTimer = null;
+    live = null;
+  }
 }
 
 // notifyAlerts shows each alert once: the engine issues a new id every time
@@ -311,10 +401,10 @@ async function pollClean() {
       cleanRunning = !!(c && typeof c === 'object' && c.status === 'applying'); // clean.StatusApplying
     } catch (e) {
       cleanRunning = false;
-      if (!shuttingDown && !/answered 404/.test(e.message)) console.log('[clean] ' + e.message);
+      if (!shuttingDown && !pollingStopped && !/answered 404/.test(e.message)) console.log('[clean] ' + e.message);
     }
   }
-  if (shuttingDown) return;
+  if (shuttingDown || pollingStopped) return;
   cleanTimer = setTimeout(pollClean, CLEAN_POLL_MS);
 }
 
@@ -336,7 +426,8 @@ function pressureWord() {
   return '';
 }
 
-// The text next to the icon: the fullest disk, CPU or memory, as chosen in Settings.
+// The text next to the storage item's icon: the fullest disk, CPU or
+// memory, as chosen in Settings (the v0.1 menu bar figure).
 function trayTitle() {
   const what = settings.menuBar || 'disk';
   if (what === 'none' || !status) return '';
@@ -357,6 +448,16 @@ function trayTooltip() {
   return 'G-Care' + (parts.length ? ' — ' + parts.join(' · ') : '');
 }
 
+// The title and tooltip of one item: storage from /api/status (above), the
+// live items from /api/live (strings.liveTitle / liveTooltip, which show
+// "—" and say so while there is no live document).
+function itemTitle(item) {
+  return item === 'storage' ? trayTitle() : ' ' + strings.liveTitle(item, live);
+}
+function itemTooltip(item) {
+  return item === 'storage' ? trayTooltip() : 'G-Care — ' + strings.liveTooltip(lang, item, live);
+}
+
 // Built on demand (macOS pops it up on a right click) or set again by
 // applyLanguage (Linux keeps it), so it is always in the current language.
 function trayMenu() {
@@ -368,30 +469,88 @@ function trayMenu() {
   ]);
 }
 
-// popTrayMenu pops the menu up in the language the settings say now; the
-// settings are read first, but never waited for longer than a moment.
-async function popTrayMenu() {
+// popTrayMenu pops the menu up under the item that was right-clicked, in
+// the language the settings say now; the settings are read first, but
+// never waited for longer than a moment.
+async function popTrayMenu(t) {
   await Promise.race([refreshSettings(), new Promise((r) => setTimeout(r, 700))]);
-  if (tray) tray.popUpContextMenu(trayMenu());
+  const target = t && !t.isDestroyed() ? t : tray;
+  if (target && !target.isDestroyed()) target.popUpContextMenu(trayMenu());
 }
 
-// The menu bar icon: a left click opens the popover, a right click the menu.
-function updateTray() {
+// wantedTrayItems is the list of items the menu bar should show now: the
+// menuBarItems setting in the spec's order (storage alone without it).
+// Linux may not take several Tray instances, so it gets the first one.
+function wantedTrayItems() {
+  let items = strings.enabledMenuBarItems(settings);
+  if (process.platform !== 'darwin' && items.length > 1) {
+    if (!linuxTraysNoted) { linuxTraysNoted = true; console.log('[tray] only one menu bar item on this system: ' + items[0] + ' (skipped: ' + items.slice(1).join(', ') + ')'); }
+    items = items.slice(0, 1);
+  }
+  return items;
+}
+
+// makeTray creates one menu bar item: a left click opens the popover under
+// it, a right click the common menu.
+function makeTray(item) {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
+  img.setTemplateImage(true);
+  const t = new Tray(img);
+  if (process.platform === 'darwin') {
+    t.on('click', () => togglePopover(t));
+    t.on('right-click', () => popTrayMenu(t));
+  } else {
+    t.setContextMenu(trayMenu()); // click events do not come on Linux: the menu is the way in
+  }
+  return t;
+}
+
+// syncTrays makes the menu bar agree with the settings: when the list of
+// enabled items changed, every item is made again in order. (macOS puts a
+// new status item to the left of the app's existing ones, so they are made
+// last to first, and the whole row is rebuilt rather than patched so the
+// order holds.) Unchanged settings cost nothing here. When making an item
+// fails (no menu bar on this system), the items made so far are destroyed
+// too — none may be left in the bar unattended — and the rebuild is not
+// tried again before TRAY_RETRY_MS have passed, not on every poll.
+const TRAY_RETRY_MS = 60000;
+let traysRetryAt = 0;
+function destroyTrays() {
+  for (const t of trays.values()) { try { t.destroy(); } catch { /* already gone */ } }
+  trays.clear();
+  trayItems = [];
+  tray = popoverTray = null;
+}
+function syncTrays() {
+  const wanted = wantedTrayItems();
+  if (wanted.join() === trayItems.join()) return;
+  if (Date.now() < traysRetryAt) return;
   try {
-    if (!tray) {
-      const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
-      img.setTemplateImage(true);
-      tray = new Tray(img);
-      if (process.platform === 'darwin') {
-        tray.on('click', togglePopover);
-        tray.on('right-click', popTrayMenu);
-      } else {
-        tray.setContextMenu(trayMenu()); // click events do not come on Linux: the menu is the way in
-      }
-    }
-    tray.setToolTip(trayTooltip());
-    if (process.platform === 'darwin') tray.setTitle(trayTitle());
-  } catch { /* no menu bar on this system */ }
+    destroyTrays();
+    for (const item of [...wanted].reverse()) trays.set(item, makeTray(item));
+    trayItems = wanted.filter((k) => trays.has(k));
+    tray = trays.get('storage') || trays.get(trayItems[0]) || null;
+    popoverTray = tray;
+    updateTrays();
+  } catch (e) {
+    console.log('[tray] ' + e.message); // no menu bar on this system
+    destroyTrays();
+    traysRetryAt = Date.now() + TRAY_RETRY_MS;
+  }
+}
+
+// updateTrays writes every item's title and tooltip from the latest
+// readings. Digits are monospaced so a changing figure does not make the
+// menu bar jitter.
+function updateTrays() {
+  if (!trays.size) { syncTrays(); return; }
+  for (const [item, t] of trays) {
+    try {
+      if (t.isDestroyed()) continue;
+      t.setToolTip(itemTooltip(item));
+      if (process.platform === 'darwin') t.setTitle(itemTitle(item), { fontType: 'monospacedDigit' });
+    } catch { /* no menu bar on this system */ }
+  }
 }
 
 // The popover: a small frameless window under the menu bar icon with the
@@ -399,7 +558,7 @@ function updateTray() {
 // cookie), hides when it loses focus, and is made once and then reused.
 function createPopover() {
   popover = new BrowserWindow({
-    width: POPOVER_W, height: POPOVER_H,
+    width: POPOVER_W, height: popoverH,
     show: false, frame: false, resizable: false, movable: false,
     minimizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: true, hasShadow: true,
@@ -414,30 +573,52 @@ function createPopover() {
   popover.loadURL(engineOrigin + '/tray.html'); // the main window's session cookie signs it in
 }
 
-function placePopover() {
-  const b = tray.getBounds();
+// placePopover puts the popover under the given menu bar item (the one
+// that was clicked), or the one it was last under.
+function placePopover(t) {
+  const under = t && !t.isDestroyed() ? t : (popoverTray && !popoverTray.isDestroyed() ? popoverTray : tray);
+  popoverTray = under;
+  const b = under && !under.isDestroyed() ? under.getBounds() : { x: 0, y: 0, width: 0, height: 0 };
   const display = displays.getDisplayNearestPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
   const wa = display.workArea;
   let x, y;
   if (b.width || b.height) {
     x = Math.round(b.x + b.width / 2 - POPOVER_W / 2);
     // Below the icon when the bar is at the top (macOS), above it when it is at the bottom.
-    y = b.y + b.height / 2 < wa.y + wa.height / 2 ? Math.round(b.y + b.height + 4) : Math.round(b.y - POPOVER_H - 4);
+    y = b.y + b.height / 2 < wa.y + wa.height / 2 ? Math.round(b.y + b.height + 4) : Math.round(b.y - popoverH - 4);
   } else {
     x = wa.x + wa.width - POPOVER_W - 8; // the bar did not say where the icon is
     y = wa.y + 8;
   }
   x = Math.max(wa.x, Math.min(x, wa.x + wa.width - POPOVER_W));
-  y = Math.max(wa.y, Math.min(y, wa.y + wa.height - POPOVER_H));
-  popover.setBounds({ x, y, width: POPOVER_W, height: POPOVER_H });
+  y = Math.max(wa.y, Math.min(y, wa.y + wa.height - popoverH));
+  popover.setBounds({ x, y, width: POPOVER_W, height: popoverH });
 }
 
-function togglePopover() {
+// The popover's page says how tall its content is after each render; the
+// window follows within the spec's 420–560 and, while on screen, is placed
+// again so it stays under its item (or above it, on a bar at the bottom).
+ipcMain.on('tray-height', (event, h) => {
+  if (!trusted(event)) return;
+  const n = Number(h);
+  if (!Number.isFinite(n)) return;
+  const next = Math.max(POPOVER_MIN_H, Math.min(POPOVER_MAX_H, Math.round(n)));
+  if (next === popoverH) return;
+  popoverH = next;
+  if (popover && !popover.isDestroyed() && popover.isVisible()) placePopover(popoverTray);
+});
+
+// togglePopover opens the one popover under the item that was clicked, or
+// hides it when it is already open there; a click on another item while
+// it is open moves it under that one.
+function togglePopover(t) {
   if (launching || !engineOrigin) return;
-  if (popover && popover.isVisible()) { hidePopover(); return; }
-  if (Date.now() - popoverHiddenAt < 300) return; // this click is what hid it
+  const sameItem = !t || t === popoverTray;
+  if (popover && popover.isVisible()) {
+    if (sameItem) { hidePopover(); return; }
+  } else if (Date.now() - popoverHiddenAt < 300 && sameItem) return; // this click is what hid it
   if (!popover) createPopover();
-  placePopover();
+  placePopover(t);
   popover.show();
   popover.focus();
 }
@@ -630,7 +811,7 @@ async function launch() {
 
     ui.doing('Building the menus');
     buildMenu();
-    updateTray();
+    syncTrays();
     ui.done(2);                                   // 2 menus and menu bar icon
 
     ui.doing('Starting the engine');
@@ -677,6 +858,7 @@ async function launch() {
     // The menu bar readings and the notifications run from here on, window or not.
     pollStatus();
     pollClean();
+    if (livePolling) pollLive();
   } catch (e) {
     console.log('[launch] ' + e.message);
     if (quiet || !screen.win) {
@@ -719,8 +901,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('will-quit', (e) => {
-    clearTimeout(statusTimer);
-    clearTimeout(cleanTimer);
+    stopPolling(); // the timers never re-arm from here on; requests in flight are cut short
     if (engine && engine.exitCode === null) {
       e.preventDefault(); // wait for the engine to clean up, then quit for real
       shuttingDown = true;

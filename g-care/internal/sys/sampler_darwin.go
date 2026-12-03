@@ -10,8 +10,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"syscall"
 	"time"
 
+	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
 )
 
@@ -276,6 +278,21 @@ func platformProbe(w io.Writer) error {
 	s := platformSampler()
 	smp, err := s.Sample()
 	pr("Sample()", fmt.Sprintf("%+v", smp), err)
+
+	// Live monitor: the raw NET_RT_IFLIST2 counters, then one sample from
+	// the running source (top, iostat, pmset/ioreg) after two intervals.
+	rib, err := route.FetchRIB(syscall.AF_UNSPEC, route.RIBType(syscall.NET_RT_IFLIST2), 0)
+	pr("sysctl NET_RT_IFLIST2 bytes", len(rib), err)
+	if err == nil {
+		ifs, err := ParseIfList2(rib)
+		pr("NET_RT_IFLIST2 parsed", len(ifs), err)
+		for _, c := range ifs {
+			fmt.Fprintf(w, "  iface %-10s idx=%-3d in=%d out=%d keep=%v\n", c.Name, c.Index, c.IBytes, c.OBytes, KeepIface(c.Name))
+		}
+	}
+	if err := probeLive(w); err != nil {
+		pr("live source", nil, err)
+	}
 	if len(failed) > 0 {
 		return fmt.Errorf("%d reading(s) failed: %v", len(failed), failed)
 	}

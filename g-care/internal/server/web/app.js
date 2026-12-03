@@ -45,6 +45,7 @@ const STRINGS = {
     'tagline': 'Watch · Clean · Keep the Mac tidy',
     'nav.screens': 'Screens',
     'nav.dashboard': 'Dashboard',
+    'nav.monitor': 'Monitor',
     'nav.clean': 'Clean',
     'nav.history': 'History',
     'nav.settings': 'Settings',
@@ -88,6 +89,10 @@ const STRINGS = {
     'card.pressureWarn': 'Pressure raised',
     'card.pressureOK': 'Pressure normal',
     'card.cpu': 'CPU load',
+    'card.cpuUsage': 'CPU usage',
+    'card.now': 'now',
+    'card.userSys': 'user {u}% · sys {s}%',
+    'card.load': 'Load {load} on {cores}',
     'card.oneMin': '1 min',
     'card.loadOnCores': '{load} on {cores}',
     'card.fiveMin': '5 min {v}',
@@ -108,6 +113,43 @@ const STRINGS = {
     'bar.watching': 'Watching · sampled {ago}',
     'bar.disk': 'Disk ',
     'bar.memory': ' · Memory ',
+    'bar.cpu': ' · CPU ',
+
+    'mon.sub': 'Updated every {n} · the last {span}',
+    'mon.cpu': 'CPU usage',
+    'mon.user': 'user',
+    'mon.sys': 'sys',
+    'mon.idle': 'idle',
+    'mon.load': 'load {load} · {cores}',
+    'mon.memory': 'Memory',
+    'mon.app': 'App memory',
+    'mon.wired': 'Wired',
+    'mon.compressed': 'Compressed',
+    'mon.free': 'Free',
+    'mon.swap': 'Swap in {in} · out {out}',
+    'mon.network': 'Network',
+    'mon.down': 'Download',
+    'mon.up': 'Upload',
+    'mon.session': 'This session ↓ {down} · ↑ {up}',
+    'mon.diskio': 'Disk I/O',
+    'mon.read': 'Read',
+    'mon.write': 'Write',
+    'mon.battery': 'Battery',
+    'mon.bat.charging': 'Charging',
+    'mon.bat.discharging': 'On battery',
+    'mon.bat.charged': 'Charged',
+    'mon.bat.ac': 'On power',
+    'mon.bat.finishing': 'Finishing charge',
+    'mon.timeLeft': '{t} remaining',
+    'mon.timeToFull': '{t} to full',
+    'mon.calculating': 'calculating…',
+    'mon.cycles': 'Cycles',
+    'mon.health': 'Health',
+    'mon.procs': 'Top processes',
+    'mon.proc': 'Process',
+    'mon.procCpu': 'CPU',
+    'mon.procMem': 'Memory',
+    'mon.peak': 'peak {v}',
 
     'mod.caches': 'App caches',
     'mod.caches.desc': "Contents of each app's cache folder. Apps rebuild them as needed.",
@@ -231,10 +273,20 @@ const STRINGS = {
     'settings.memoryAlertsWhy': 'Notify when macOS reports memory pressure.',
     'settings.sampleSec': 'Sample interval',
     'settings.sampleSecWhy': 'How often disk, memory and CPU are read.',
-    'settings.menuBar': 'Menu bar item',
-    'settings.menuBarWhy': 'The figure shown next to the icon in the menu bar.',
+    'settings.liveSec': 'Refresh interval',
+    'settings.liveSecWhy': 'How often the Monitor, the popover and the menu bar figures update. 1 second costs the most CPU.',
+    'settings.menuBarItems': 'Menu bar items',
+    'settings.menuBarItemsWhy': 'Each item switched on shows its own figure in the menu bar.',
+    'mbi.storage': 'Storage',
+    'mbi.cpu': 'CPU',
+    'mbi.memory': 'Memory',
+    'mbi.network': 'Network',
+    'mbi.diskio': 'Disk I/O',
+    'mbi.battery': 'Battery',
+    'settings.menuBar': 'Storage item shows',
+    'settings.menuBarWhy': 'The figure the storage item shows next to the icon.',
     'menuBar.disk': 'Disk used (fullest volume)',
-    'menuBar.cpu': 'CPU load',
+    'menuBar.cpu': 'CPU usage',
     'menuBar.memory': 'Memory used',
     'menuBar.none': 'None',
     'settings.login': 'Open G-Care at login',
@@ -290,6 +342,7 @@ const STRINGS = {
     'tagline': '감시 · 정리 · Mac을 깔끔하게',
     'nav.screens': '화면',
     'nav.dashboard': '대시보드',
+    'nav.monitor': '모니터',
     'nav.clean': '정리',
     'nav.history': '기록',
     'nav.settings': '설정',
@@ -333,6 +386,10 @@ const STRINGS = {
     'card.pressureWarn': '압박 주의',
     'card.pressureOK': '압박 정상',
     'card.cpu': 'CPU 부하',
+    'card.cpuUsage': 'CPU 사용률',
+    'card.now': '현재',
+    'card.userSys': '사용자 {u}% · 시스템 {s}%',
+    'card.load': '부하 {load} · {cores}',
     'card.oneMin': '1분',
     'card.loadOnCores': '{cores} 기준 {load}',
     'card.fiveMin': '5분 {v}',
@@ -353,6 +410,43 @@ const STRINGS = {
     'bar.watching': '감시 중 · {ago} 측정',
     'bar.disk': '디스크 ',
     'bar.memory': ' · 메모리 ',
+    'bar.cpu': ' · CPU ',
+
+    'mon.sub': '{n}마다 갱신 · 최근 {span}',
+    'mon.cpu': 'CPU 사용률',
+    'mon.user': '사용자',
+    'mon.sys': '시스템',
+    'mon.idle': '유휴',
+    'mon.load': '부하 {load} · {cores}',
+    'mon.memory': '메모리',
+    'mon.app': '앱 메모리',
+    'mon.wired': '와이어드',
+    'mon.compressed': '압축됨',
+    'mon.free': '사용 가능',
+    'mon.swap': '스왑 인 {in} · 아웃 {out}',
+    'mon.network': '네트워크',
+    'mon.down': '다운로드',
+    'mon.up': '업로드',
+    'mon.session': '세션 누적 ↓ {down} · ↑ {up}',
+    'mon.diskio': '디스크 I/O',
+    'mon.read': '읽기',
+    'mon.write': '쓰기',
+    'mon.battery': '배터리',
+    'mon.bat.charging': '충전 중',
+    'mon.bat.discharging': '배터리 사용 중',
+    'mon.bat.charged': '충전 완료',
+    'mon.bat.ac': '전원 연결됨',
+    'mon.bat.finishing': '충전 마무리 중',
+    'mon.timeLeft': '남은 시간 {t}',
+    'mon.timeToFull': '완충까지 {t}',
+    'mon.calculating': '계산 중…',
+    'mon.cycles': '사이클',
+    'mon.health': '건강',
+    'mon.procs': '상위 프로세스',
+    'mon.proc': '프로세스',
+    'mon.procCpu': 'CPU',
+    'mon.procMem': '메모리',
+    'mon.peak': '최고 {v}',
 
     'mod.caches': '앱 캐시',
     'mod.caches.desc': '각 앱의 캐시 폴더 내용입니다. 앱이 필요할 때 다시 만듭니다.',
@@ -476,10 +570,20 @@ const STRINGS = {
     'settings.memoryAlertsWhy': 'macOS가 메모리 압박을 보고하면 알립니다.',
     'settings.sampleSec': '측정 간격',
     'settings.sampleSecWhy': '디스크, 메모리, CPU를 읽는 주기입니다.',
-    'settings.menuBar': '메뉴 막대 항목',
-    'settings.menuBarWhy': '메뉴 막대 아이콘 옆에 표시할 수치입니다.',
+    'settings.liveSec': '갱신 주기(초)',
+    'settings.liveSecWhy': '모니터, 팝오버, 메뉴 막대 수치를 갱신하는 주기입니다. 1초는 CPU를 가장 많이 씁니다.',
+    'settings.menuBarItems': '메뉴 막대 항목',
+    'settings.menuBarItemsWhy': '켠 항목마다 메뉴 막대에 수치가 하나씩 표시됩니다.',
+    'mbi.storage': '저장 공간',
+    'mbi.cpu': 'CPU',
+    'mbi.memory': '메모리',
+    'mbi.network': '네트워크',
+    'mbi.diskio': '디스크 I/O',
+    'mbi.battery': '배터리',
+    'settings.menuBar': '저장 공간 항목이 보여 주는 값',
+    'settings.menuBarWhy': '저장 공간 항목이 아이콘 옆에 보여 주는 수치입니다.',
     'menuBar.disk': '디스크 사용량 (가장 찬 볼륨)',
-    'menuBar.cpu': 'CPU 부하',
+    'menuBar.cpu': 'CPU 사용률',
     'menuBar.memory': '메모리 사용량',
     'menuBar.none': '없음',
     'settings.login': '로그인 시 실행',
@@ -601,6 +705,15 @@ function fmtBytes(n) {
   let i = -1;
   do { n /= 1000; i++; } while (n >= 1000 && i < units.length - 1);
   return n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2) + ' ' + units[i];
+}
+
+// Bytes per second: "1.2 MB/s"
+const fmtRate = (n) => fmtBytes(n) + '/s';
+
+// Minutes as "1 h 20 m" / "35 m" (battery time estimates)
+function fmtMin(min) {
+  min = Math.max(0, Math.round(min));
+  return min >= 60 ? t('uptime.hm', { h: Math.floor(min / 60), m: min % 60 }) : t('uptime.m', { m: min });
 }
 
 function fmtDur(sec) {
@@ -728,6 +841,7 @@ function showScreen(name) {
   if (name === 'history') loadHistory();
   if (name === 'settings') renderSettings();
   if (name === 'dashboard') pollStatus();
+  if (name === 'monitor') startLive(); else stopLive();
   window.scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll('.nav')) b.addEventListener('click', () => showScreen(b.dataset.screen));
@@ -809,11 +923,16 @@ function renderStatus() {
   if (!first) mem.querySelector('.fill').style.width = Math.max(0, Math.min(100, m.pct)) + '%';
   cards.push(mem);
   const c = st.cpu || {};
+  // With a live sample the figure is the real usage (user + sys) and the
+  // load is the secondary number; until then the load-based estimate.
+  const live = !first && c.usage && typeof c.usage.user === 'number';
   const cpu = h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, icon('cpu'), h('span', { class: 'card-name' }, t('card.cpu')), h('span', { class: 'card-kind' }, t('card.oneMin'))),
-    h('div', { class: 'card-big' }, first ? '—' : c.pct + '%', h('small', {}, first ? '' : t('card.loadOnCores', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }))),
+    h('div', { class: 'card-head' }, icon('cpu'), h('span', { class: 'card-name' }, t(live ? 'card.cpuUsage' : 'card.cpu')), h('span', { class: 'card-kind' }, t(live ? 'card.now' : 'card.oneMin'))),
+    h('div', { class: 'card-big' }, first ? '—' : c.pct + '%', h('small', {}, first ? '' : live ? t('card.userSys', { u: c.usage.user.toFixed(1), s: c.usage.sys.toFixed(1) }) : t('card.loadOnCores', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }))),
     h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
-    h('div', { class: 'card-sub' }, first ? t('health.waiting') : [h('span', {}, tn('card.fiveMin', { v: (c.load5 ?? 0).toFixed(2) }, ['v'])), h('span', {}, tn('card.fifteenMin', { v: (c.load15 ?? 0).toFixed(2) }, ['v']))]));
+    h('div', { class: 'card-sub' }, first ? t('health.waiting') : live
+      ? [h('span', {}, tn('card.load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }, ['load'])), h('span', {}, tn('card.fiveMin', { v: (c.load5 ?? 0).toFixed(2) }, ['v']))]
+      : [h('span', {}, tn('card.fiveMin', { v: (c.load5 ?? 0).toFixed(2) }, ['v'])), h('span', {}, tn('card.fifteenMin', { v: (c.load15 ?? 0).toFixed(2) }, ['v']))]));
   if (!first) cpu.querySelector('.fill').style.width = Math.max(0, Math.min(100, c.pct)) + '%';
   cards.push(cpu);
   cards.push(h('div', { class: 'card' },
@@ -850,12 +969,238 @@ function renderStatusBar() {
   $('st-left').replaceChildren(left);
   if (st && st.disks && st.disks.length) {
     const worst = Math.max(...st.disks.map((d) => d.pct));
-    $('st-right').replaceChildren(h('span', {}, t('bar.disk'), h('b', {}, worst + '%'), t('bar.memory'), h('b', {}, (st.memory || {}).pct + '%')));
+    const c = st.cpu || {};
+    $('st-right').replaceChildren(h('span', {}, t('bar.disk'), h('b', {}, worst + '%'), t('bar.memory'), h('b', {}, (st.memory || {}).pct + '%'), c.usage ? [t('bar.cpu'), h('b', {}, c.pct + '%')] : null));
   } else {
     $('st-right').textContent = '';
   }
 }
 setInterval(renderStatusBar, 1000); // "sampled 12 s ago" keeps counting
+
+// ── monitor: live usage every liveSec ───────────────────────────────────
+//
+// /api/live is read only while the Monitor screen is on view: once with the
+// engine's 5-minute history, then with ?history=0 and the new sample is
+// appended to the local ring. Every figure is written into the cells that
+// exist, so nothing flickers; the process rows keep their identity by pid.
+
+const LIVE_POINTS = 150;                         // 5 min at 2 s, like the engine's ring
+const SERIES = ['cpu', 'memory', 'down', 'up', 'read', 'write'];
+const live = {
+  doc: null,       // the last /api/live document
+  hist: null,      // { cpu: [...], ... } oldest first
+  lastAt: '',      // the sample time appended last
+  timer: 0,
+  on: false,
+  reset() { this.hist = null; this.lastAt = ''; },
+};
+
+function startLive() {
+  live.on = true;
+  pollLive();
+}
+function stopLive() {
+  live.on = false;
+  clearTimeout(live.timer);
+  // The ring is dropped: samples taken while the screen was away are not
+  // in it, so the next visit fetches the engine's full history again
+  // (as after a liveSec change) rather than closing the gap.
+  live.reset();
+}
+
+async function pollLive() {
+  clearTimeout(live.timer);
+  if (!live.on) return;
+  if (document.visibilityState === 'visible') {
+    try {
+      const doc = await api(live.hist ? '/api/live?history=0' : '/api/live');
+      live.doc = doc;
+      if (doc.history) {
+        live.hist = {};
+        for (const k of SERIES) live.hist[k] = (doc.history[k] || []).map(Number).slice(-LIVE_POINTS);
+        live.lastAt = doc.at;
+      } else if (live.hist && doc.at !== live.lastAt && doc.cpu && doc.cpu.cores) {
+        live.lastAt = doc.at;
+        const add = { cpu: doc.cpu.pct, memory: doc.memory.pct, down: doc.network.down, up: doc.network.up, read: doc.diskIO.read, write: doc.diskIO.write };
+        for (const k of SERIES) { const a = live.hist[k]; a.push(Number(add[k]) || 0); if (a.length > LIVE_POINTS) a.splice(0, a.length - LIVE_POINTS); }
+      }
+      renderLive();
+    } catch { /* shown by api() */ }
+  }
+  const sec = Number(store.get('liveSec', 2)) || 2;
+  live.timer = setTimeout(pollLive, sec * 1000);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live.on) pollLive(); });
+
+// ── sparklines ──────────────────────────────────────────────────────────
+//
+// A sparkline is an <svg> 44px high with a baseline, and for each series
+// a filled area and a line. The viewBox is 0 0 SPARK_W 44 stretched to the
+// box (preserveAspectRatio none; strokes are non-scaling), x runs from the
+// oldest point to the latest at the right edge, y is scaled to `max`.
+
+const SPARK_W = 300, SPARK_H = 44, SPARK_PAD = 3;
+const svgEl = (tag, attrs) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+
+function makeSpark(box, lines) {
+  const svg = svgEl('svg', { viewBox: `0 0 ${SPARK_W} ${SPARK_H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  svg.append(svgEl('line', { class: 's-base', x1: 0, y1: SPARK_H - 1, x2: SPARK_W, y2: SPARK_H - 1 }));
+  const parts = [];
+  for (let i = 0; i < lines; i++) {
+    const fill = svgEl('path', { class: 's-fill' + (i ? ' alt' : ''), d: '' });
+    const line = svgEl('path', { class: 's-line' + (i ? ' alt' : ''), d: '' });
+    parts.push({ fill, line });
+  }
+  for (const p of parts) svg.append(p.fill);
+  for (const p of parts) svg.append(p.line);
+  box.replaceChildren(svg);
+  return parts;
+}
+
+// drawSpark writes the paths for data (oldest first; `cap` points fill the
+// width) against max; the latest point sits at the right edge.
+function drawSpark(parts, series, max, cap) {
+  const n = cap - 1;
+  const y = (v) => (SPARK_H - 1 - SPARK_PAD - (Math.max(0, Math.min(v, max)) / max) * (SPARK_H - 2 - SPARK_PAD * 2)).toFixed(1);
+  series.forEach((data, si) => {
+    const p = parts[si];
+    if (!p) return;
+    if (!data || data.length < 2) { p.fill.setAttribute('d', ''); p.line.setAttribute('d', ''); return; }
+    const pts = data.map((v, i) => `${((SPARK_W * (n - (data.length - 1) + i)) / n).toFixed(1)},${y(v)}`);
+    const x0 = pts[0].split(',')[0], x1 = pts[pts.length - 1].split(',')[0];
+    p.line.setAttribute('d', 'M' + pts.join(' L'));
+    p.fill.setAttribute('d', `M${x0},${SPARK_H - 1} L` + pts.join(' L') + ` L${x1},${SPARK_H - 1} Z`);
+  });
+}
+
+// niceMax rounds the peak of a bytes/s series up to a readable scale.
+function niceMax(...arrays) {
+  let m = 0;
+  for (const a of arrays) for (const v of a || []) if (v > m) m = v;
+  if (m <= 0) return 1;
+  const pow = Math.pow(10, Math.floor(Math.log10(m)));
+  const f = m / pow;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * pow;
+}
+
+const sparks = {};   // id → parts, built once
+function sparkParts(id, lines) {
+  if (!sparks[id]) sparks[id] = makeSpark($(id), lines);
+  return sparks[id];
+}
+
+// setText writes only when the text changed, so the screen stays still.
+function setText(id, text) {
+  const el = typeof id === 'string' ? $(id) : id;
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
+const BAT_STATES = ['charging', 'discharging', 'charged', 'ac', 'finishing'];
+
+function renderLive() {
+  const doc = live.doc;
+  const hist = live.hist || {};
+  const sec = Number(store.get('liveSec', (doc && doc.interval) || 2)) || 2;
+  // The ring holds LIVE_POINTS samples, so the graphs span 150 × liveSec:
+  // 2.5 min at 1 s, 5 min at 2 s, 25 min at 10 s.
+  setText('mon-sub', t('mon.sub', { n: plural(sec, 'seconds'), span: plural(LIVE_POINTS * sec / 60, 'minutes') }));
+  if (!doc) return;
+  const c = doc.cpu || {}, m = doc.memory || {}, n = doc.network || {}, d = doc.diskIO || {};
+  const wait = !c.cores;  // the engine has no sample yet: zeros and empty lists
+  $('mon-grid').dataset.wait = wait ? '1' : '0';
+
+  // CPU
+  setText('mon-cpu-pct', wait ? '—' : c.pct.toFixed(1) + '%');
+  setText('mon-cpu-us', wait ? '' : t('card.userSys', { u: c.user.toFixed(1), s: c.sys.toFixed(1) }));
+  setText('mon-cpu-load', wait ? '' : t('mon.load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }));
+  setText('mon-cpu-user', wait ? '—' : c.user.toFixed(1) + '%');
+  setText('mon-cpu-sys', wait ? '—' : c.sys.toFixed(1) + '%');
+  setText('mon-cpu-idle', wait ? '—' : c.idle.toFixed(1) + '%');
+  drawSpark(sparkParts('spark-cpu', 1), [hist.cpu], 100, LIVE_POINTS);
+  setText('spark-cpu-max', hist.cpu && hist.cpu.length ? t('mon.peak', { v: Math.max(...hist.cpu).toFixed(0) + '%' }) : '');
+
+  // Memory
+  const pText = t(m.pressure === 'critical' ? 'card.pressureBad' : m.pressure === 'warn' ? 'card.pressureWarn' : 'card.pressureOK');
+  setText('mon-mem-pct', wait ? '—' : m.pct + '%');
+  setText('mon-mem-of', wait ? '' : t('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }));
+  setText('mon-mem-pressure', wait ? '' : pText);
+  const total = m.total || 1;
+  const seg = (cls, v) => { const el = $('mon-mem-stack').querySelector('.' + cls); const w = wait ? '0%' : Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%'; if (el.style.width !== w) el.style.width = w; };
+  seg('s-app', m.app); seg('s-wired', m.wired); seg('s-comp', m.compressed);
+  setText('mon-mem-app', wait ? '—' : fmtBytes(m.app));
+  setText('mon-mem-wired', wait ? '—' : fmtBytes(m.wired));
+  setText('mon-mem-comp', wait ? '—' : fmtBytes(m.compressed));
+  setText('mon-mem-free', wait ? '—' : fmtBytes(m.free));
+  setText('mon-mem-swap', wait ? '' : t('mon.swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }));
+  drawSpark(sparkParts('spark-mem', 1), [hist.memory], 100, LIVE_POINTS);
+  setText('spark-mem-max', hist.memory && hist.memory.length ? t('mon.peak', { v: Math.max(...hist.memory).toFixed(0) + '%' }) : '');
+
+  // Network: two lines, download in the lighter grey
+  setText('mon-net-down', wait ? '—' : fmtRate(n.down));
+  setText('mon-net-up', wait ? '—' : fmtRate(n.up));
+  const netMax = niceMax(hist.down, hist.up);
+  drawSpark(sparkParts('spark-net', 2), [hist.down, hist.up], netMax, LIVE_POINTS);
+  setText('spark-net-max', hist.down && hist.down.length ? t('mon.peak', { v: fmtRate(Math.max(...hist.down, ...hist.up)) }) : '');
+  setText('mon-net-session', wait ? '' : t('mon.session', { down: fmtBytes(n.totalDown), up: fmtBytes(n.totalUp) }));
+  setText('mon-net-ifaces', wait ? '' : (n.ifaces || []).filter((i) => i.down || i.up).map((i) => `${i.name} ↓${fmtRate(i.down)} ↑${fmtRate(i.up)}`).join(' · '));
+
+  // Disk I/O
+  setText('mon-disk-read', wait ? '—' : fmtRate(d.read));
+  setText('mon-disk-write', wait ? '—' : fmtRate(d.write));
+  const ioMax = niceMax(hist.read, hist.write);
+  drawSpark(sparkParts('spark-disk', 2), [hist.read, hist.write], ioMax, LIVE_POINTS);
+  setText('spark-disk-max', hist.read && hist.read.length ? t('mon.peak', { v: fmtRate(Math.max(...hist.read, ...hist.write)) }) : '');
+  setText('mon-disk-disks', wait ? '' : (d.disks || []).filter((x) => x.read || x.write).map((x) => `${x.name} R ${fmtRate(x.read)} W ${fmtRate(x.write)}`).join(' · '));
+
+  // Battery: only on a machine that has one
+  const b = doc.battery;
+  $('mon-bat').hidden = !b;
+  if (b) {
+    setText('mon-bat-pct', b.pct + '%');
+    setText('mon-bat-state', t('mon.bat.' + (BAT_STATES.includes(b.state) ? b.state : b.charging ? 'charging' : b.plugged ? 'ac' : 'discharging')));
+    let when = '';
+    if (b.state === 'discharging' || (!b.charging && !b.plugged)) when = b.timeToEmptyMin > 0 ? t('mon.timeLeft', { t: fmtMin(b.timeToEmptyMin) }) : t('mon.calculating');
+    else if (b.charging) when = b.timeToFullMin > 0 ? t('mon.timeToFull', { t: fmtMin(b.timeToFullMin) }) : t('mon.calculating');
+    setText('mon-bat-time', when);
+    const w = Math.max(0, Math.min(100, b.pct)) + '%';
+    if ($('mon-bat-fill').style.width !== w) $('mon-bat-fill').style.width = w;
+    setText('mon-bat-cycles', num(b.cycles));
+    setText('mon-bat-health', b.health > 0 ? b.health + '%' : '—');
+  }
+
+  renderProcs(doc.processes || []);
+}
+
+// renderProcs keeps one <tr> per pid and updates its cells; rows are moved,
+// not rebuilt, when the order changes, and dropped when a pid leaves.
+const procRows = new Map();
+function renderProcs(procs) {
+  const tbody = $('mon-proc-rows');
+  const seen = new Set();
+  let maxCpu = 0;
+  for (const p of procs) if (p.cpu > maxCpu) maxCpu = p.cpu;
+  procs.forEach((p, i) => {
+    seen.add(p.pid);
+    let row = procRows.get(p.pid);
+    if (!row) {
+      const bar = h('span', { class: 'pbar', 'aria-hidden': 'true' }, h('i'));
+      row = {
+        name: h('span', { class: 'pname' }), pid: h('span', { class: 'pid' }), cpu: h('span', {}), mem: h('td', { class: 'num p-mem' }), bar,
+      };
+      row.tr = h('tr', { 'data-pid': p.pid }, h('td', { class: 'p-name' }, row.name, row.pid), h('td', { class: 'num p-cpu' }, bar, row.cpu), row.mem);
+      procRows.set(p.pid, row);
+    }
+    setText(row.name, p.name || '');
+    row.name.title = p.name || '';
+    setText(row.pid, String(p.pid));
+    setText(row.cpu, p.cpu.toFixed(1) + '%');
+    setText(row.mem, fmtBytes(p.mem));
+    const w = (maxCpu > 0 ? Math.round((p.cpu / maxCpu) * 100) : 0) + '%';
+    if (row.bar.firstChild.style.width !== w) row.bar.firstChild.style.width = w;
+    if (tbody.children[i] !== row.tr) tbody.insertBefore(row.tr, tbody.children[i] || null);
+  });
+  for (const [pid, row] of procRows) if (!seen.has(pid)) { row.tr.remove(); procRows.delete(pid); }
+}
 
 // ── modules (the left column of Clean) ──────────────────────────────────
 
@@ -1318,11 +1663,13 @@ function fillSettingSelects() {
   fillSelect($('set-diskBad'), [55, 60, 65, 70, 75, 80, 85, 90, 95, 99], (v) => t('settings.pctUsed', { n: v }));
   fillSelect($('set-sampleSec'), [15, 30, 60, 120, 300, 600], (v) => v < 60 ? plural(v, 'seconds') : plural(v / 60, 'minutes'));
   fillSelect($('set-menuBar'), ['disk', 'cpu', 'memory', 'none'], (v) => t('menuBar.' + v));
+  fillSelect($('set-liveSec'), [1, 2, 3, 5, 10], (v) => plural(v, 'seconds'));
   fillSelect($('set-installerDays'), [7, 14, 30, 60, 90, 180, 365], (v) => v === 365 ? t('n.oneYear') : plural(v, 'days'));
   fillSelect($('set-language'), ['system', 'en', 'ko'], (v) => t('lang.' + v));
 }
 
-const SETTING_SELECTS = ['language', 'diskWarn', 'diskBad', 'sampleSec', 'installerDays', 'menuBar'];
+const SETTING_SELECTS = ['language', 'diskWarn', 'diskBad', 'sampleSec', 'liveSec', 'installerDays', 'menuBar'];
+const MENU_BAR_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
 const STRING_SETTINGS = ['language', 'menuBar'];
 
 function renderSettings() {
@@ -1330,10 +1677,12 @@ function renderSettings() {
   for (const key of SETTING_SELECTS) {
     const sel = $('set-' + key);
     const v = String(d[key] ?? '');
-    if (![...sel.options].some((o) => o.value === v) && v !== '') sel.append(h('option', { value: v }, key === 'sampleSec' ? plural(Number(v), 'seconds') : key === 'installerDays' ? plural(Number(v), 'days') : STRING_SETTINGS.includes(key) ? v : t('settings.pctUsed', { n: v })));
+    if (![...sel.options].some((o) => o.value === v) && v !== '') sel.append(h('option', { value: v }, key === 'sampleSec' || key === 'liveSec' ? plural(Number(v), 'seconds') : key === 'installerDays' ? plural(Number(v), 'days') : STRING_SETTINGS.includes(key) ? v : t('settings.pctUsed', { n: v })));
     sel.value = v;
   }
   $('set-memoryAlerts').checked = d.memoryAlerts !== false;
+  const mbi = d.menuBarItems || {};
+  for (const cb of document.querySelectorAll('#mbi-list input[data-mbi]')) cb.checked = !!(mbi[cb.dataset.mbi] ?? (cb.dataset.mbi === 'storage'));
   const perm = d.permanent || {};
   $('perm-list').replaceChildren(...state.modules.filter((m) => m.permanentAllowed).map((m) => h('div', { class: 'row sub' },
     h('div', { class: 'row-text' }, h('span', { class: 'row-label' }, modName(m)), h('span', { class: 'row-why' }, modDesc(m))),
@@ -1368,12 +1717,14 @@ async function saveSetting(fields) {
   if ('language' in fields) applyLanguage(); // renders every screen again
   else renderSettings(); // show what was really saved
   if ('diskWarn' in fields || 'diskBad' in fields) pollStatus();
+  if ('liveSec' in fields) live.reset(); // the engine forgot its history too
 }
 
 for (const key of SETTING_SELECTS) {
   $('set-' + key).addEventListener('change', (e) => saveSetting({ [key]: STRING_SETTINGS.includes(key) ? e.target.value : Number(e.target.value) }));
 }
 $('set-memoryAlerts').addEventListener('change', (e) => saveSetting({ memoryAlerts: e.target.checked }));
+for (const cb of document.querySelectorAll('#mbi-list input[data-mbi]')) cb.addEventListener('change', (e) => saveSetting({ menuBarItems: { [cb.dataset.mbi]: e.target.checked } }));
 $('set-login').addEventListener('change', (e) => native && native.setLoginItem(e.target.checked));
 $('set-autoUpdate').addEventListener('change', (e) => native && native.setAutoUpdate && native.setAutoUpdate(e.target.checked));
 $('btn-check-update').addEventListener('click', () => checkNow());
@@ -1401,6 +1752,7 @@ function applyLanguage() {
   renderModules();
   renderClean(true);
   renderSettings();
+  renderLive();
   if (state.screen === 'history') loadHistory();
   if (updates.state) renderUpdatePill(updates.state);
   if ($('update-dlg').open) renderUpdateDialog();

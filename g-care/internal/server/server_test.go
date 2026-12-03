@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -66,6 +68,89 @@ func (f *fakeSampler) Sample() (sys.Sample, error) { return f.s, nil }
 
 var fixedNow = time.Date(2026, 11, 30, 12, 34, 56, 0, time.UTC)
 
+// fakeLive is a LiveSource whose sample the test sets; it records every
+// Start interval and Stop.
+type fakeLive struct {
+	mu      sync.Mutex
+	sample  sys.Live
+	ok      bool
+	starts  []time.Duration
+	stops   int
+	running bool
+}
+
+func (f *fakeLive) Start(d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.running {
+		return
+	}
+	f.running = true
+	f.starts = append(f.starts, d)
+}
+
+func (f *fakeLive) Stop() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.running {
+		return
+	}
+	f.running = false
+	f.stops++
+}
+
+func (f *fakeLive) Latest() (sys.Live, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sample, f.ok
+}
+
+func (f *fakeLive) set(l sys.Live) {
+	f.mu.Lock()
+	f.sample, f.ok = l, true
+	f.mu.Unlock()
+}
+
+// clear is what a restarted source looks like before its first sample.
+func (f *fakeLive) clear() {
+	f.mu.Lock()
+	f.sample, f.ok = sys.Live{}, false
+	f.mu.Unlock()
+}
+
+func (f *fakeLive) state() (starts []time.Duration, stops int, running bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]time.Duration(nil), f.starts...), f.stops, f.running
+}
+
+// wholeNear says whether v is a whole number within float32 precision of
+// want (the history ring stores float32).
+func wholeNear(v any, want float64) bool {
+	f, ok := v.(float64)
+	return ok && f == math.Trunc(f) && math.Abs(f-want) <= want*1e-6
+}
+
+// liveFixture is a full sample with every section filled.
+func liveFixture(at time.Time) sys.Live {
+	procs := make([]sys.Proc, 0, sys.MaxProcs)
+	for i := 0; i < sys.MaxProcs; i++ {
+		procs = append(procs, sys.Proc{PID: 1000 + i, Name: "WindowServer helper", CPU: 99.94 - float64(i), Mem: 1<<30 + uint64(i)*12345678})
+	}
+	return sys.Live{
+		At:  at,
+		CPU: sys.LiveCPU{Pct: 28.2345, User: 9.4321, Sys: 18.8024, Idle: 71.7655, Cores: 10, Load1: 2.456},
+		Memory: sys.LiveMemory{Total: 17179869184, Used: 11811160064, App: 7516192768, Wired: 2147483648, Compressed: 2147483648,
+			Free: 5368709120, Pct: 69, Pressure: "normal", SwapIn: 12, SwapOut: 3},
+		Network: sys.LiveNetwork{Down: 1234567890, Up: 987654321, TotalDown: 123456789012, TotalUp: 98765432109,
+			Ifaces: []sys.Iface{{Name: "en0", Down: 1234567890, Up: 987654321}, {Name: "en1", Down: 0, Up: 0}, {Name: "en5", Down: 1, Up: 2}, {Name: "en6", Down: 3, Up: 4}}},
+		DiskIO: sys.LiveDiskIO{Read: 3221225472, Write: 2147483648,
+			Disks: []sys.DiskRate{{Name: "disk0", Read: 3221225472, Write: 2147483648}, {Name: "disk4", Read: 0, Write: 0}, {Name: "disk6", Read: 1, Write: 2}}},
+		Battery:   &sys.Battery{Pct: 87, Charging: true, Plugged: true, TimeToFullMin: 42, Cycles: 312, Health: 91, State: sys.BatteryCharging},
+		Processes: procs,
+	}
+}
+
 func setupHome(t *testing.T, home string) (*Server, *httptest.Server, *client) {
 	t.Helper()
 	sampler := &fakeSampler{s: sys.Sample{
@@ -77,7 +162,7 @@ func setupHome(t *testing.T, home string) (*Server, *httptest.Server, *client) {
 		CPU:    sys.CPU{Load1: 2.5, Load5: 2, Load15: 1, Cores: 10},
 		Uptime: 90 * time.Minute,
 	}}
-	s := newServer(t.TempDir(), sampler, home)
+	s := newServer(t.TempDir(), sampler, &fakeLive{}, home)
 	s.now = func() time.Time { return fixedNow }
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(func() { s.CancelRunning(); ts.Close() })
@@ -306,7 +391,8 @@ func TestSettingsRoundTripAndValidation(t *testing.T) {
 	}
 
 	// A new engine (as after restarting the app) reads them back.
-	again := newServer(s.configDir, &fakeSampler{}, s.home)
+	again := newServer(s.configDir, &fakeSampler{}, &fakeLive{}, s.home)
+	t.Cleanup(again.CancelRunning)
 	if st := again.currentSettings(); st.DiskWarn != 70 || st.DiskBad != 85 || st.MemoryAlerts || st.SampleSec != 15 || st.MenuBar != "cpu" || st.InstallerDays != 7 || !st.Permanent["caches"] || !st.ModulesOn["devcaches"] || st.UpdateShown != "0.2.0" || st.Language != "ko" {
 		t.Errorf("read back: %+v", st)
 	}
@@ -824,5 +910,391 @@ func TestRunMonitorFollowsTheSettings(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("RunMonitor did not stop")
+	}
+}
+
+// --- live monitor ---------------------------------------------------------
+
+func TestLiveShape(t *testing.T) {
+	s, ts, c := setup(t)
+	fake := s.live.(*fakeLive)
+
+	// The source runs from the start, at the default interval.
+	if starts, stops, running := fake.state(); len(starts) != 1 || starts[0] != 2*time.Second || stops != 0 || !running {
+		t.Fatalf("live source after New: starts %v stops %d running %v", starts, stops, running)
+	}
+
+	// Before the first sample: an empty document stamped now, history empty.
+	code, out := c.do("GET", "/api/live", nil, nil)
+	if code != 200 {
+		t.Fatalf("live: %d", code)
+	}
+	if out["at"] != fixedNow.Format(time.RFC3339Nano) || out["interval"] != 2.0 || out["battery"] != nil {
+		t.Errorf("empty live: at %v interval %v battery %v", out["at"], out["interval"], out["battery"])
+	}
+	if len(out["processes"].([]any)) != 0 || len(out["network"].(map[string]any)["ifaces"].([]any)) != 0 || len(out["diskIO"].(map[string]any)["disks"].([]any)) != 0 {
+		t.Errorf("empty live must have empty arrays, not null: %v", out)
+	}
+	hist := out["history"].(map[string]any)
+	for _, k := range []string{"cpu", "memory", "down", "up", "read", "write"} {
+		if v, ok := hist[k].([]any); !ok || len(v) != 0 {
+			t.Errorf("empty history %s: %v", k, hist[k])
+		}
+	}
+
+	// A sample, copied into the history by the poll loop's step.
+	at := fixedNow.Add(4 * time.Second)
+	fake.set(liveFixture(at))
+	var last time.Time
+	s.liveTick(&last)
+	s.liveTick(&last) // the same sample again: not appended twice
+	if s.hist.Len() != 1 {
+		t.Errorf("history has %d points, want 1 (same sample seen twice)", s.hist.Len())
+	}
+	fake.set(liveFixture(at.Add(2 * time.Second)))
+	s.liveTick(&last)
+	if s.hist.Len() != 2 {
+		t.Errorf("history has %d points, want 2", s.hist.Len())
+	}
+
+	code, out = c.do("GET", "/api/live", nil, nil)
+	if code != 200 {
+		t.Fatalf("live: %d", code)
+	}
+	for _, k := range []string{"at", "interval", "cpu", "memory", "network", "diskIO", "battery", "processes", "history"} {
+		if _, ok := out[k]; !ok {
+			t.Errorf("live document lacks %q", k)
+		}
+	}
+	cpu := out["cpu"].(map[string]any)
+	if cpu["pct"] != 28.2 || cpu["user"] != 9.4 || cpu["sys"] != 18.8 || cpu["idle"] != 71.8 || cpu["cores"] != 10.0 || cpu["load1"] != 2.46 {
+		t.Errorf("cpu: %v", cpu)
+	}
+	mem := out["memory"].(map[string]any)
+	if mem["total"] != 17179869184.0 || mem["app"] != 7516192768.0 || mem["wired"] != 2147483648.0 || mem["compressed"] != 2147483648.0 ||
+		mem["pct"] != 69.0 || mem["pressure"] != "normal" || mem["swapIn"] != 12.0 || mem["swapOut"] != 3.0 {
+		t.Errorf("memory: %v", mem)
+	}
+	net := out["network"].(map[string]any)
+	if net["down"] != 1234567890.0 || net["up"] != 987654321.0 || net["totalDown"] != 123456789012.0 || net["totalUp"] != 98765432109.0 {
+		t.Errorf("network: %v", net)
+	}
+	if ifs := net["ifaces"].([]any); len(ifs) != 4 || ifs[0].(map[string]any)["name"] != "en0" || ifs[0].(map[string]any)["down"] != 1234567890.0 {
+		t.Errorf("ifaces: %v", ifs)
+	}
+	dio := out["diskIO"].(map[string]any)
+	if dio["read"] != 3221225472.0 || dio["write"] != 2147483648.0 || len(dio["disks"].([]any)) != 3 {
+		t.Errorf("diskIO: %v", dio)
+	}
+	bat := out["battery"].(map[string]any)
+	if bat["pct"] != 87.0 || bat["charging"] != true || bat["plugged"] != true || bat["timeToEmptyMin"] != 0.0 || bat["timeToFullMin"] != 42.0 ||
+		bat["cycles"] != 312.0 || bat["health"] != 91.0 || bat["state"] != "charging" {
+		t.Errorf("battery: %v", bat)
+	}
+	procs := out["processes"].([]any)
+	if len(procs) != sys.MaxProcs {
+		t.Fatalf("processes: %d", len(procs))
+	}
+	if p0 := procs[0].(map[string]any); p0["pid"] != 1000.0 || p0["name"] != "WindowServer helper" || p0["cpu"] != 99.9 || p0["mem"] != 1073741824.0 {
+		t.Errorf("process 0: %v", p0)
+	}
+	hist = out["history"].(map[string]any)
+	for _, k := range []string{"cpu", "memory", "down", "up", "read", "write"} {
+		if v := hist[k].([]any); len(v) != 2 {
+			t.Errorf("history %s: %v", k, v)
+		}
+	}
+	if h := hist["cpu"].([]any); h[0] != 28.2 || h[1] != 28.2 {
+		t.Errorf("history cpu: %v", h)
+	}
+	if h := hist["memory"].([]any); h[0] != 69.0 {
+		t.Errorf("history memory: %v", h)
+	}
+	// The ring stores float32 (spec: 6×150 float32): bytes/s keep 7
+	// significant digits and stay whole numbers.
+	if h := hist["write"].([]any); !wholeNear(h[0], 2147483648) {
+		t.Errorf("history write: %v", h)
+	}
+	if h := hist["down"].([]any); !wholeNear(h[0], 1234567890) {
+		t.Errorf("history down: %v", h)
+	}
+
+	// ?history=0 leaves the history out, nothing else changes.
+	code, out = c.do("GET", "/api/live?history=0", nil, nil)
+	if code != 200 {
+		t.Fatalf("live?history=0: %d", code)
+	}
+	if _, ok := out["history"]; ok {
+		t.Error("history=0 must omit history")
+	}
+	if out["interval"] != 2.0 || out["cpu"].(map[string]any)["pct"] != 28.2 {
+		t.Errorf("live without history: %v", out)
+	}
+
+	// The guard applies to /api/live as to the rest.
+	stranger := newClient(t, ts.URL)
+	if code, _ := stranger.do("GET", "/api/live", nil, nil); code != http.StatusUnauthorized {
+		t.Errorf("without session: status %d, want 401", code)
+	}
+	if code, _ := c.do("GET", "/api/live", nil, map[string]string{"Host": "evil.example"}); code != http.StatusForbidden {
+		t.Errorf("foreign host name: status %d, want 403", code)
+	}
+
+	// Quitting stops the source (and with it top/iostat on a Mac).
+	s.CancelRunning()
+	if starts, stops, running := fake.state(); len(starts) != 1 || stops != 1 || running {
+		t.Errorf("live source after CancelRunning: starts %v stops %d running %v", starts, stops, running)
+	}
+	s.CancelRunning() // idempotent
+	if _, stops, _ := fake.state(); stops != 1 {
+		t.Errorf("second CancelRunning stopped again: %d", stops)
+	}
+}
+
+// The history is oldest first, capped at HistoryPoints, and the whole
+// document with a full ring stays under 10 KB.
+func TestLiveHistoryRingAndSize(t *testing.T) {
+	s, ts, c := setup(t)
+	fake := s.live.(*fakeLive)
+	var last time.Time
+	n := sys.HistoryPoints + 20
+	for i := 0; i < n; i++ {
+		l := liveFixture(fixedNow.Add(time.Duration(i) * 2 * time.Second))
+		l.CPU.Pct = float64(i) // so the order can be checked
+		fake.set(l)
+		s.liveTick(&last)
+	}
+	if s.hist.Len() != sys.HistoryPoints {
+		t.Fatalf("history len %d, want %d", s.hist.Len(), sys.HistoryPoints)
+	}
+	req, _ := http.NewRequest("GET", ts.URL+"/api/live", nil)
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("live: %d %s", res.StatusCode, body)
+	}
+	if len(body) > 10*1024 {
+		t.Errorf("live document with a full history is %d bytes, want <= 10240", len(body))
+	}
+	t.Logf("full /api/live document: %d bytes", len(body))
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatal(err)
+	}
+	cpu := out["history"].(map[string]any)["cpu"].([]any)
+	if len(cpu) != sys.HistoryPoints || cpu[0] != float64(n-sys.HistoryPoints) || cpu[len(cpu)-1] != float64(n-1) {
+		t.Errorf("history cpu: len %d first %v last %v", len(cpu), cpu[0], cpu[len(cpu)-1])
+	}
+	for _, k := range []string{"memory", "down", "up", "read", "write"} {
+		if v := out["history"].(map[string]any)[k].([]any); len(v) != sys.HistoryPoints {
+			t.Errorf("history %s: len %d", k, len(v))
+		}
+	}
+	if down := out["history"].(map[string]any)["down"].([]any); !wholeNear(down[0], 1234567890) || !bytes.Contains(body, []byte("1234568000")) {
+		t.Errorf("history down must hold whole bytes/s: %v", down[0])
+	}
+	// Without history the document is small enough for a 1-s poll.
+	req, _ = http.NewRequest("GET", ts.URL+"/api/live?history=0", nil)
+	res, err = c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if len(body) > 2*1024 {
+		t.Errorf("live document without history is %d bytes, want <= 2048", len(body))
+	}
+}
+
+// The poll loop itself copies samples into the history while the engine runs.
+func TestLiveLoopAppendsSamples(t *testing.T) {
+	s, _, c := setup(t)
+	fake := s.live.(*fakeLive)
+	if code, out := c.do("POST", "/api/settings", map[string]any{"liveSec": 1}, nil); code != 200 {
+		t.Fatalf("settings: %d %v", code, out)
+	}
+	fake.set(liveFixture(time.Now()))
+	deadline := time.Now().Add(3 * time.Second)
+	for s.hist.Len() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the live loop never appended the sample")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(600 * time.Millisecond) // a few more polls of the same sample
+	if n := s.hist.Len(); n != 1 {
+		t.Errorf("the same sample was appended %d times", n)
+	}
+}
+
+func TestLiveSettings(t *testing.T) {
+	s, _, c := setup(t)
+	fake := s.live.(*fakeLive)
+	_, out := c.do("GET", "/api/settings", nil, nil)
+	if out["liveSec"] != 2.0 {
+		t.Errorf("liveSec default: %v", out["liveSec"])
+	}
+	items, _ := out["menuBarItems"].(map[string]any)
+	if len(items) != 6 || items["storage"] != true || items["cpu"] != false || items["memory"] != false || items["network"] != false || items["diskio"] != false || items["battery"] != false {
+		t.Errorf("menuBarItems default: %v", items)
+	}
+
+	// Partial items: the rest keep their value, unknown keys go.
+	code, out := c.do("POST", "/api/settings", map[string]any{"menuBarItems": map[string]bool{"cpu": true, "battery": true, "bogus": true}}, nil)
+	if code != 200 {
+		t.Fatalf("items: %d %v", code, out)
+	}
+	items = out["menuBarItems"].(map[string]any)
+	if len(items) != 6 || items["storage"] != true || items["cpu"] != true || items["battery"] != true || items["memory"] != false {
+		t.Errorf("menuBarItems after save: %v", items)
+	}
+	if _, ok := items["bogus"]; ok {
+		t.Error("an unknown menu bar item must not be kept")
+	}
+	if starts, stops, _ := fake.state(); len(starts) != 1 || stops != 0 {
+		t.Errorf("a settings change without liveSec restarted the source: starts %v stops %d", starts, stops)
+	}
+
+	// Changing liveSec restarts the source at the new interval and clears
+	// the history.
+	fake.set(liveFixture(fixedNow))
+	var last time.Time
+	s.liveTick(&last)
+	code, out = c.do("POST", "/api/settings", map[string]any{"liveSec": 5}, nil)
+	if code != 200 || out["liveSec"] != 5.0 {
+		t.Fatalf("liveSec 5: %d %v", code, out)
+	}
+	if starts, stops, running := fake.state(); len(starts) != 2 || starts[1] != 5*time.Second || stops != 1 || !running {
+		t.Errorf("source after liveSec change: starts %v stops %d running %v", starts, stops, running)
+	}
+	if s.hist.Len() != 0 {
+		t.Errorf("history kept %d points across an interval change", s.hist.Len())
+	}
+	if _, out := c.do("GET", "/api/live?history=0", nil, nil); out["interval"] != 5.0 {
+		t.Errorf("live interval: %v", out["interval"])
+	}
+	// The same value again is not a restart.
+	c.do("POST", "/api/settings", map[string]any{"liveSec": 5}, nil)
+	if starts, _, _ := fake.state(); len(starts) != 2 {
+		t.Errorf("unchanged liveSec restarted the source: %v", starts)
+	}
+
+	for name, bad := range map[string]map[string]any{
+		"live zero":     {"liveSec": 0},
+		"live too long": {"liveSec": 11},
+		"live negative": {"liveSec": -2},
+	} {
+		if code, out := c.do("POST", "/api/settings", bad, nil); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d %v, want 400", name, code, out)
+		}
+	}
+	for _, sec := range []int{1, 10} {
+		if code, out := c.do("POST", "/api/settings", map[string]any{"liveSec": sec}, nil); code != 200 || out["liveSec"] != float64(sec) {
+			t.Errorf("liveSec %d: %d %v", sec, code, out)
+		}
+	}
+	if st := s.currentSettings(); st.LiveSec != 10 || !st.MenuBarItems["cpu"] {
+		t.Errorf("settings: %+v", st)
+	}
+
+	// A new engine reads them back, and an old settings file (no live
+	// keys) gets the defaults.
+	again := newServer(s.configDir, &fakeSampler{}, &fakeLive{}, s.home)
+	t.Cleanup(again.CancelRunning)
+	if st := again.currentSettings(); st.LiveSec != 10 || !st.MenuBarItems["cpu"] || !st.MenuBarItems["battery"] || st.MenuBarItems["memory"] {
+		t.Errorf("read back: %+v", st)
+	}
+	if starts, _, _ := again.live.(*fakeLive).state(); len(starts) != 1 || starts[0] != 10*time.Second {
+		t.Errorf("the new engine must start the source at the saved interval: %v", starts)
+	}
+	old := t.TempDir()
+	if err := os.WriteFile(filepath.Join(old, "settings.json"), []byte(`{"diskWarn":75,"diskBad":90,"memoryAlerts":true,"sampleSec":60,"menuBar":"cpu","installerDays":30,"language":"en"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v01 := newServer(old, &fakeSampler{}, &fakeLive{}, s.home)
+	t.Cleanup(v01.CancelRunning)
+	if st := v01.currentSettings(); st.LiveSec != 2 || len(st.MenuBarItems) != 6 || !st.MenuBarItems["storage"] || st.MenuBarItems["cpu"] || st.DiskWarn != 75 || st.MenuBar != "cpu" {
+		t.Errorf("v0.1 settings file: %+v", st)
+	}
+
+	// After the engine has started quitting, a settings change must not
+	// start the source again.
+	s.CancelRunning()
+	c.do("POST", "/api/settings", map[string]any{"liveSec": 3}, nil)
+	if _, _, running := fake.state(); running {
+		t.Error("a settings change after CancelRunning restarted the live source")
+	}
+}
+
+// The dashboard's CPU figure is the live usage once there is one.
+func TestStatusCPUFromLive(t *testing.T) {
+	s, _, c := setup(t)
+	if _, err := s.monitor.Tick(); err != nil {
+		t.Fatal(err)
+	}
+	_, out := c.do("GET", "/api/status", nil, nil)
+	cpu := out["cpu"].(map[string]any)
+	if cpu["pct"] != 25.0 || cpu["usage"] != nil {
+		t.Errorf("cpu before a live sample: %v", cpu)
+	}
+	s.live.(*fakeLive).set(liveFixture(fixedNow))
+	_, out = c.do("GET", "/api/status", nil, nil)
+	cpu = out["cpu"].(map[string]any)
+	usage, _ := cpu["usage"].(map[string]any)
+	if cpu["pct"] != 28.0 || cpu["load1"] != 2.5 || cpu["cores"] != 10.0 || usage["user"] != 9.4 || usage["sys"] != 18.8 {
+		t.Errorf("cpu with a live sample: %v", cpu)
+	}
+}
+
+// After a liveSec change the source is restarted and has no sample for an
+// interval: the last one stands in, so cpu.usage never goes back to null
+// and /api/live never goes back to an empty document.
+func TestLiveSampleSurvivesRestart(t *testing.T) {
+	s, _, c := setup(t)
+	fake := s.live.(*fakeLive)
+	if _, err := s.monitor.Tick(); err != nil {
+		t.Fatal(err)
+	}
+	fake.set(liveFixture(fixedNow))
+	var last time.Time
+	s.liveTick(&last)
+	if code, out := c.do("POST", "/api/settings", map[string]any{"liveSec": 10}, nil); code != 200 {
+		t.Fatalf("liveSec 10: %d %v", code, out)
+	}
+	fake.clear()
+	_, out := c.do("GET", "/api/status", nil, nil)
+	cpu := out["cpu"].(map[string]any)
+	if cpu["pct"] != 28.0 || cpu["usage"] == nil {
+		t.Errorf("cpu right after the restart: %v", cpu)
+	}
+	_, out = c.do("GET", "/api/live?history=0", nil, nil)
+	if out["interval"] != 10.0 || out["cpu"].(map[string]any)["cores"] != 10.0 {
+		t.Errorf("live right after the restart: %v", out)
+	}
+	// The stand-in is not appended to the fresh history.
+	last = time.Time{}
+	s.liveTick(&last)
+	if s.hist.Len() != 0 {
+		t.Errorf("history took %d points from the stand-in", s.hist.Len())
+	}
+	// A source that never had a sample gives none.
+	fresh := newServer(t.TempDir(), &fakeSampler{}, &fakeLive{}, s.home)
+	t.Cleanup(fresh.CancelRunning)
+	if _, ok := fresh.liveSample(); ok {
+		t.Error("a sample from nowhere")
+	}
+}
+
+func TestRoundLive(t *testing.T) {
+	l := roundLive(sys.Live{CPU: sys.LiveCPU{Pct: math.NaN(), User: 1.26, Load1: 1.005}, Processes: []sys.Proc{{CPU: 0.049}}})
+	if l.CPU.Pct != 0 || l.CPU.User != 1.3 || l.Processes[0].CPU != 0 {
+		t.Errorf("roundLive: %+v", l)
+	}
+	if roundLive(sys.Live{}).Processes != nil {
+		t.Error("roundLive must not invent a processes slice")
 	}
 }

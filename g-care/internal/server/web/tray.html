@@ -14,6 +14,7 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.4"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5.2M12 16.6v.1"/><path d="M10.3 4.4 2.9 17.5a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M19 10.5h1.5v3H19"/><path d="M6 10.5v3M9 10.5v3"/></symbol>
 </svg>
 
 <header class="t-head">
@@ -25,15 +26,29 @@
 <main class="t-body" id="t-body">
   <div class="t-pair">
     <div class="t-stat">
-      <span class="t-label" data-i18n="cpu">CPU load</span>
+      <span class="t-label" data-i18n="cpu">CPU usage</span>
       <span class="t-big" id="t-cpu">—</span>
+      <div class="t-spark" id="t-spark-cpu"></div>
       <span class="t-small" id="t-cpu-sub"></span>
     </div>
     <div class="t-stat">
       <span class="t-label" id="t-mem-label" data-i18n="memory">Memory</span>
       <span class="t-big" id="t-mem">—</span>
+      <div class="t-spark" id="t-spark-mem"></div>
       <span class="t-small" id="t-mem-sub"></span>
     </div>
+  </div>
+
+  <div class="t-rates">
+    <div><span class="t-label" data-i18n="network">Network</span><span class="t-rate"><span class="arrow">↓</span><b id="t-net-down">—</b><span class="arrow">↑</span><b id="t-net-up">—</b></span></div>
+    <div><span class="t-label" data-i18n="diskio">Disk I/O</span><span class="t-rate"><span class="arrow">R</span><b id="t-io-read">—</b><span class="arrow">W</span><b id="t-io-write">—</b></span></div>
+  </div>
+
+  <div class="t-battery" id="t-battery" hidden>
+    <svg class="ico" aria-hidden="true"><use href="#i-battery"/></svg>
+    <span class="t-label" data-i18n="battery">Battery</span>
+    <b id="t-bat-pct">—</b>
+    <span class="t-small" id="t-bat-sub"></span>
   </div>
 
   <ul class="t-disks" id="t-disks"></ul>

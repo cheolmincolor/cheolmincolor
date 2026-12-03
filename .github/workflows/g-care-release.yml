@@ -110,9 +110,30 @@ jobs:
           # …and so must its readings, signed in with the cookie the page set
           origin=${url%%/?token=*}
           code=$(curl -s -o "$RUNNER_TEMP/status.json" -w '%{http_code}' -b "$RUNNER_TEMP/jar" "$origin/api/status")
-          kill "$pid"
           echo "status answered $code"; cat "$RUNNER_TEMP/status.json"; echo
-          [ "$code" = 200 ]
+          [ "$code" = 200 ] || { kill "$pid"; exit 1; }
+          # …and the live readings, once top/iostat/vm_stat have given two samples
+          sleep 10
+          code=$(curl -s -o "$RUNNER_TEMP/live.json" -w '%{http_code}' -b "$RUNNER_TEMP/jar" "$origin/api/live")
+          echo "live answered $code"; head -c 2000 "$RUNNER_TEMP/live.json"; echo
+          [ "$code" = 200 ] || { kill "$pid"; exit 1; }
+          echo "resident readers while the engine runs:"; pgrep -fl '/usr/bin/top -l 0|/usr/sbin/iostat -d|/usr/bin/vm_stat' || true
+          node -e '
+            const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const bad = [];
+            if (!(l.cpu && l.cpu.cores > 0 && l.cpu.pct >= 0 && l.cpu.pct <= 100)) bad.push("cpu");
+            if (!(l.memory && l.memory.total > 0 && l.memory.used > 0 && l.memory.wired > 0)) bad.push("memory (top/vm_stat not read)");
+            if (!(Array.isArray(l.processes) && l.processes.length > 0)) bad.push("processes (top not read)");
+            if (!(l.network && Array.isArray(l.network.ifaces) && l.network.ifaces.length > 0)) bad.push("network (NET_RT_IFLIST2 not read)");
+            if (!(l.diskIO && Array.isArray(l.diskIO.disks) && l.diskIO.disks.length > 0)) bad.push("diskIO (iostat not read)");
+            if (!(l.history && Array.isArray(l.history.cpu) && l.history.cpu.length >= 2)) bad.push("history");
+            if (bad.length) { console.error("live readings missing on this Mac: " + bad.join(", ")); process.exit(1); }
+            console.log("live readings ok: cpu " + l.cpu.pct + "% · memory " + l.memory.pct + "% · " + l.processes.length + " processes · " + l.network.ifaces.length + " ifaces · " + l.diskIO.disks.length + " disks · battery " + (l.battery ? l.battery.pct + "%" : "none"));
+          ' "$RUNNER_TEMP/live.json"
+          kill "$pid"; wait "$pid" 2>/dev/null || true
+          sleep 2
+          if pgrep -fl '/usr/bin/top -l 0|/usr/sbin/iostat -d|/usr/bin/vm_stat'; then echo "the engine left its readers running"; exit 1; fi
+          echo "readers gone with the engine"
 
       # Start the real app: every start-up step must complete (the launch
       # screen's wedge reaches 11 of 11) and it must quit cleanly.

@@ -27,7 +27,20 @@ type Settings struct {
 	ModulesOn     map[string]bool `json:"modulesOn"`     // module id → scanned by default
 	UpdateShown   string          `json:"updateShown"`   // the update version the user has seen the notice for
 	Language      string          `json:"language"`      // "system" | "en" | "ko"
+	LiveSec       int             `json:"liveSec"`       // live monitor interval (1–10)
+	MenuBarItems  map[string]bool `json:"menuBarItems"`  // menu bar item → shown (menuBarItemKeys)
 }
+
+// menuBarItemKeys are the menu bar items, in the order they appear. The
+// "storage" item shows what MenuBar says; the others show live values.
+var menuBarItemKeys = []string{"storage", "cpu", "memory", "network", "diskio", "battery"}
+
+// Live interval bounds, in seconds (the liveSec setting).
+const (
+	minLiveSec     = 1
+	maxLiveSec     = 10
+	defaultLiveSec = 2
+)
 
 // Menu bar choices.
 var menuBarChoices = map[string]bool{"disk": true, "cpu": true, "memory": true, "none": true}
@@ -45,8 +58,13 @@ func DefaultSettings() Settings {
 		MenuBar:       "disk",
 		InstallerDays: clean.DefaultInstallerDays,
 		Language:      "system",
+		LiveSec:       defaultLiveSec,
 		Permanent:     map[string]bool{},
 		ModulesOn:     map[string]bool{},
+		MenuBarItems:  map[string]bool{},
+	}
+	for _, k := range menuBarItemKeys {
+		s.MenuBarItems[k] = k == "storage" // v0.1 showed one item: the storage one
 	}
 	for _, m := range clean.Modules() {
 		s.ModulesOn[m.ID] = m.DefaultOn
@@ -73,18 +91,32 @@ func (st Settings) clone() Settings {
 	for k, v := range st.ModulesOn {
 		c.ModulesOn[k] = v
 	}
+	c.MenuBarItems = make(map[string]bool, len(st.MenuBarItems))
+	for k, v := range st.MenuBarItems {
+		c.MenuBarItems[k] = v
+	}
 	return c
 }
 
-// normalize keeps the module maps to the known modules: a key for every
-// module in ModulesOn, one for every PermanentAllowed module in
-// Permanent, nothing else. An empty language (a settings file from an
-// older version) means "system".
+// normalize keeps the maps to the known keys: a key for every module in
+// ModulesOn, one for every PermanentAllowed module in Permanent, one for
+// every menu bar item in MenuBarItems, nothing else; a missing key takes
+// its default. An empty language (a settings file from an older version)
+// means "system".
 func (st *Settings) normalize() {
 	def := DefaultSettings()
 	if st.Language == "" {
 		st.Language = def.Language
 	}
+	items := map[string]bool{}
+	for _, k := range menuBarItemKeys {
+		if v, ok := st.MenuBarItems[k]; ok {
+			items[k] = v
+		} else {
+			items[k] = def.MenuBarItems[k]
+		}
+	}
+	st.MenuBarItems = items
 	on := map[string]bool{}
 	perm := map[string]bool{}
 	for _, m := range clean.Modules() {
@@ -116,6 +148,8 @@ func (st Settings) validate() error {
 		return errors.New("The menu bar item must be disk, cpu, memory or none")
 	case !languageChoices[st.Language]:
 		return errors.New("The language must be system, en or ko")
+	case st.LiveSec < minLiveSec || st.LiveSec > maxLiveSec:
+		return errors.New("The live interval must be between 1 and 10 seconds")
 	}
 	return nil
 }
@@ -183,13 +217,19 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := s.saveSettings(st); err != nil {
+		s.mu.Unlock()
 		writeErr(w, http.StatusInternalServerError, "Cannot save the settings")
 		return
 	}
+	restartLive := st.LiveSec != s.settings.LiveSec
 	s.settings = st
 	s.monitor.SetThresholds(st.thresholds())
+	s.mu.Unlock()
+	if restartLive {
+		// Outside s.mu: stopping the source waits for its children.
+		s.setLiveInterval(st.LiveSec)
+	}
 	writeJSON(w, http.StatusOK, st.clone())
 }
 

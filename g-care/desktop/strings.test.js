@@ -4,7 +4,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { STR, LANGUAGES, resolveLanguage, tr, alertText, pressureText } = require('./strings');
+const {
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText,
+  fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
+} = require('./strings');
 
 test('both dictionaries hold the same keys and no empty text', () => {
   const en = Object.keys(STR.en).sort(), ko = Object.keys(STR.ko).sort();
@@ -76,4 +79,143 @@ test('pressureText: the engine\'s words (normal | warn | critical)', () => {
   assert.equal(pressureText('ko', 'critical'), '위험');
   assert.equal(pressureText('ko', ''), '');
   assert.equal(pressureText('ko', 'odd'), 'odd');
+});
+
+// ── live monitor (menu bar items) ──────────────────────────────────────────
+
+const LIVE = {
+  at: 1764720000, interval: 2,
+  cpu: { pct: 23.4, user: 10.2, sys: 13.2, idle: 76.6, cores: 10, load1: 2.1 },
+  memory: { total: 34359738368, used: 21e9, app: 12.3e9, wired: 4.2e9, compressed: 1.5e9, free: 13e9, pct: 63, pressure: 'normal', swapIn: 0, swapOut: 0 },
+  network: { down: 1.2e6, up: 80e3, totalDown: 5e9, totalUp: 1e9, ifaces: [{ name: 'en0', down: 1.2e6, up: 80e3 }] },
+  diskIO: { read: 2.1e6, write: 0, disks: [{ name: 'disk0', read: 2.1e6, write: 0 }] },
+  battery: { pct: 87, charging: false, plugged: false, timeToEmptyMin: 95, timeToFullMin: -1, cycles: 312, health: 91, state: 'discharging' },
+  processes: [{ pid: 1, name: 'kernel_task', cpu: 5, mem: 1e9 }],
+};
+
+test('fmtRate: one-letter units, base 1000, never throws', () => {
+  assert.equal(fmtRate(0), '0');
+  assert.equal(fmtRate(0.4), '0');
+  assert.equal(fmtRate(512), '512');
+  assert.equal(fmtRate(999), '999');
+  assert.equal(fmtRate(1000), '1K');
+  assert.equal(fmtRate(80e3), '80K');
+  assert.equal(fmtRate(1.2e6), '1.2M');
+  assert.equal(fmtRate(2.1e6), '2.1M');
+  assert.equal(fmtRate(9.96e6), '10M');
+  assert.equal(fmtRate(123.4e6), '123M');
+  assert.equal(fmtRate(3.45e9), '3.5G');
+  assert.equal(fmtRate(2e12), '2T');
+  assert.equal(fmtRate('80000'), '80K');       // a number as a string
+  assert.equal(fmtRate(-5), '—');
+  assert.equal(fmtRate(undefined), '—');
+  assert.equal(fmtRate(null), '—');
+  assert.equal(fmtRate('x'), '—');
+  assert.equal(fmtRate(NaN), '—');
+  assert.equal(fmtSize(4.2e9), '4.2GB');
+  assert.equal(fmtSize(0), '0B');
+  assert.equal(fmtSize(undefined), '—');
+  assert.equal(fmtSpeed(1.2e6), '1.2MB/s');
+  assert.equal(fmtSpeed(0), '0B/s');
+  assert.equal(fmtSpeed(null), '—');
+});
+
+test('fmtPct and fmtMinutes', () => {
+  assert.equal(fmtPct(23.4), '23%');
+  assert.equal(fmtPct(0), '0%');
+  assert.equal(fmtPct('63'), '63%');
+  assert.equal(fmtPct(undefined), '—');
+  assert.equal(fmtPct('abc'), '—');
+  assert.equal(fmtMinutes('en', 95), '1 h 35 m');
+  assert.equal(fmtMinutes('ko', 95), '1시간 35분');
+  assert.equal(fmtMinutes('en', 12), '12 m');
+  assert.equal(fmtMinutes('ko', 12), '12분');
+  assert.equal(fmtMinutes('en', -1), '—');      // pmset: not yet known
+  assert.equal(fmtMinutes('en', undefined), '—');
+});
+
+test('batteryTitle: percent, ⚡ while charging, — without a battery', () => {
+  assert.equal(batteryTitle({ pct: 87, charging: false }), '87%');
+  assert.equal(batteryTitle({ pct: 87, charging: true }), '⚡87%');
+  assert.equal(batteryTitle({ pct: 99.6, charging: true, plugged: true }), '⚡100%');
+  assert.equal(batteryTitle({ pct: 50, plugged: true }), '50%');     // plugged but not charging: no bolt
+  assert.equal(batteryTitle(null), '—');                              // no battery
+  assert.equal(batteryTitle(undefined), '—');
+  assert.equal(batteryTitle({}), '—');
+  assert.equal(batteryTitle({ charging: true }), '—');               // no percent: no bolt alone
+});
+
+test('liveTitle: the text next to each icon, per the spec', () => {
+  assert.equal(liveTitle('cpu', LIVE), '23%');
+  assert.equal(liveTitle('memory', LIVE), '63%');
+  assert.equal(liveTitle('network', LIVE), '↓1.2M ↑80K');
+  assert.equal(liveTitle('diskio', LIVE), 'R 2.1M W 0');
+  assert.equal(liveTitle('battery', LIVE), '87%');
+  assert.equal(liveTitle('battery', { ...LIVE, battery: { ...LIVE.battery, charging: true } }), '⚡87%');
+  assert.equal(liveTitle('battery', { ...LIVE, battery: null }), '—');
+  // older engine or a source that died: nothing throws, "—" shows
+  assert.equal(liveTitle('cpu', null), '—');
+  assert.equal(liveTitle('cpu', undefined), '—');
+  assert.equal(liveTitle('cpu', {}), '—');
+  assert.equal(liveTitle('memory', { memory: {} }), '—');
+  assert.equal(liveTitle('network', {}), '↓— ↑—');
+  assert.equal(liveTitle('network', { network: { down: 500 } }), '↓500 ↑—');
+  assert.equal(liveTitle('diskio', { diskIO: null }), 'R — W —');
+  assert.equal(liveTitle('storage', LIVE), '—');  // storage is worded by the shell from /api/status
+  assert.equal(liveTitle('bogus', LIVE), '—');
+  assert.equal(liveTitle('cpu', 'not an object'), '—');
+});
+
+test('liveTooltip: both languages, and without a live document', () => {
+  assert.equal(liveTooltip('en', 'cpu', LIVE), 'CPU 23% · user 10% · sys 13%');
+  assert.equal(liveTooltip('ko', 'cpu', LIVE), 'CPU 사용률 23% · 사용자 10% · 시스템 13%');
+  assert.equal(liveTooltip('en', 'memory', LIVE), 'Memory 63% · app 12GB · wired 4.2GB · compressed 1.5GB');
+  assert.equal(liveTooltip('ko', 'memory', LIVE), '메모리 63% · 앱 메모리 12GB · 와이어드 4.2GB · 압축됨 1.5GB');
+  assert.equal(liveTooltip('en', 'network', LIVE), 'Network · download 1.2MB/s · upload 80KB/s');
+  assert.equal(liveTooltip('ko', 'network', LIVE), '네트워크 · 다운로드 1.2MB/s · 업로드 80KB/s');
+  assert.equal(liveTooltip('en', 'diskio', LIVE), 'Disk I/O · read 2.1MB/s · write 0B/s');
+  assert.equal(liveTooltip('ko', 'diskio', LIVE), '디스크 I/O · 읽기 2.1MB/s · 쓰기 0B/s');
+  assert.equal(liveTooltip('en', 'battery', LIVE), 'Battery 87% · remaining 1 h 35 m · 312 cycles · health 91%');
+  assert.equal(liveTooltip('ko', 'battery', LIVE), '배터리 87% · 남은 시간 1시간 35분 · 사이클 312회 · 건강 91%');
+  const charging = { ...LIVE, battery: { pct: 40, charging: true, plugged: true, timeToEmptyMin: -1, timeToFullMin: 70, cycles: 10, health: 100 } };
+  assert.equal(liveTooltip('en', 'battery', charging), 'Battery 40% · charging · full in 1 h 10 m · 10 cycles · health 100%');
+  assert.equal(liveTooltip('ko', 'battery', charging), '배터리 40% · 충전 중 · 완충까지 1시간 10분 · 사이클 10회 · 건강 100%');
+  const plugged = { ...LIVE, battery: { pct: 100, charging: false, plugged: true } };
+  assert.equal(liveTooltip('en', 'battery', plugged), 'Battery 100% · on power');
+  assert.equal(liveTooltip('ko', 'battery', plugged), '배터리 100% · 전원 연결됨');
+  assert.equal(liveTooltip('en', 'battery', { ...LIVE, battery: null }), 'Battery · none');
+  assert.equal(liveTooltip('ko', 'battery', { ...LIVE, battery: null }), '배터리 · 없음');
+  // no live document (older engine, or the request failed)
+  assert.equal(liveTooltip('en', 'cpu', null), 'no live reading');
+  assert.equal(liveTooltip('ko', 'cpu', null), '실시간 측정값 없음');
+  assert.equal(liveTooltip('ko', 'network', undefined), '실시간 측정값 없음');
+  // fields missing inside a document
+  assert.equal(liveTooltip('en', 'cpu', {}), 'CPU — · user — · sys —');
+  assert.equal(liveTooltip('en', 'diskio', { diskIO: { read: 'x' } }), 'Disk I/O · read — · write —');
+  assert.equal(liveTooltip('en', 'bogus', LIVE), 'no live reading');
+});
+
+test('enabledMenuBarItems: the spec order; storage alone without the setting', () => {
+  assert.deepEqual(MENU_BAR_ITEMS, ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery']);
+  assert.deepEqual(enabledMenuBarItems({}), ['storage']);                       // older engine
+  assert.deepEqual(enabledMenuBarItems(undefined), ['storage']);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: 'cpu' }), ['storage']);  // not an object
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { storage: true } }), ['storage']);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { battery: true, cpu: true, storage: false, network: true } }), ['cpu', 'network', 'battery']);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { storage: true, cpu: true, memory: true, network: true, diskio: true, battery: true } }), MENU_BAR_ITEMS);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: {} }), []);              // all off: no item at all
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { cpu: 'yes', memory: 1 } }), []); // only true counts
+});
+
+test('liveSeconds: 1–10, default 2', () => {
+  assert.equal(liveSeconds({ liveSec: 2 }), 2);
+  assert.equal(liveSeconds({ liveSec: 1 }), 1);
+  assert.equal(liveSeconds({ liveSec: 10 }), 10);
+  assert.equal(liveSeconds({ liveSec: 0 }), 2);
+  assert.equal(liveSeconds({ liveSec: 0.4 }), 1);
+  assert.equal(liveSeconds({ liveSec: 60 }), 10);
+  assert.equal(liveSeconds({ liveSec: '5' }), 5);
+  assert.equal(liveSeconds({}), 2);
+  assert.equal(liveSeconds(undefined), 2);
+  assert.equal(liveSeconds({ liveSec: 'x' }), 2);
 });

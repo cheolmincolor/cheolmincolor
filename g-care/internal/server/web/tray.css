@@ -1,4 +1,8 @@
-/* G-Care menu bar popover: 320 × 420, the same greys as the main window. */
+/* G-Care menu bar popover: 320 wide, 420–560 high. tray.js measures its
+   content after each render and the shell (desktop/main.js, POPOVER_MIN_H /
+   POPOVER_MAX_H) sizes the window to it within those bounds; the body fills
+   the window and scrolls only if the content is taller than 560. The same
+   greys as the main window. */
 
 :root {
   --bg: #121212;
@@ -20,7 +24,7 @@
 [hidden] { display: none !important; }
 html { background: var(--bg); color-scheme: dark; }
 body {
-  margin: 0; width: 320px; height: 420px; overflow: hidden;
+  margin: 0; width: 320px; height: 100vh; min-height: 420px; max-height: 560px; overflow: hidden;
   display: flex; flex-direction: column;
   font: 400 12.5px/1.4 var(--font); color: var(--text); background: var(--bg);
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
@@ -47,7 +51,24 @@ body:not(.native) .native-only { display: none !important; }
 
 .t-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 9px; }
 .t-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.t-stat { display: flex; flex-direction: column; gap: 1px; padding: 9px 11px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.t-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 11px 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+/* a small sparkline: line #ABABAB, fill #303030, baseline #333333 */
+.t-spark { height: 26px; margin: 2px 0 1px; border-radius: 3px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.t-spark svg { display: block; width: 100%; height: 26px; }
+.t-spark .s-fill { fill: #303030; stroke: none; }
+.t-spark .s-line { fill: none; stroke: #ABABAB; stroke-width: 1.3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.t-spark .s-base { stroke: #333333; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.t-rates { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.t-rates > div { display: flex; align-items: center; gap: 8px; padding: 6px 11px; min-width: 0; border-top: 1px solid var(--line); }
+.t-rates > div:first-child { border-top: 0; }
+.t-rates .t-label { flex: 1; }
+.t-rate { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; min-width: 0; }
+.t-rate b { font-weight: 600; min-width: 52px; text-align: right; }
+.t-rate .arrow { display: inline-grid; place-items: center; width: 15px; height: 15px; flex: none; border-radius: 4px; background: var(--surface-3); color: var(--muted); font-size: 10px; font-weight: 600; }
+.t-battery { display: flex; align-items: center; gap: 7px; padding: 6px 11px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; font-size: 12px; }
+.t-battery .ico { color: var(--muted); width: 13px; height: 13px; }
+.t-battery b { font-weight: 600; }
+.t-battery .t-small { margin-left: auto; }
 .t-label { color: var(--faint); font-size: 11px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-big { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
 .t-small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -40,7 +40,17 @@ type statusCPU struct {
 	Load5  float64 `json:"load5"`
 	Load15 float64 `json:"load15"`
 	Cores  int     `json:"cores"`
-	Pct    int     `json:"pct"` // load1 / cores, as a percentage, clamped to 0–100
+	// Pct is the live CPU usage (user + sys) once the live monitor has
+	// its first sample; until then load1 / cores, as a percentage, 0–100.
+	Pct int `json:"pct"`
+	// Usage is the live split of Pct, null until the first live sample.
+	Usage *statusCPUUsage `json:"usage"`
+}
+
+// statusCPUUsage is the live CPU usage in percent, one decimal.
+type statusCPUUsage struct {
+	User float64 `json:"user"`
+	Sys  float64 `json:"sys"`
 }
 
 // statusHealth is the one-line summary. Text is the English wording;
@@ -110,6 +120,10 @@ func (s *Server) status() status {
 	st.Memory = statusMemory{Total: m.Total, Used: m.Used, Free: m.Free, Pct: sys.Pct(m.Used, m.Total), Pressure: pressure}
 	c := smp.CPU
 	st.CPU = statusCPU{Load1: c.Load1, Load5: c.Load5, Load15: c.Load15, Cores: c.Cores, Pct: cpuPct(c.Load1, c.Cores)}
+	if l, ok := s.liveSample(); ok {
+		st.CPU.Pct = clampPct(int(math.Round(l.CPU.Pct)))
+		st.CPU.Usage = &statusCPUUsage{User: l.CPU.User, Sys: l.CPU.Sys}
+	}
 	st.Health.Level, st.Health.Text = s.monitor.Health()
 	if len(alerts) > 0 {
 		a := alerts[0]
@@ -136,9 +150,15 @@ func cpuPct(load1 float64, cores int) int {
 	if cores <= 0 || math.IsNaN(load1) || load1 <= 0 {
 		return 0
 	}
-	p := int(math.Round(load1 / float64(cores) * 100))
+	return clampPct(int(math.Round(load1 / float64(cores) * 100)))
+}
+
+func clampPct(p int) int {
+	if p < 0 {
+		return 0
+	}
 	if p > 100 {
-		p = 100
+		return 100
 	}
 	return p
 }

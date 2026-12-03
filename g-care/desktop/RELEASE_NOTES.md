@@ -1,5 +1,5 @@
-- Dashboard: one health line, then cards for every volume, memory, CPU load, uptime and the last cleanup.
-- Menu bar: the fullest disk (or CPU, or memory) next to the icon, a popover with the live readings, and a notification once when a disk or memory crosses its threshold.
-- Cleanup modules: caches, logs, old installers, developer caches and the Trash. Everything is listed first, moved to the Trash by default, and never removed without confirmation.
-- History: every cleanup is recorded with what was moved and where it failed.
-- Language: System, English or 한국어 in Settings; the menu bar, popover, notifications and dialogs follow it.
+- Monitor: a new screen with live CPU usage (user/system), memory detail (app, wired, compressed, swap), network down/up, disk read/write, battery (when present) and the top 12 processes, refreshed every 2 seconds (1–10 s in Settings) with the last 5 minutes graphed in grey.
+- Menu bar: each item (storage, CPU, memory, network, disk I/O, battery) can be shown on its own next to the icon; any of them opens the same popover, which now carries CPU and memory sparklines, network, disk I/O and battery and sizes itself to its content.
+- Dashboard: the CPU card shows the current usage; load stays as the secondary figure.
+- Settings: refresh interval and menu bar items; the old menu bar choice is now "Storage item shows".
+- Engine: `/api/live`; the resident readers (top, iostat, vm_stat) stop with the engine; `-probe` prints one live sample too.

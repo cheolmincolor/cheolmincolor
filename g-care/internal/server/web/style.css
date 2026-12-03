@@ -161,6 +161,59 @@ main { min-width: 0; padding: 22px 28px 40px; }
 .dash-actions { display: flex; align-items: center; gap: 16px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line-soft); flex-wrap: wrap; }
 .hint-line { color: var(--faint); font-size: 12.5px; }
 
+/* ── monitor ────────────────────────────────────────────── */
+/* Two columns of cards; greys only. A sparkline is an inline SVG whose
+   line is #ABABAB, fill #303030 and baseline #333333, 44px high. */
+.mon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; } /* each card its own height: the CPU card is not stretched to the Memory card's */
+.card.mon { gap: 9px; }
+.card.mon .card-kind { margin-left: auto; }
+.card.mon .card-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; min-height: 26px; }
+.card.mon .card-big small { margin-left: 0; }
+.mon-sub { gap: 2px 14px; }
+.mon-sub .ifaces, .mon-sub .disks { color: var(--faint); }
+.spark-wrap { position: relative; }
+.spark { height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.spark svg { display: block; width: 100%; height: 44px; }
+.spark .s-fill { fill: #303030; stroke: none; }
+.spark .s-fill.alt { fill: #262626; }
+.spark .s-line { fill: none; stroke: #ABABAB; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark .s-line.alt { stroke: #6E6E6E; }
+.spark .s-base { stroke: #333333; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.spark-max { position: absolute; top: 3px; right: 6px; font-size: 10.5px; color: var(--faint); pointer-events: none; }
+.spark-max:empty { display: none; }
+.stack { display: flex; height: 8px; border-radius: 4px; background: #303030; overflow: hidden; }
+.stack i { display: block; height: 100%; width: 0; transition: width .35s linear; }
+.s-app { background: #ABABAB; } .s-wired { background: #7A7A7A; } .s-comp { background: #5A5A5A; } .s-free { background: #303030; box-shadow: 0 0 0 1px #3C3C3C inset; }
+.s-l1 { background: #ABABAB; } .s-l2 { background: #6E6E6E; }
+.legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 14px; font-size: 12px; color: var(--muted); }
+.legend.two { display: flex; gap: 14px; }
+.legend li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.legend li i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.legend li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend li b { margin-left: auto; color: var(--text); font-weight: 600; white-space: nowrap; }
+.rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rates > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.r-label { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.r-label .arrow { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; background: var(--surface-3); color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.r-val { font-size: 19px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptable { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ptable col.p-cpu { width: 124px; } .ptable col.p-mem { width: 110px; }
+.ptable th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 2px 8px 6px; border-bottom: 1px solid var(--line-soft); }
+.ptable th.num, .ptable td.num { text-align: right; }
+.ptable td { padding: 5px 8px; border-top: 1px solid var(--line-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptable tr:first-child td { border-top: 0; }
+.ptable td.p-name { font-weight: 500; }
+.ptable td .pid { color: var(--faint); font-size: 11px; margin-left: 6px; }
+.ptable tr:hover td { background: var(--surface-2); }
+.ptable td.num { font-variant-numeric: tabular-nums; }
+.ptable td .pbar { display: inline-block; vertical-align: middle; width: 36px; height: 4px; border-radius: 2px; background: #303030; margin-right: 8px; overflow: hidden; }
+.ptable td .pbar i { display: block; height: 100%; width: 0; background: #ABABAB; }
+.p-empty { color: var(--faint); font-size: 12.5px; padding: 4px 8px 2px; }
+.mon-grid[data-wait="1"] .ptable { display: none; }
+.mon-grid:not([data-wait="1"]) .p-empty { display: none; }
+.row.mbi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; padding-top: 4px; }
+.row.mbi .check { color: var(--text); }
+
 /* ── banners ────────────────────────────────────────────── */
 .banner { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 10px 12px 10px 14px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); color: var(--text); box-shadow: var(--shadow); }
 .banner > .ico { color: var(--muted); flex: none; }
@@ -370,6 +423,12 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   .clean-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .modules ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 }
+/* Between 821 and 1000 a Monitor card is ~270 px wide: the memory legend's
+   Korean labels ("앱 메모리", "사용 가능") would be cut to "앱 메…" in two
+   columns, so it falls to one. */
+@media (max-width: 1000px) and (min-width: 821px) {
+  .legend:not(.two) { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 820px) {
   :root { --side: 56px; }
   .top { padding: 0 16px; }
@@ -386,6 +445,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   .results-head { flex-wrap: wrap; }
   .rtable col.c-mod { width: 0; } .rtable td.c-mod { display: none; }
   .row { flex-wrap: wrap; }
+  .row.mbi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mon-grid { grid-template-columns: minmax(0, 1fr); }
   .dlg-foot { flex-wrap: wrap; }
   .statusbar { padding: 0 12px 0 16px; }
 }
@@ -399,7 +460,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   #update-dlg .dlg-foot .btn { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fill { transition: none; }
+  .fill, .stack i { transition: none; }
   .bar.busy .fill { animation: none; width: 100% !important; opacity: .25; }
   .update-pill.loading .dot { animation: none; }
 }

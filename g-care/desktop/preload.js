@@ -37,4 +37,8 @@ contextBridge.exposeInMainWorld('gcareNative', {
 
   // The popover's buttons: 'scan' | 'open' | 'quit'.
   trayAction: (name) => ipcRenderer.send('tray-action', String(name)),
+
+  // The popover's content height in CSS pixels, after each render: the
+  // shell sizes the window to it (420–560).
+  trayHeight: (h) => ipcRenderer.send('tray-height', Number(h)),
 });

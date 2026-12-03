@@ -41,8 +41,13 @@ func main() {
 		*noOpen = true
 		*port = 0 // any free port; the app window is told the address
 		// If the app window dies, our output pipe breaks. Without this, the
-		// next line we print would kill us before we could clean up.
-		signal.Ignore(syscall.SIGPIPE)
+		// next line we print would kill us before we could clean up. The
+		// signal is *handled* (and dropped), not ignored: SIG_IGN would be
+		// inherited by the top/vm_stat/iostat children the live monitor
+		// runs, and if we were ever SIGKILLed they would then survive their
+		// next write to the dead pipe and keep sampling forever. A handled
+		// signal goes back to its default in an exec'd child.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	}
 
 	configDir := os.Getenv("GCARE_CONFIG_DIR")

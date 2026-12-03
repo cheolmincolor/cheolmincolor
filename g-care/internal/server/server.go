@@ -38,6 +38,16 @@ type Server struct {
 	monitor *sys.Monitor
 	log     *clean.OpLog
 
+	// The live monitor (see live.go): one source for the engine's whole
+	// life and the history ring its samples go into.
+	live     sys.LiveSource
+	hist     *sys.History
+	liveMu   sync.Mutex    // guards liveStop/liveDone and start/stop of live
+	liveStop chan struct{} // closed to end the history loop
+	liveDone chan struct{} // closed when the history loop has ended
+	lastMu   sync.Mutex    // guards lastLive
+	lastLive *sys.Live     // the last sample seen, served while a restarted source has none yet
+
 	mu        sync.Mutex
 	settings  Settings
 	scan      *clean.Scan
@@ -63,20 +73,27 @@ func New(configDir string) *Server {
 		}
 		home = h
 	}
-	return newServer(configDir, sys.NewSampler(), home)
+	return newServer(configDir, sys.NewSampler(), sys.NewLiveSource(), home)
 }
 
-// newServer is New with the sampler and the home folder injected.
-func newServer(configDir string, sampler sys.Sampler, home string) *Server {
+// newServer is New with the sampler, the live source and the home folder
+// injected. The live source is started here and runs until CancelRunning
+// (or StopLive): the menu bar values must move even with no window open.
+func newServer(configDir string, sampler sys.Sampler, live sys.LiveSource, home string) *Server {
 	s := &Server{
 		token:     randomHex(24),
 		configDir: configDir,
 		home:      filepath.Clean(home),
 		now:       time.Now,
 		fda:       fdaUnknown,
+		live:      live,
+		hist:      &sys.History{},
 	}
 	s.settings = s.loadSettings()
 	s.monitor = sys.NewMonitor(sampler, s.settings.thresholds(), func() time.Time { return s.now() })
+	s.liveMu.Lock()
+	s.startLive(s.settings.LiveSec)
+	s.liveMu.Unlock()
 	l, err := clean.OpenOpLog(filepath.Join(configDir, "operations.json"))
 	if err != nil {
 		log.Printf("operation log: %v (starting with an empty one)", err)
@@ -102,13 +119,15 @@ func (s *Server) RunMonitor(stop <-chan struct{}) {
 }
 
 // CancelRunning stops the scan and the cleanup in flight, if any, and
-// waits for them. Nothing new starts afterwards: it is called when
-// G-Care quits.
+// waits for them, then stops the live sampler and the children it runs
+// (top, iostat on macOS). Nothing new starts afterwards: it is called
+// when G-Care quits.
 func (s *Server) CancelRunning() {
 	s.mu.Lock()
 	s.closing = true
 	sc, ap := s.scan, s.apply
 	s.mu.Unlock()
+	s.StopLive()
 	if sc != nil {
 		sc.Cancel()
 		sc.Wait()
@@ -149,6 +168,7 @@ func (s *Server) Handler() http.Handler {
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/status", s.handleStatus)
+	api.HandleFunc("GET /api/live", s.handleLive)
 	api.HandleFunc("GET /api/modules", s.handleModules)
 	api.HandleFunc("POST /api/scan", s.handleScanStart)
 	api.HandleFunc("GET /api/scan", s.handleScanGet)
