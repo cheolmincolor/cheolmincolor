@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"syscall"
 	"time"
 
@@ -60,8 +59,21 @@ func (s *darwinSampler) Sample() (Sample, error) {
 	return out, errors.Join(errs...)
 }
 
-// darwinDisks lists the volumes Finder shows, with their sizes.
+// darwinDisks lists the volumes Finder shows, with their sizes: the
+// mounts from getfsstat(MNT_NOWAIT) through DarwinDisks, which measures
+// local volumes again with statfs and takes a network volume's sizes
+// from the listing (statfs on a dead share can hang for a long time).
 func darwinDisks() ([]Disk, error) {
+	mounts, err := darwinMounts()
+	if err != nil {
+		return nil, err
+	}
+	return DarwinDisks(mounts, startupDiskName(), darwinStatfs)
+}
+
+// darwinMounts is getfsstat(MNT_NOWAIT) as MountInfo: the kernel's
+// cached picture of every mount, which never waits on a server.
+func darwinMounts() ([]MountInfo, error) {
 	n, err := unix.Getfsstat(nil, unix.MNT_NOWAIT)
 	if err != nil {
 		return nil, fmt.Errorf("getfsstat: %w", err)
@@ -71,48 +83,28 @@ func darwinDisks() ([]Disk, error) {
 	if err != nil {
 		return nil, fmt.Errorf("getfsstat: %w", err)
 	}
-	buf = buf[:n]
-
-	rootName := startupDiskName()
-	var disks []Disk
-	var errs []error
-	for _, m := range buf {
-		point := unix.ByteSliceToString(m.Mntonname[:])
-		fstype := unix.ByteSliceToString(m.Fstypename[:])
-		if !KeepDarwinMount(point, fstype, m.Flags) {
-			continue
-		}
-		var st unix.Statfs_t
-		if err := unix.Statfs(point, &st); err != nil {
-			errs = append(errs, fmt.Errorf("statfs %s: %w", point, err))
-			continue
-		}
-		bs := uint64(st.Bsize)
-		d := Disk{
-			Name:  diskName(point, rootName),
-			Path:  point,
-			Kind:  KindExternal,
-			Total: st.Blocks * bs,
-			Free:  st.Bavail * bs,
-		}
-		if point == "/" {
-			d.Kind = KindSystem
-		}
-		if d.Total >= d.Free {
-			d.Used = d.Total - d.Free
-		}
-		disks = append(disks, d)
+	out := make([]MountInfo, 0, n)
+	for _, m := range buf[:n] {
+		out = append(out, MountInfo{
+			Point:  unix.ByteSliceToString(m.Mntonname[:]),
+			FSType: unix.ByteSliceToString(m.Fstypename[:]),
+			From:   unix.ByteSliceToString(m.Mntfromname[:]),
+			Flags:  m.Flags,
+			Blocks: m.Blocks,
+			Bavail: m.Bavail,
+			Bsize:  uint64(m.Bsize),
+		})
 	}
-	sort.SliceStable(disks, func(i, j int) bool {
-		if disks[i].Path == "/" {
-			return true
-		}
-		if disks[j].Path == "/" {
-			return false
-		}
-		return disks[i].Path < disks[j].Path
-	})
-	return disks, errors.Join(errs...)
+	return out, nil
+}
+
+// darwinStatfs is the statfs hook of DarwinDisks, used for local volumes only.
+func darwinStatfs(point string) (MountSize, error) {
+	var st unix.Statfs_t
+	if err := unix.Statfs(point, &st); err != nil {
+		return MountSize{}, err
+	}
+	return MountSize{Blocks: st.Blocks, Bavail: st.Bavail, Bsize: uint64(st.Bsize)}, nil
 }
 
 // startupDiskName finds the Finder name of "/": the entry under /Volumes
@@ -259,20 +251,16 @@ func platformProbe(w io.Writer) error {
 	}
 
 	pr("startup disk name (/Volumes symlink)", startupDiskName(), nil)
-	n, err := unix.Getfsstat(nil, unix.MNT_NOWAIT)
-	pr("getfsstat count", n, err)
-	if err == nil {
-		buf := make([]unix.Statfs_t, n+8)
-		n, err = unix.Getfsstat(buf, unix.MNT_NOWAIT)
-		pr("getfsstat", n, err)
-		for _, m := range buf[:n] {
-			point := unix.ByteSliceToString(m.Mntonname[:])
-			fstype := unix.ByteSliceToString(m.Fstypename[:])
-			keep := KeepDarwinMount(point, fstype, m.Flags)
-			bs := uint64(m.Bsize)
-			fmt.Fprintf(w, "  mount %-40s %-8s flags=%#x total=%d avail=%d keep=%v\n",
-				point, fstype, m.Flags, m.Blocks*bs, m.Bavail*bs, keep)
+	mounts, err := darwinMounts()
+	pr("getfsstat (MNT_NOWAIT)", len(mounts), err)
+	for _, m := range mounts {
+		keep := KeepDarwinMount(m.Point, m.FSType, m.Flags)
+		kind := ""
+		if keep {
+			kind = DarwinMountKind(m.Point, m.FSType)
 		}
+		fmt.Fprintf(w, "  mount %-40s %-8s from=%q flags=%#x total=%d avail=%d keep=%v kind=%s\n",
+			m.Point, m.FSType, m.From, m.Flags, m.Blocks*m.Bsize, m.Bavail*m.Bsize, keep, kind)
 	}
 
 	s := platformSampler()

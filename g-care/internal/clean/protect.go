@@ -120,6 +120,77 @@ func ProtectReason(home, path string) string {
 	return ""
 }
 
+// appBundleForbidden are the places an app bundle is never removed
+// from, whatever the snapshot says: the system's own apps, and other
+// volumes (their Trash is not ours, and a network share may be shared).
+var appBundleForbidden = []string{"/System", "/Volumes", "/Library", "/usr", "/bin", "/sbin", "/etc"}
+
+// firstLinkOnPath walks from the root of the file system down to path
+// and returns the first component that is a symbolic link, if any.
+// It is the out-of-home twin of firstLinkBelow, for the one path an
+// uninstall touches outside the home folder.
+func firstLinkOnPath(path string) (link string, found bool) {
+	cur := string(filepath.Separator)
+	for _, part := range strings.Split(strings.TrimPrefix(path, cur), string(filepath.Separator)) {
+		if part == "" {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err != nil {
+			return "", false
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return cur, true
+		}
+	}
+	return "", false
+}
+
+// appBundleReason says why path cannot be the .app bundle of an
+// uninstall, or "" if it can: it must be a clean absolute path whose
+// last element ends in ".app", a directory (not a link, and under no
+// link), and not inside the system folders or another volume. It is the
+// only kind of path the engine ever removes outside the home folder.
+func appBundleReason(path string) string {
+	if !filepath.IsAbs(path) || path != filepath.Clean(path) {
+		return "not a clean absolute path"
+	}
+	if filepath.Ext(path) != ".app" || filepath.Dir(path) == string(filepath.Separator) {
+		return "not an app bundle"
+	}
+	for _, dir := range appBundleForbidden {
+		if isWithin(dir, path) {
+			return "inside " + dir
+		}
+	}
+	if link, ok := firstLinkOnPath(path); ok {
+		if link == path {
+			return "symbolic link"
+		}
+		return "inside a symbolic link"
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err.Error()
+	}
+	if !info.IsDir() {
+		return "not a folder"
+	}
+	return ""
+}
+
+// appProtectReason is ProtectReason for the items of an uninstall
+// snapshot: the one path outside the home folder that may be touched is
+// the app bundle the snapshot names, and it must still be a plain .app
+// folder; everything else is held to the usual home-folder rules.
+func appProtectReason(scan ScanSnapshot, path string) string {
+	if scan.App.Path != "" && path == scan.App.Path {
+		return appBundleReason(path)
+	}
+	return ProtectReason(scan.Home, path)
+}
+
 // rootOf finds the root among roots that lists path, the way the scan
 // would: as a direct child for RootChildren and RootFiles roots, as the
 // root itself for RootSelf and RootTrash. The sanity rule "a path is only

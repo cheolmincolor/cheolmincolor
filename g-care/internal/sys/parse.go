@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -207,21 +208,33 @@ const (
 	mntSnapshot = 0x40000000
 )
 
+// networkFS are the filesystem types a Mac mounts from a server. They
+// are kept only under /Volumes (where the Finder puts them), and their
+// sizes come from the mount listing, never from a fresh statfs.
+var networkFS = map[string]bool{"smbfs": true, "nfs": true, "afpfs": true, "webdav": true}
+
+// IsNetworkFS reports whether fstype is a network filesystem on a Mac.
+func IsNetworkFS(fstype string) bool { return networkFS[fstype] }
+
 // KeepDarwinMount says whether a macOS mount belongs on the dashboard:
-// the startup disk "/" and the volumes directly under /Volumes, but not
-// /System/Volumes/*, devfs, autofs, hidden names or read-only snapshots.
+// the startup disk "/" and the volumes directly under /Volumes, local or
+// mounted from a server, but not /System/Volumes/*, devfs, autofs,
+// hidden names or read-only snapshots.
 func KeepDarwinMount(mountPoint, fstype string, flags uint32) bool {
 	if mountPoint == "/" {
 		return true
 	}
 	switch fstype {
-	case "devfs", "autofs", "nullfs", "lifs", "nfs", "smbfs", "afpfs", "webdav":
-		// Pseudo filesystems and network shares: not what we clean or watch.
+	case "devfs", "autofs", "nullfs", "lifs":
+		// Pseudo filesystems: not what we clean or watch.
 		return false
 	}
 	dir, name := path.Split(mountPoint)
 	if dir != "/Volumes/" || name == "" || strings.HasPrefix(name, ".") {
 		return false
+	}
+	if networkFS[fstype] {
+		return true // a share: flags say nothing about it we care about
 	}
 	if flags&mntSnapshot != 0 {
 		return false
@@ -230,6 +243,114 @@ func KeepDarwinMount(mountPoint, fstype string, flags uint32) bool {
 		return false
 	}
 	return true
+}
+
+// DarwinMountKind is the Disk.Kind of a kept macOS mount.
+func DarwinMountKind(mountPoint, fstype string) string {
+	switch {
+	case mountPoint == "/":
+		return KindSystem
+	case networkFS[fstype]:
+		return KindNetwork
+	}
+	return KindExternal
+}
+
+// NetworkSource turns a mount's "from" name into the server and share
+// shown to the user: "//user@nas/share" and "smb://user@nas/share" give
+// "nas/share"; the user name is dropped, the scheme and leading slashes
+// too. NFS's "nas:/export" and WebDAV's "https://host/path" keep their
+// shape without a user name. Anything else is returned trimmed.
+func NetworkSource(from string) string {
+	from = strings.TrimSpace(from)
+	if i := strings.Index(from, "://"); i >= 0 {
+		from = from[i+3:]
+	}
+	from = strings.TrimLeft(from, "/")
+	host, rest, hasPath := strings.Cut(from, "/")
+	if i := strings.LastIndex(host, "@"); i >= 0 {
+		host = host[i+1:]
+	}
+	if hasPath {
+		return host + "/" + rest
+	}
+	return host
+}
+
+// MountInfo is one mount as the OS lists it (getfsstat on macOS), with
+// the sizes that listing carried.
+type MountInfo struct {
+	Point  string
+	FSType string
+	From   string // Mntfromname: the device or the server share
+	Flags  uint32
+	Blocks uint64 // in units of Bsize
+	Bavail uint64
+	Bsize  uint64
+}
+
+// MountSize is what statfs says about a mount.
+type MountSize struct {
+	Blocks uint64
+	Bavail uint64
+	Bsize  uint64
+}
+
+// DarwinDisks turns the mounts getfsstat listed into the dashboard's
+// disks: the kept ones, with their kind, and their sizes. A local volume
+// is measured again with statfs, since the listing may be stale (it was
+// asked for with MNT_NOWAIT); a network volume is never, since statfs on
+// a share whose server has gone away can block for tens of seconds, and
+// the listed sizes are used as they are. One failing statfs drops that
+// disk and is reported; the rest are still returned.
+func DarwinDisks(mounts []MountInfo, rootName string, statfs func(point string) (MountSize, error)) ([]Disk, error) {
+	var disks []Disk
+	var errs []error
+	for _, m := range mounts {
+		if !KeepDarwinMount(m.Point, m.FSType, m.Flags) {
+			continue
+		}
+		kind := DarwinMountKind(m.Point, m.FSType)
+		size := MountSize{Blocks: m.Blocks, Bavail: m.Bavail, Bsize: m.Bsize}
+		if kind != KindNetwork {
+			st, err := statfs(m.Point)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("statfs %s: %w", m.Point, err))
+				continue
+			}
+			size = st
+		}
+		d := Disk{
+			Name:      diskName(m.Point, rootName),
+			Path:      m.Point,
+			Kind:      kind,
+			Total:     size.Blocks * size.Bsize,
+			Free:      size.Bavail * size.Bsize,
+			Connected: true,
+		}
+		if kind == KindNetwork {
+			d.Source = NetworkSource(m.From)
+		}
+		if d.Total >= d.Free {
+			d.Used = d.Total - d.Free
+		}
+		disks = append(disks, d)
+	}
+	sortDisks(disks)
+	return disks, errors.Join(errs...)
+}
+
+// sortDisks puts "/" first, then the rest by path.
+func sortDisks(disks []Disk) {
+	sort.SliceStable(disks, func(i, j int) bool {
+		if disks[i].Path == "/" {
+			return true
+		}
+		if disks[j].Path == "/" {
+			return false
+		}
+		return disks[i].Path < disks[j].Path
+	})
 }
 
 // MountEntry is one line of /proc/self/mounts.
@@ -279,11 +400,26 @@ var linuxRealFS = map[string]bool{
 	"ntfs": true, "ntfs3": true, "fuseblk": true, "hfsplus": true, "apfs": true,
 }
 
+// linuxNetworkFS are the Linux twins of the Mac's network mounts.
+var linuxNetworkFS = map[string]bool{"cifs": true, "nfs": true, "nfs4": true, "fuse.sshfs": true}
+
+// LinuxMountKind is the Disk.Kind of a kept Linux mount.
+func LinuxMountKind(mountPoint, fstype string) string {
+	switch {
+	case mountPoint == "/":
+		return KindSystem
+	case linuxNetworkFS[fstype]:
+		return KindNetwork
+	}
+	return KindExternal
+}
+
 // KeepLinuxMount says whether a Linux mount belongs on the dashboard:
-// a real filesystem that is "/" or a user-visible mount, not the kernel's
-// pseudo mounts nor the boot, snap and container plumbing.
+// a real filesystem (or a network share) that is "/" or a user-visible
+// mount, not the kernel's pseudo mounts nor the boot, snap and container
+// plumbing.
 func KeepLinuxMount(mountPoint, fstype string) bool {
-	if !linuxRealFS[fstype] {
+	if !linuxRealFS[fstype] && !linuxNetworkFS[fstype] {
 		return false
 	}
 	if mountPoint == "/" {
@@ -317,6 +453,40 @@ func FilterLinuxMounts(entries []MountEntry) []MountEntry {
 		out = append(out, e)
 	}
 	return out
+}
+
+// LinuxDisks is the Linux twin of DarwinDisks: the kept entries of
+// /proc/self/mounts, measured with statfs (every one, the development
+// machine's shares included: the no-hang rule is for the Mac). A share's
+// Source is the device field ("//nas/share" for cifs, "nas:/export" for
+// nfs) through NetworkSource.
+func LinuxDisks(entries []MountEntry, statfs func(point string) (MountSize, error)) ([]Disk, error) {
+	var disks []Disk
+	var errs []error
+	for _, m := range FilterLinuxMounts(entries) {
+		st, err := statfs(m.Point)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("statfs %s: %w", m.Point, err))
+			continue
+		}
+		kind := LinuxMountKind(m.Point, m.FSType)
+		d := Disk{
+			Name:      diskName(m.Point, "System"),
+			Path:      m.Point,
+			Kind:      kind,
+			Total:     st.Blocks * st.Bsize,
+			Free:      st.Bavail * st.Bsize,
+			Connected: true,
+		}
+		if kind == KindNetwork {
+			d.Source = NetworkSource(m.Device)
+		}
+		if d.Total >= d.Free {
+			d.Used = d.Total - d.Free
+		}
+		disks = append(disks, d)
+	}
+	return disks, errors.Join(errs...)
 }
 
 // diskName names a mount point: the last path element, or fallback for "/".

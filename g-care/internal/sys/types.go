@@ -12,13 +12,22 @@ import (
 )
 
 // Disk is one mounted volume the user can see in the Finder.
+//
+// A network volume (Kind KindNetwork) is one the Mac mounted from a server
+// under /Volumes. Source names the server and share it came from, with
+// any user name removed ("nas/share"). Connected is false for a network
+// volume that is remembered from an earlier reading but not mounted now:
+// its sizes are then the last ones seen, and LastSeen says when.
 type Disk struct {
-	Name  string `json:"name"`
-	Path  string `json:"path"`
-	Kind  string `json:"kind"` // "system" | "external"
-	Total uint64 `json:"total"`
-	Free  uint64 `json:"free"` // bytes available to the user
-	Used  uint64 `json:"used"`
+	Name      string    `json:"name"`
+	Path      string    `json:"path"`
+	Kind      string    `json:"kind"` // "system" | "external" | "network"
+	Total     uint64    `json:"total"`
+	Free      uint64    `json:"free"` // bytes available to the user
+	Used      uint64    `json:"used"`
+	Source    string    `json:"source,omitempty"`  // network: server and share
+	Connected bool      `json:"connected"`         // mounted now
+	LastSeen  time.Time `json:"lastSeen,omitzero"` // network: when it was last seen mounted
 }
 
 // Memory is the physical memory picture at one moment.
@@ -58,9 +67,15 @@ func NewSampler() Sampler { return platformSampler() }
 
 // Probe prints every raw reading with the name of its source, one per
 // line, so a Mac can be checked by hand with `gcare-engine -probe`.
-// A reading that fails prints its error and the next one is still tried;
-// the returned error only summarises which readings failed.
-func Probe(w io.Writer) error { return platformProbe(w) }
+// volumesPath is the volumes.json whose remembered network volumes are
+// printed too ("" for none). A reading that fails prints its error and
+// the next one is still tried; the returned error only summarises which
+// readings failed.
+func Probe(w io.Writer, volumesPath string) error {
+	err := platformProbe(w)
+	probeVolumes(w, volumesPath)
+	return err
+}
 
 // Pct is used as a whole percentage of total, rounded to nearest,
 // or 0 when total is 0.
@@ -82,4 +97,5 @@ const (
 const (
 	KindSystem   = "system"
 	KindExternal = "external"
+	KindNetwork  = "network" // mounted from a server (SMB, NFS, AFP, WebDAV)
 )

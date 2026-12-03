@@ -369,7 +369,7 @@ func TestSettingsRoundTripAndValidation(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("save: %d %v", code, out)
 	}
-	if th := s.monitor.Thresholds(); th != (sys.Thresholds{DiskWarn: 70, DiskBad: 85, MemoryAlerts: false}) {
+	if th := s.monitor.Thresholds(); th != (sys.Thresholds{DiskWarn: 70, DiskBad: 85, MemoryAlerts: false, WatchNetwork: true}) {
 		t.Errorf("thresholds not applied: %+v", th)
 	}
 	if out["diskWarn"] != 70.0 || out["sampleSec"] != 15.0 || out["menuBar"] != "cpu" || out["installerDays"] != 7.0 || out["updateShown"] != "0.2.0" || out["language"] != "ko" {
@@ -1139,12 +1139,12 @@ func TestLiveSettings(t *testing.T) {
 		t.Errorf("liveSec default: %v", out["liveSec"])
 	}
 	items, _ := out["menuBarItems"].(map[string]any)
-	if len(items) != 6 || items["storage"] != true || items["cpu"] != false || items["memory"] != false || items["network"] != false || items["diskio"] != false || items["battery"] != false {
-		t.Errorf("menuBarItems default: %v", items)
+	if len(items) != 6 || items["storage"] != true || items["cpu"] != true || items["memory"] != true || items["network"] != true || items["diskio"] != true || items["battery"] != true {
+		t.Errorf("menuBarItems default (v0.3: all on): %v", items)
 	}
 
 	// Partial items: the rest keep their value, unknown keys go.
-	code, out := c.do("POST", "/api/settings", map[string]any{"menuBarItems": map[string]bool{"cpu": true, "battery": true, "bogus": true}}, nil)
+	code, out := c.do("POST", "/api/settings", map[string]any{"menuBarItems": map[string]bool{"cpu": true, "battery": true, "memory": false, "bogus": true}}, nil)
 	if code != 200 {
 		t.Fatalf("items: %d %v", code, out)
 	}
@@ -1217,8 +1217,8 @@ func TestLiveSettings(t *testing.T) {
 	}
 	v01 := newServer(old, &fakeSampler{}, &fakeLive{}, s.home)
 	t.Cleanup(v01.CancelRunning)
-	if st := v01.currentSettings(); st.LiveSec != 2 || len(st.MenuBarItems) != 6 || !st.MenuBarItems["storage"] || st.MenuBarItems["cpu"] || st.DiskWarn != 75 || st.MenuBar != "cpu" {
-		t.Errorf("v0.1 settings file: %+v", st)
+	if st := v01.currentSettings(); st.LiveSec != 2 || len(st.MenuBarItems) != 6 || !st.MenuBarItems["storage"] || !st.MenuBarItems["cpu"] || st.DiskWarn != 75 || st.MenuBar != "cpu" || st.Rev != 1 {
+		t.Errorf("v0.1 settings file (v0.3 migrates it to every menu bar item on): %+v", st)
 	}
 
 	// After the engine has started quitting, a settings change must not

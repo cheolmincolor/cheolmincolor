@@ -13,20 +13,23 @@ type Thresholds struct {
 	DiskWarn     int  `json:"diskWarn"`     // percent used; 0 disables
 	DiskBad      int  `json:"diskBad"`      // percent used; 0 disables
 	MemoryAlerts bool `json:"memoryAlerts"` // alert on memory pressure warn/critical
+	WatchNetwork bool `json:"watchNetwork"` // apply the disk thresholds to mounted network volumes too
 }
 
 // DefaultThresholds are the shipped settings.
-var DefaultThresholds = Thresholds{DiskWarn: 80, DiskBad: 90, MemoryAlerts: true}
+var DefaultThresholds = Thresholds{DiskWarn: 80, DiskBad: 90, MemoryAlerts: true, WatchNetwork: true}
 
 // Hysteresis is how far below a threshold a reading must fall before the
 // alert it raised is cleared, in percentage points.
 const Hysteresis = 3
 
-// Alert levels.
+// Alert levels. LevelOff is never an alert's level: it is the dashboard
+// level of a network volume that is not connected.
 const (
 	LevelOK   = "ok"
 	LevelWarn = "warn"
 	LevelBad  = "bad"
+	LevelOff  = "off"
 )
 
 // Alert kinds.
@@ -157,13 +160,34 @@ func (m *Monitor) Health() (level string, text string) {
 	return a.Level, a.Text
 }
 
-// evaluate applies the thresholds to smp. Caller holds mu.
+// ForgetDisk drops the disk at path from the latest sample and takes
+// its alert with it, as when a remembered network volume is forgotten:
+// the next Tick decides afresh.
+func (m *Monitor) ForgetDisk(path string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	kept := m.latest.Disks[:0:0]
+	for _, d := range m.latest.Disks {
+		if d.Path != path {
+			kept = append(kept, d)
+		}
+	}
+	m.latest.Disks = kept
+	delete(m.alerts, "disk:"+path)
+}
+
+// evaluate applies the thresholds to smp. Caller holds mu. A network
+// volume is judged only while it is mounted and WatchNetwork is on; a
+// disconnected one is left out, so an alert it raised clears.
 func (m *Monitor) evaluate(smp Sample) {
 	for k := range m.present {
 		delete(m.present, k)
 	}
 	for _, d := range smp.Disks {
 		if d.Total == 0 {
+			continue
+		}
+		if d.Kind == KindNetwork && (!d.Connected || !m.th.WatchNetwork) {
 			continue
 		}
 		key := "disk:" + d.Path

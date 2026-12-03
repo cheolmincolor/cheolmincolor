@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,7 +30,15 @@ type Settings struct {
 	Language      string          `json:"language"`      // "system" | "en" | "ko"
 	LiveSec       int             `json:"liveSec"`       // live monitor interval (1–10)
 	MenuBarItems  map[string]bool `json:"menuBarItems"`  // menu bar item → shown (menuBarItemKeys)
+	WatchNetwork  bool            `json:"watchNetwork"`  // apply the disk thresholds to mounted network volumes
+	Rev           int             `json:"rev"`           // settings file revision: see loadSettings
 }
+
+// settingsRev is the revision this version writes. A file with a lower
+// revision is migrated when loaded:
+//   - < 1 (v0.1–v0.2): MenuBarItems is reset to the defaults (all six
+//     shown), since v0.2 shipped with only the storage item on.
+const settingsRev = 1
 
 // menuBarItemKeys are the menu bar items, in the order they appear. The
 // "storage" item shows what MenuBar says; the others show live values.
@@ -62,9 +71,11 @@ func DefaultSettings() Settings {
 		Permanent:     map[string]bool{},
 		ModulesOn:     map[string]bool{},
 		MenuBarItems:  map[string]bool{},
+		WatchNetwork:  sys.DefaultThresholds.WatchNetwork,
+		Rev:           settingsRev,
 	}
 	for _, k := range menuBarItemKeys {
-		s.MenuBarItems[k] = k == "storage" // v0.1 showed one item: the storage one
+		s.MenuBarItems[k] = true // v0.3: every item shown; macOS hides the leftmost first when short of room
 	}
 	for _, m := range clean.Modules() {
 		s.ModulesOn[m.ID] = m.DefaultOn
@@ -77,7 +88,7 @@ func DefaultSettings() Settings {
 
 // thresholds is what the monitor needs from the settings.
 func (st Settings) thresholds() sys.Thresholds {
-	return sys.Thresholds{DiskWarn: st.DiskWarn, DiskBad: st.DiskBad, MemoryAlerts: st.MemoryAlerts}
+	return sys.Thresholds{DiskWarn: st.DiskWarn, DiskBad: st.DiskBad, MemoryAlerts: st.MemoryAlerts, WatchNetwork: st.WatchNetwork}
 }
 
 // clone returns a copy that shares no maps with st.
@@ -107,6 +118,9 @@ func (st *Settings) normalize() {
 	def := DefaultSettings()
 	if st.Language == "" {
 		st.Language = def.Language
+	}
+	if st.Rev < settingsRev {
+		st.Rev = settingsRev // what is saved from here on is current
 	}
 	items := map[string]bool{}
 	for _, k := range menuBarItemKeys {
@@ -158,19 +172,31 @@ func (s *Server) settingsPath() string { return filepath.Join(s.configDir, "sett
 
 // loadSettings reads the settings file; a missing or broken file gives
 // the defaults, and a file from an older version keeps the defaults for
-// what it lacks.
+// what it lacks. A file whose rev is below settingsRev is migrated (see
+// settingsRev) and saved back, so the migration runs once.
 func (s *Server) loadSettings() Settings {
 	st := DefaultSettings()
 	data, err := os.ReadFile(s.settingsPath())
 	if err != nil {
 		return st
 	}
+	st.Rev = 0 // a file without "rev" is from before revisions
 	if err := json.Unmarshal(data, &st); err != nil {
 		return DefaultSettings()
+	}
+	migrated := false
+	if st.Rev < 1 {
+		st.MenuBarItems = DefaultSettings().MenuBarItems
+		migrated = true
 	}
 	st.normalize()
 	if st.validate() != nil {
 		return DefaultSettings()
+	}
+	if migrated {
+		if err := s.saveSettings(st); err != nil {
+			log.Printf("settings: cannot save the migrated file: %v", err)
+		}
 	}
 	return st
 }

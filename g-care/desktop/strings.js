@@ -15,6 +15,7 @@ const STR = {
     // notifications
     backgroundNote: 'G-Care keeps running in the menu bar.',
     alertDisk: '{name} is {pct}% full',
+    alertNas: "NAS '{name}' is {pct}% full",
     alertMemoryWarning: 'Memory pressure is high',
     alertMemoryCritical: 'Memory pressure is critical',
 
@@ -24,6 +25,7 @@ const STR = {
     menuQuit: 'Quit G-Care',
     tipStarting: 'G-Care — starting',
     tipDisk: 'Disk {v}',
+    tipNas: "NAS '{name}' {v}",
     tipMemory: 'Memory {v}',
     pressureNormal: 'normal',
     pressureWarning: 'warning',
@@ -74,6 +76,7 @@ const STR = {
   ko: {
     backgroundNote: 'G-Care는 메뉴 막대에서 계속 실행됩니다.',
     alertDisk: '{name} {pct}% 사용 중',
+    alertNas: "NAS '{name}' {pct}% 사용 중",
     alertMemoryWarning: '메모리 압박이 높습니다',
     alertMemoryCritical: '메모리 압박이 위험 수준입니다',
 
@@ -81,7 +84,8 @@ const STR = {
     menuScan: '지금 스캔',
     menuQuit: 'G-Care 종료',
     tipStarting: 'G-Care — 시작 중',
-    tipDisk: '디스크 {v}',
+    tipDisk: '디스크 {v} 사용 중',
+    tipNas: "NAS '{name}' {v} 사용 중",
     tipMemory: '메모리 {v}',
     pressureNormal: '정상',
     pressureWarning: '주의',
@@ -151,16 +155,63 @@ function tr(lang, key, vars) {
   return s;
 }
 
+// ── volumes (/api/status.disks) ────────────────────────────────────────────
+//
+// A disk entry is {name, path, kind, total, free, used, pct, level} and,
+// for a network volume (kind "network", the v0.3 spec), `connected`: false
+// while its mount is gone (the figures are then the last ones seen). An
+// entry without `connected` counts as connected (a local disk, an older
+// engine).
+
+function isNetworkDisk(d) {
+  return !!d && typeof d === 'object' && d.kind === 'network';
+}
+function isConnectedDisk(d) {
+  return !!d && typeof d === 'object' && d.connected !== false;
+}
+
+// fullestDisk picks the volume with the highest percent used among the
+// ones that are there now: local disks, and network volumes while they
+// are connected. A network volume whose mount is gone (connected: false)
+// is left out, so a stale figure never becomes the menu bar's. Returns
+// null when no entry has a usable percent.
+function fullestDisk(disks) {
+  if (!Array.isArray(disks)) return null;
+  let worst = null, worstPct = NaN;
+  for (const d of disks) {
+    if (!d || typeof d !== 'object' || !isConnectedDisk(d)) continue;
+    const p = num(d.pct);
+    if (!Number.isFinite(p) || p <= worstPct) continue;
+    worst = d; worstPct = p;
+  }
+  return worst;
+}
+
+// alertDiskKind says what kind of volume a disk alert is about: the
+// alert's own `diskKind` when the engine sends one, else the kind of the
+// status's disk entry of that name (when exactly one kind matches), else
+// "" (a local disk is the default, as before v0.3).
+function alertDiskKind(a, disks) {
+  if (typeof a.diskKind === 'string' && a.diskKind) return a.diskKind;
+  if (!Array.isArray(disks)) return '';
+  const kinds = new Set();
+  for (const d of disks) if (d && typeof d === 'object' && d.name === a.name && typeof d.kind === 'string') kinds.add(d.kind);
+  return kinds.size === 1 ? [...kinds][0] : '';
+}
+
 // alertText words one engine alert ({kind, name, pct, level, text}) in
 // the given language. The engine's alert levels are "warn" and "bad"
 // (sys.LevelWarn / sys.LevelBad); "critical" is taken as "bad" too. Without
 // the structured fields (an older engine) the engine's English text is
-// used as it is.
-function alertText(lang, a) {
+// used as it is. A disk alert about a network volume — the alert's
+// `diskKind` is "network", or `disks` (the status's list) says the disk of
+// that name is one — is worded as a NAS; any other disk as before.
+function alertText(lang, a, disks) {
   if (!a || typeof a !== 'object') return '';
   const pct = Number(a.pct);
   if (a.kind === 'disk' && typeof a.name === 'string' && a.name && Number.isFinite(pct)) {
-    return tr(lang, 'alertDisk', { name: a.name, pct: Math.round(pct) });
+    const key = alertDiskKind(a, disks) === 'network' ? 'alertNas' : 'alertDisk';
+    return tr(lang, key, { name: a.name, pct: Math.round(pct) });
   }
   if (a.kind === 'memory') {
     const lvl = String(a.level).toLowerCase();
@@ -329,6 +380,6 @@ function liveSeconds(settings) {
 }
 
 module.exports = {
-  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText,
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
 };

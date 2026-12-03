@@ -16,15 +16,21 @@ const (
 	fdaOK      = "ok"      // the last scan read everything
 )
 
+// statusDisk is one volume. A network volume (kind "network") carries
+// its source; one that is not mounted now is listed with connected false,
+// the sizes it last had, level "off" and when it was last seen.
 type statusDisk struct {
-	Name  string `json:"name"`
-	Path  string `json:"path"`
-	Kind  string `json:"kind"`
-	Total uint64 `json:"total"`
-	Free  uint64 `json:"free"`
-	Used  uint64 `json:"used"`
-	Pct   int    `json:"pct"`
-	Level string `json:"level"` // "ok" | "warn" | "bad"
+	Name      string    `json:"name"`
+	Path      string    `json:"path"`
+	Kind      string    `json:"kind"` // "system" | "external" | "network"
+	Total     uint64    `json:"total"`
+	Free      uint64    `json:"free"`
+	Used      uint64    `json:"used"`
+	Pct       int       `json:"pct"`
+	Level     string    `json:"level"`            // "ok" | "warn" | "bad" | "off" (not connected)
+	Source    string    `json:"source,omitempty"` // network: "nas/share"
+	Connected bool      `json:"connected"`
+	LastSeen  time.Time `json:"lastSeen,omitzero"` // network: last seen mounted
 }
 
 type statusMemory struct {
@@ -106,10 +112,15 @@ func (s *Server) status() status {
 	}
 	for _, d := range smp.Disks {
 		pct := sys.Pct(d.Used, d.Total)
+		level := diskLevel(pct, th)
+		if !d.Connected {
+			level = sys.LevelOff
+		}
 		st.Disks = append(st.Disks, statusDisk{
 			Name: d.Name, Path: d.Path, Kind: d.Kind,
 			Total: d.Total, Free: d.Free, Used: d.Used,
-			Pct: pct, Level: diskLevel(pct, th),
+			Pct: pct, Level: level,
+			Source: d.Source, Connected: d.Connected, LastSeen: d.LastSeen,
 		})
 	}
 	m := smp.Memory

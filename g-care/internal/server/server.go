@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"gcare/internal/apps"
 	"gcare/internal/clean"
 	"gcare/internal/sys"
 )
@@ -37,6 +38,15 @@ type Server struct {
 
 	monitor *sys.Monitor
 	log     *clean.OpLog
+	volumes *sys.VolumeStore // network volumes seen, <config>/volumes.json
+
+	// The apps screen (see apps.go): the listed apps, cached for a while,
+	// and the current app scan, a slot of its own beside the junk scan.
+	appsMu      sync.Mutex // guards appList/appListAt and serialises listing
+	appList     []apps.App
+	appListAt   time.Time
+	appScan     *appScan // under s.mu
+	appScanning bool     // under s.mu: an app scan is being prepared
 
 	// The live monitor (see live.go): one source for the engine's whole
 	// life and the history ring its samples go into.
@@ -57,8 +67,12 @@ type Server struct {
 	trashBusy bool   // /api/trash/empty is in progress: no cleanup meanwhile
 
 	// Test hooks.
-	readDir func(string) ([]fs.DirEntry, error) // clean.Options.ReadDir for scans
-	reveal  func(path string) error             // how /api/reveal shows a path
+	readDir     func(string) ([]fs.DirEntry, error) // clean.Options.ReadDir for scans
+	reveal      func(path string) error             // how /api/reveal shows a path
+	appDirs     []string                            // apps.Options.Dirs; nil means the defaults (or GCARE_APP_DIRS)
+	appRunning  func() []string                     // apps.Options.Running; nil means the real process list
+	appSelf     string                              // apps.Options.SelfBundleID; "" means G-Care's
+	finderTrash func(string) error                  // clean.ApplyOptions.FinderTrash for uninstalls; nil means the Finder
 }
 
 // New creates a server. configDir is where the settings and the
@@ -90,7 +104,14 @@ func newServer(configDir string, sampler sys.Sampler, live sys.LiveSource, home 
 		hist:      &sys.History{},
 	}
 	s.settings = s.loadSettings()
-	s.monitor = sys.NewMonitor(sampler, s.settings.thresholds(), func() time.Time { return s.now() })
+	vols, err := sys.OpenVolumeStore(filepath.Join(configDir, "volumes.json"))
+	if err != nil {
+		log.Printf("volumes: %v (starting with none remembered)", err)
+	}
+	s.volumes = vols
+	now := func() time.Time { return s.now() }
+	s.monitor = sys.NewMonitor(sys.WithVolumes(sampler, vols, now), s.settings.thresholds(), now)
+	s.appDirs = appDirsFromEnv()
 	s.liveMu.Lock()
 	s.startLive(s.settings.LiveSec)
 	s.liveMu.Unlock()
@@ -182,6 +203,13 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/settings", s.handleSettingsGet)
 	api.HandleFunc("POST /api/settings", s.handleSettingsSet)
 	api.HandleFunc("POST /api/reveal", s.handleReveal)
+	api.HandleFunc("POST /api/volumes/forget", s.handleVolumesForget)
+	api.HandleFunc("GET /api/apps", s.handleAppsList)
+	api.HandleFunc("POST /api/apps/scan", s.handleAppsScanStart)
+	api.HandleFunc("GET /api/apps/scan", s.handleAppsScanGet)
+	api.HandleFunc("POST /api/apps/scan/cancel", s.handleAppsScanCancel)
+	api.HandleFunc("POST /api/apps/scan/dismiss", s.handleAppsScanDismiss)
+	api.HandleFunc("POST /api/apps/remove", s.handleAppsRemove)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only answer requests addressed to this machine by its loopback

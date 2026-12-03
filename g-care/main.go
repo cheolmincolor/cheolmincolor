@@ -30,8 +30,18 @@ func main() {
 	desktop := flag.Bool("desktop", false, "run as the desktop app's engine (exits when the app closes)")
 	probe := flag.Bool("probe", false, "print the raw system readings and exit (for checking a Mac by hand)")
 	flag.Parse()
+
+	configDir := os.Getenv("GCARE_CONFIG_DIR")
+	if configDir == "" {
+		base, err := os.UserConfigDir()
+		if err != nil {
+			base = os.TempDir()
+		}
+		configDir = filepath.Join(base, "G-Care")
+	}
+
 	if *probe {
-		if err := sys.Probe(os.Stdout); err != nil {
+		if err := sys.Probe(os.Stdout, filepath.Join(configDir, "volumes.json")); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -48,15 +58,6 @@ func main() {
 		// next write to the dead pipe and keep sampling forever. A handled
 		// signal goes back to its default in an exec'd child.
 		signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
-	}
-
-	configDir := os.Getenv("GCARE_CONFIG_DIR")
-	if configDir == "" {
-		base, err := os.UserConfigDir()
-		if err != nil {
-			base = os.TempDir()
-		}
-		configDir = filepath.Join(base, "G-Care")
 	}
 
 	// Loopback only: the app is never reachable from the network.

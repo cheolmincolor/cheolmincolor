@@ -130,6 +130,17 @@ jobs:
             if (bad.length) { console.error("live readings missing on this Mac: " + bad.join(", ")); process.exit(1); }
             console.log("live readings ok: cpu " + l.cpu.pct + "% · memory " + l.memory.pct + "% · " + l.processes.length + " processes · " + l.network.ifaces.length + " ifaces · " + l.diskIO.disks.length + " disks · battery " + (l.battery ? l.battery.pct + "%" : "none"));
           ' "$RUNNER_TEMP/live.json"
+          # …and the app list: this Mac has apps in /Applications
+          code=$(curl -s -o "$RUNNER_TEMP/apps.json" -w '%{http_code}' -b "$RUNNER_TEMP/jar" "$origin/api/apps")
+          echo "apps answered $code"; head -c 1500 "$RUNNER_TEMP/apps.json"; echo
+          [ "$code" = 200 ] || { kill "$pid"; exit 1; }
+          node -e '
+            const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).apps;
+            if (!Array.isArray(a) || a.length === 0) { console.error("no apps listed"); process.exit(1); }
+            const ids = a.filter(x => x.id).length;
+            if (ids === 0) { console.error("no app had a bundle id: Info.plist reading failed"); process.exit(1); }
+            console.log("apps ok: " + a.length + " listed, " + ids + " with a bundle id, " + a.filter(x => x.removable).length + " removable");
+          ' "$RUNNER_TEMP/apps.json"
           kill "$pid"; wait "$pid" 2>/dev/null || true
           sleep 2
           if pgrep -fl '/usr/bin/top -l 0|/usr/sbin/iostat -d|/usr/bin/vm_stat'; then echo "the engine left its readers running"; exit 1; fi

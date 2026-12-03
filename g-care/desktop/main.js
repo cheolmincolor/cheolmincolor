@@ -313,7 +313,7 @@ async function pollStatus() {
   await refreshSettings();
   try {
     const s = await apiGet('/api/status');
-    if (s && typeof s === 'object') { status = s; notifyAlerts(s.alerts); }
+    if (s && typeof s === 'object') { status = s; notifyAlerts(s.alerts, s.disks); }
   } catch (e) {
     if (!shuttingDown && !pollingStopped) console.log('[status] ' + e.message);
   }
@@ -375,13 +375,15 @@ function syncLivePolling() {
 // a threshold is crossed, and an id already seen is never repeated. The
 // text is worded here from the alert's kind, name and percent so it comes
 // in the shell's language; an alert without them keeps the engine's text.
-function notifyAlerts(alerts) {
+// `disks` (the same status's list) tells a network volume from a local
+// disk, so a full NAS is called one.
+function notifyAlerts(alerts, disks) {
   if (!Array.isArray(alerts)) return;
   for (const a of alerts) {
     if (!a || typeof a !== 'object' || !a.id || seenAlerts.has(a.id)) continue;
     seenAlerts.add(a.id);
     if (!Notification.isSupported()) continue;
-    const body = strings.alertText(lang, a).slice(0, 300);
+    const body = strings.alertText(lang, a, disks).slice(0, 300);
     if (!body) continue;
     const n = new Notification({ title: 'G-Care', body });
     n.on('click', showWindow);
@@ -411,11 +413,16 @@ async function pollClean() {
 // ── menu bar ─────────────────────────────────────────────────────────────
 
 const pct = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) + '%' : '');
+// fullestDisk is the volume the storage item stands for: the fullest of
+// the local disks and the connected network volumes (a NAS whose mount is
+// gone is left out: its figure is the last one seen, not the state now).
+function fullestDisk() {
+  return strings.fullestDisk(status && status.disks);
+}
 function worstDiskPct() {
-  const disks = status && Array.isArray(status.disks) ? status.disks : [];
-  let worst = NaN;
-  for (const d of disks) { const p = Number(d && d.pct); if (Number.isFinite(p) && !(p <= worst)) worst = p; }
-  return Number.isFinite(worst) ? worst : NaN;
+  const d = fullestDisk();
+  const p = d ? Number(d.pct) : NaN;
+  return Number.isFinite(p) ? p : NaN;
 }
 function pressureWord() {
   const p = status && status.memory ? status.memory.pressure : undefined;
@@ -438,11 +445,14 @@ function trayTitle() {
   return t ? ' ' + t : '';
 }
 
+// "Disk 91%" for a local disk; a network volume is named, since there may
+// be several and the menu bar does not say which: "NAS 'media' 91%".
 function trayTooltip() {
   if (!status) return tr('tipStarting');
   const parts = [];
+  const disk = fullestDisk();
   const d = pct(worstDiskPct());
-  if (d) parts.push(tr('tipDisk', { v: d }));
+  if (d) parts.push(strings.isNetworkDisk(disk) ? tr('tipNas', { name: disk.name, v: d }) : tr('tipDisk', { v: d }));
   const m = strings.pressureText(lang, pressureWord()) || pct(status.memory && status.memory.pct);
   if (m) parts.push(tr('tipMemory', { v: m }));
   return 'G-Care' + (parts.length ? ' — ' + parts.join(' · ') : '');
@@ -490,10 +500,27 @@ function wantedTrayItems() {
   return items;
 }
 
+// trayIconPath is the icon of one menu bar item: assets/tray-<item>Template.png
+// (storage, cpu, memory, network, diskio, battery; each with a @2x next to
+// it, which createFromPath picks up by itself). The names end in
+// "Template" so macOS draws them black or white as the menu bar is. An
+// item without its own file gets the default gauge (trayTemplate.png),
+// and the log says so once per item.
+const trayIconMissingNoted = new Set();
+function trayIconPath(item) {
+  const own = path.join(__dirname, 'assets', 'tray-' + item + 'Template.png');
+  if (fs.existsSync(own)) return own;
+  if (!trayIconMissingNoted.has(item)) {
+    trayIconMissingNoted.add(item);
+    console.log('[tray] no icon for the ' + item + ' item (' + own + '): using the default');
+  }
+  return path.join(__dirname, 'assets', 'trayTemplate.png');
+}
+
 // makeTray creates one menu bar item: a left click opens the popover under
 // it, a right click the common menu.
 function makeTray(item) {
-  const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
+  const img = nativeImage.createFromPath(trayIconPath(item));
   img.setTemplateImage(true);
   const t = new Tray(img);
   if (process.platform === 'darwin') {

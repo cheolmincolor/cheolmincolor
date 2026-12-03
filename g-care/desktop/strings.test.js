@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText,
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
 } = require('./strings');
 
@@ -68,6 +68,70 @@ test('alertText: structured alerts in both languages, old text as fallback', () 
   assert.equal(alertText('ko', { id: 'x', level: 'bad', text: 'Macintosh HD is 91% full' }), 'Macintosh HD is 91% full');
   assert.equal(alertText('ko', { id: 'x', kind: 'disk', text: 'Data is 95% full' }), 'Data is 95% full'); // kind without name/pct
   assert.equal(alertText('ko', null), '');
+});
+
+// The v0.3 status's disks: a local disk, a connected NAS and one whose mount is gone.
+const DISKS = [
+  { name: 'Macintosh HD', path: '/', kind: 'system', total: 1e12, free: 90e9, used: 910e9, pct: 91, level: 'bad' },
+  { name: 'media', path: '/Volumes/media', kind: 'network', source: 'nas/media', total: 8e12, free: 720e9, used: 7.28e12, pct: 91, level: 'bad', connected: true },
+  { name: 'backup', path: '/Volumes/backup', kind: 'network', source: 'nas/backup', total: 4e12, free: 100e9, used: 3.9e12, pct: 97, level: 'off', connected: false },
+];
+
+test('alertText: a full network volume is called a NAS, a local disk as before', () => {
+  const nas = { id: 'n1', level: 'bad', kind: 'disk', name: 'media', pct: 91, text: 'media is 91% full' };
+  // the engine says which kind of volume the alert is about
+  assert.equal(alertText('en', { ...nas, diskKind: 'network' }), "NAS 'media' is 91% full");
+  assert.equal(alertText('ko', { ...nas, diskKind: 'network' }), "NAS 'media' 91% 사용 중");
+  assert.equal(alertText('ko', { ...nas, diskKind: 'network', pct: 90.6 }), "NAS 'media' 91% 사용 중");
+  // or the status's disks list does
+  assert.equal(alertText('en', nas, DISKS), "NAS 'media' is 91% full");
+  assert.equal(alertText('ko', nas, DISKS), "NAS 'media' 91% 사용 중");
+  // a local disk keeps the v0.1 wording, with or without the list
+  const local = { id: 'a1', level: 'bad', kind: 'disk', name: 'Macintosh HD', pct: 91, text: 'Macintosh HD is 91% full' };
+  assert.equal(alertText('en', local, DISKS), 'Macintosh HD is 91% full');
+  assert.equal(alertText('ko', local, DISKS), 'Macintosh HD 91% 사용 중');
+  assert.equal(alertText('en', { ...local, diskKind: 'system' }, DISKS), 'Macintosh HD is 91% full');
+  assert.equal(alertText('en', nas), 'media is 91% full');                 // no list, no diskKind: local wording
+  assert.equal(alertText('en', nas, []), 'media is 91% full');
+  assert.equal(alertText('en', nas, 'disks'), 'media is 91% full');        // not a list
+  assert.equal(alertText('en', { ...nas, name: 'other' }, DISKS), 'other is 91% full'); // not in the list
+  // the same name as a local disk and a NAS: ambiguous, so the local wording
+  assert.equal(alertText('en', { ...nas, name: 'Data' }, [{ name: 'Data', kind: 'system' }, { name: 'Data', kind: 'network' }]), 'Data is 91% full');
+  // diskKind wins over the list
+  assert.equal(alertText('en', { ...local, diskKind: 'network' }, DISKS), "NAS 'Macintosh HD' is 91% full");
+  // the memory alerts do not care
+  assert.equal(alertText('ko', { id: 'm1', level: 'warn', kind: 'memory' }, DISKS), '메모리 압박이 높습니다');
+});
+
+test('tipNas names the volume in both languages', () => {
+  assert.equal(tr('en', 'tipNas', { name: 'media', v: '91%' }), "NAS 'media' 91%");
+  assert.equal(tr('ko', 'tipNas', { name: 'media', v: '91%' }), "NAS 'media' 91% 사용 중");
+  assert.equal(tr('en', 'tipDisk', { v: '91%' }), 'Disk 91%'); // the local wording is unchanged
+  assert.equal(tr('ko', 'tipDisk', { v: '91%' }), '디스크 91% 사용 중'); // the same predicate as tipNas
+});
+
+test('fullestDisk: connected network volumes count, disconnected ones do not', () => {
+  assert.equal(fullestDisk(DISKS).name, 'Macintosh HD');                    // 91 = 91: the first wins; 97 is disconnected
+  assert.equal(fullestDisk([DISKS[1], DISKS[0]]).name, 'media');
+  assert.equal(fullestDisk([DISKS[0], { ...DISKS[1], pct: 95 }]).name, 'media');      // a fuller connected NAS
+  assert.equal(fullestDisk([DISKS[0], { ...DISKS[2], connected: true }]).name, 'backup'); // back on: it counts
+  assert.equal(fullestDisk([DISKS[2]]), null);                               // only a disconnected NAS: nothing
+  assert.equal(fullestDisk([{ name: 'x', kind: 'network', pct: 50 }]).name, 'x');      // no connected field: connected
+  assert.equal(fullestDisk([{ name: 'local', kind: 'system', pct: 10, connected: false }]), null); // the field is honoured for any kind
+  assert.equal(fullestDisk([{ name: 'a', pct: 'x' }, { name: 'b', pct: '42' }]).name, 'b');       // a figure as a string
+  assert.equal(fullestDisk([{ name: 'a' }]), null);
+  assert.equal(fullestDisk([]), null);
+  assert.equal(fullestDisk(null), null);
+  assert.equal(fullestDisk(undefined), null);
+  assert.equal(fullestDisk('disks'), null);
+  assert.equal(fullestDisk([null, 3, 'x', { name: 'ok', pct: 1 }]).name, 'ok');
+  assert.equal(isNetworkDisk(DISKS[1]), true);
+  assert.equal(isNetworkDisk(DISKS[0]), false);
+  assert.equal(isNetworkDisk(null), false);
+  assert.equal(isConnectedDisk(DISKS[1]), true);
+  assert.equal(isConnectedDisk(DISKS[0]), true);
+  assert.equal(isConnectedDisk(DISKS[2]), false);
+  assert.equal(isConnectedDisk(undefined), false);
 });
 
 test('pressureText: the engine\'s words (normal | warn | critical)', () => {

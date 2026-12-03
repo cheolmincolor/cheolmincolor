@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"sync"
 	"time"
@@ -75,7 +76,7 @@ type ApplyOptions struct {
 	Log         *OpLog             // nil means nothing is recorded
 	Now         func() time.Time   // nil means time.Now
 	EmptyTrash  func() error       // for the trash pseudo-item; nil means EmptyTrash(scan.Home)
-	FinderTrash func(string) error // fallback on ErrCrossDevice; nil means FinderTrash
+	FinderTrash func(string) error // fallback on ErrCrossDevice, and on a permission error for an uninstall; nil means FinderTrash
 }
 
 func (o ApplyOptions) now() time.Time {
@@ -112,6 +113,7 @@ func StartApply(ctx context.Context, scan ScanSnapshot, itemIDs []string, opts A
 	for _, m := range modules {
 		roots[m.ID] = m.Roots(scan.Home)
 	}
+	roots[ModApp] = appRoots(scan)
 	var items []Item
 	seen := map[string]bool{}
 	for _, id := range itemIDs {
@@ -130,7 +132,7 @@ func StartApply(ctx context.Context, scan ScanSnapshot, itemIDs []string, opts A
 		if !ok {
 			return nil, fmt.Errorf("%w: %s is not inside a root of %s", ErrProtected, it.Path, it.Module)
 		}
-		if why := ProtectReason(scan.Home, it.Path); why != "" {
+		if why := protectReason(scan, it); why != "" {
 			return nil, fmt.Errorf("%w: %s: %s", ErrProtected, it.Path, why)
 		}
 		if root.Kind != RootTrash {
@@ -238,24 +240,62 @@ func (a *Apply) run(ctx context.Context, roots map[string][]Root) {
 	}
 }
 
+// appRoots lists the items of an uninstall snapshot as its roots: the
+// snapshot was built from the paths found for the app, and each may be
+// touched only as itself (RootSelf), never as a parent of something
+// else. For any other snapshot there are none.
+func appRoots(scan ScanSnapshot) []Root {
+	var roots []Root
+	for _, m := range scan.Modules {
+		if m.ID != ModApp {
+			continue
+		}
+		for _, it := range m.Items {
+			roots = append(roots, Root{Path: it.Path, Kind: RootSelf})
+		}
+	}
+	return roots
+}
+
+// protectReason is the protection check for one item of scan: the
+// uninstall rules for an app item, the home-folder rules otherwise.
+func protectReason(scan ScanSnapshot, it Item) string {
+	if it.Module == ModApp {
+		return appProtectReason(scan, it.Path)
+	}
+	return ProtectReason(scan.Home, it.Path)
+}
+
 // operation builds the log entry for the finished apply. Called with
 // a.mu held.
 func (a *Apply) operation() Operation {
 	kind := OpClean
-	onlyTrash := true
+	onlyTrash, onlyApp := true, true
 	var mods []string
 	seen := map[string]bool{}
 	for _, it := range a.items {
 		if it.Module != ModTrash {
 			onlyTrash = false
 		}
+		if it.Module != ModApp {
+			onlyApp = false
+		}
 		if !seen[it.Module] {
 			seen[it.Module] = true
 			mods = append(mods, it.Module)
 		}
 	}
-	if onlyTrash {
+	app := ""
+	switch {
+	case onlyTrash:
 		kind = OpEmptyTrash
+	case onlyApp:
+		kind = OpUninstall
+		app = a.scan.App.Name
+		mods = []string{}
+		if a.scan.App.ID != "" {
+			mods = []string{a.scan.App.ID}
+		}
 	}
 	if mods == nil {
 		mods = []string{}
@@ -265,6 +305,7 @@ func (a *Apply) operation() Operation {
 		At:      a.snap.EndedAt,
 		Kind:    kind,
 		Modules: mods,
+		App:     app,
 		Items:   len(a.snap.Results),
 		Bytes:   a.snap.Summary.Bytes,
 		Trashed: a.snap.Summary.Trashed,
@@ -311,7 +352,7 @@ func (a *Apply) applyItem(it Item, roots []Root) Result {
 		r.Error = "not inside a module root"
 		return r
 	}
-	if why := ProtectReason(a.scan.Home, it.Path); why != "" {
+	if why := protectReason(a.scan, it); why != "" {
 		r.Error = why
 		return r
 	}
@@ -334,6 +375,13 @@ func (a *Apply) applyItem(it Item, roots []Root) Result {
 		err = moveContents(a.scan.Home, it.Path, a.opts.Mover, permanent, a.opts.FinderTrash)
 	} else {
 		err = moveOne(it.Path, a.opts.Mover, permanent, a.opts.FinderTrash)
+	}
+	// An app the engine may not rename itself (one installed as root in
+	// /Applications, say) is handed to the Finder like a path on another
+	// volume: the Finder asks for an administrator's password and moves
+	// it to the Trash. The rename failed, so the path is untouched so far.
+	if err != nil && it.Module == ModApp && !permanent && errors.Is(err, fs.ErrPermission) && a.opts.FinderTrash != nil {
+		err = a.opts.FinderTrash(it.Path)
 	}
 	if err != nil {
 		r.Error = err.Error()

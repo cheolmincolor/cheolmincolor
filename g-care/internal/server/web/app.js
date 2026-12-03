@@ -47,6 +47,7 @@ const STRINGS = {
     'nav.dashboard': 'Dashboard',
     'nav.monitor': 'Monitor',
     'nav.clean': 'Clean',
+    'nav.apps': 'Apps',
     'nav.history': 'History',
     'nav.settings': 'Settings',
     'scanNow': 'Scan Now',
@@ -80,6 +81,9 @@ const STRINGS = {
 
     'card.system': 'System',
     'card.external': 'External',
+    'card.nas': 'NAS',
+    'card.notConnected': 'Not connected · last seen {ago}',
+    'card.forget': 'Forget',
     'card.used': 'used',
     'card.ofTotal': '{used} of {total}',
     'card.free': '{n} free',
@@ -256,6 +260,50 @@ const STRINGS = {
     'history.nothingRemoved': 'nothing removed',
     'history.failedPart': '{items} failed · ',
     'history.noDetails': 'No details were kept.',
+    'history.uninstalled': "Uninstalled '{app}' · {files} · {bytes} to the Trash",
+
+    'apps.sub': 'Move an app and the files it left in your Library to the Trash.',
+    'apps.listAria': 'Installed apps',
+    'apps.search': 'Search apps',
+    'apps.refresh': 'Refresh',
+    'apps.count': '{apps} · listed {ago}',
+    'apps.loading': 'Listing apps…',
+    'apps.none': 'No apps found',
+    'apps.noMatch': 'No app matches',
+    'apps.store': 'App Store',
+    'apps.reason.apple': 'macOS app',
+    'apps.reason.self': 'G-Care itself',
+    'apps.reason.running': 'Running — quit it first',
+    'apps.reason.volume': 'On an external volume',
+    'apps.reason.noid': 'No bundle id',
+    'apps.nameOnly': 'name only',
+    'apps.nameOnlyWhy': 'Found by the app\'s name alone: it may belong to another app',
+    'apps.idleTitle': 'Choose an app',
+    'apps.idleText': 'G-Care lists the app and the files it keeps in your Library before anything is moved. Nothing outside your home folder is touched.',
+    'apps.finding': 'Looking for the app’s files…',
+    'apps.detailSub': '{id} · version {v}',
+    'apps.total': '{bytes} in all',
+    'apps.cannotRemove': 'This app cannot be removed: {reason}',
+    'apps.files': 'App and related files',
+    'apps.selectAll': 'Select all files',
+    'apps.select': 'Select {name}',
+    'apps.uninstall': 'Uninstall',
+    'apps.confirmTitle': 'Uninstall the app?',
+    'apps.confirmQ': "Move '{name}' and {files} ({bytes}) to the Trash?",
+    'apps.confirmFilesQ': "Move {files} of '{name}' ({bytes}) to the Trash?",
+    'apps.removed': "Uninstalled '{name}'",
+    'apps.removedPart': "'{name}' was only partly removed",
+    'apps.notRemoved': "'{name}' could not be removed",
+    'apps.running': 'The app is open. Quit it first.',
+    'cat.app': 'App',
+    'cat.support': 'Support files',
+    'cat.cache': 'Cache',
+    'cat.prefs': 'Preferences',
+    'cat.container': 'Container',
+    'cat.logs': 'Logs',
+    'cat.state': 'Saved state',
+    'cat.login': 'Login item',
+    'cat.other': 'Other',
 
     'settings.sub': 'Saved as you change them.',
     'settings.general': 'General',
@@ -269,6 +317,8 @@ const STRINGS = {
     'settings.diskWarnWhy': 'A volume this full shows a warning and a notification.',
     'settings.diskBad': 'Disk critical level',
     'settings.diskBadWhy': 'Above the warning level. Alerts clear again 3 points below each level.',
+    'settings.watchNetwork': 'Watch network volumes (NAS)',
+    'settings.watchNetworkWhy': 'Alerts for mounted NAS shares. Disconnected ones are only shown.',
     'settings.memoryAlerts': 'Memory pressure alerts',
     'settings.memoryAlertsWhy': 'Notify when macOS reports memory pressure.',
     'settings.sampleSec': 'Sample interval',
@@ -329,6 +379,9 @@ const STRINGS = {
     'err.generic': 'Something went wrong ({code})',
 
     'n.items': { one: '{n} item', other: '{n} items' },
+    'n.files': { one: '{n} file', other: '{n} files' },
+    'n.apps': { one: '{n} app', other: '{n} apps' },
+    'n.adminFiles': { one: '{n} system-wide file needs admin rights and is left alone', other: '{n} system-wide files need admin rights and are left alone' },
     'n.modules': { one: '{n} module', other: '{n} modules' },
     'n.folders': { one: '{n} folder', other: '{n} folders' },
     'n.cores': { one: '{n} core', other: '{n} cores' },
@@ -344,6 +397,7 @@ const STRINGS = {
     'nav.dashboard': '대시보드',
     'nav.monitor': '모니터',
     'nav.clean': '정리',
+    'nav.apps': '앱 삭제',
     'nav.history': '기록',
     'nav.settings': '설정',
     'scanNow': '지금 스캔',
@@ -377,6 +431,9 @@ const STRINGS = {
 
     'card.system': '시스템',
     'card.external': '외장',
+    'card.nas': 'NAS',
+    'card.notConnected': '연결 안 됨 · 마지막 확인 {ago}',
+    'card.forget': '목록에서 지우기',
     'card.used': '사용',
     'card.ofTotal': '{total} 중 {used}',
     'card.free': '{n} 남음',
@@ -553,6 +610,50 @@ const STRINGS = {
     'history.nothingRemoved': '제거한 항목 없음',
     'history.failedPart': '{items} 실패 · ',
     'history.noDetails': '세부 내용이 남아 있지 않습니다.',
+    'history.uninstalled': "'{app}' 삭제 · {files} · {bytes} 휴지통으로",
+
+    'apps.sub': '앱과 라이브러리에 남긴 파일을 함께 휴지통으로 옮깁니다.',
+    'apps.listAria': '설치된 앱',
+    'apps.search': '앱 검색',
+    'apps.refresh': '새로 고침',
+    'apps.count': '{apps} · 목록 작성 {ago}',
+    'apps.loading': '앱 목록을 만드는 중…',
+    'apps.none': '앱을 찾지 못했습니다',
+    'apps.noMatch': '일치하는 앱 없음',
+    'apps.store': 'App Store',
+    'apps.reason.apple': 'macOS 앱',
+    'apps.reason.self': 'G-Care 자신',
+    'apps.reason.running': '실행 중 — 먼저 종료해야 합니다',
+    'apps.reason.volume': '외장 볼륨에 있음',
+    'apps.reason.noid': '번들 ID 없음',
+    'apps.nameOnly': '이름만 일치',
+    'apps.nameOnlyWhy': '앱 이름으로만 찾은 파일: 다른 앱의 것일 수 있습니다',
+    'apps.idleTitle': '앱 선택',
+    'apps.idleText': 'G-Care는 앱과 라이브러리의 관련 파일을 옮기기 전에 모두 목록으로 보여 줍니다. 홈 폴더 밖은 건드리지 않습니다.',
+    'apps.finding': '앱의 파일을 찾는 중…',
+    'apps.detailSub': '{id} · 버전 {v}',
+    'apps.total': '전체 {bytes}',
+    'apps.cannotRemove': '이 앱은 삭제할 수 없습니다: {reason}',
+    'apps.files': '앱과 관련 파일',
+    'apps.selectAll': '모든 파일 선택',
+    'apps.select': '{name} 선택',
+    'apps.uninstall': '삭제',
+    'apps.confirmTitle': '앱을 삭제하시겠습니까?',
+    'apps.confirmQ': "'{name}'과 관련 파일 {n}개({bytes})를 휴지통으로 옮깁니다.",
+    'apps.confirmFilesQ': "'{name}'의 파일 {n}개({bytes})를 휴지통으로 옮깁니다.",
+    'apps.removed': "'{name}' 삭제 완료",
+    'apps.removedPart': "'{name}' 일부만 삭제됨",
+    'apps.notRemoved': "'{name}' 삭제 실패",
+    'apps.running': '앱이 열려 있습니다. 먼저 종료해야 합니다.',
+    'cat.app': '앱',
+    'cat.support': '지원 파일',
+    'cat.cache': '캐시',
+    'cat.prefs': '환경설정',
+    'cat.container': '컨테이너',
+    'cat.logs': '로그',
+    'cat.state': '저장된 상태',
+    'cat.login': '로그인 항목',
+    'cat.other': '기타',
 
     'settings.sub': '변경하면 바로 저장됩니다.',
     'settings.general': '일반',
@@ -566,6 +667,8 @@ const STRINGS = {
     'settings.diskWarnWhy': '볼륨이 이만큼 차면 경고와 알림을 표시합니다.',
     'settings.diskBad': '디스크 위험 수준',
     'settings.diskBadWhy': '경고 수준보다 높아야 합니다. 알림은 각 수준보다 3포인트 아래로 내려가면 해제됩니다.',
+    'settings.watchNetwork': '네트워크 볼륨(NAS) 감시',
+    'settings.watchNetworkWhy': '마운트된 NAS 공유에 알림을 보냅니다. 연결이 끊긴 볼륨은 표시만 합니다.',
     'settings.memoryAlerts': '메모리 압박 알림',
     'settings.memoryAlertsWhy': 'macOS가 메모리 압박을 보고하면 알립니다.',
     'settings.sampleSec': '측정 간격',
@@ -626,6 +729,9 @@ const STRINGS = {
     'err.generic': '문제가 발생했습니다 ({code})',
 
     'n.items': '{n}개 항목',
+    'n.files': '파일 {n}개',
+    'n.apps': '앱 {n}개',
+    'n.adminFiles': '시스템 전체 파일 {n}개는 관리자 권한이 필요하여 그대로 둡니다',
     'n.modules': '{n}개 모듈',
     'n.folders': '{n}개 폴더',
     'n.cores': '{n}개 코어',
@@ -804,7 +910,12 @@ async function api(path, body) {
     throw new Error('unauthorized');
   }
   unblock();
-  if (!res.ok) throw new Error(data.error || t('err.generic', { code: res.status }));
+  if (!res.ok) {
+    const err = new Error(data.error || t('err.generic', { code: res.status }));
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
@@ -820,6 +931,15 @@ const state = {
   sel: new Set(),   // selected item ids of the current scan
   seenScan: '',     // the scan id the selection was made for
   history: [],
+  apps: [],         // /api/apps
+  appsAt: '',       // when that list was made
+  appsLoading: false,
+  appsErr: '',
+  appPick: '',      // the path of the app chosen on the left
+  appBusy: false,   // POST /api/apps/scan in flight
+  appScan: null,    // {app, scan, adminOnly} from /api/apps/scan, or null
+  appBlocked: null, // {app, reason} when the chosen app may not be removed
+  appSel: new Set(),// selected item ids of the app scan
 };
 const FINISHED = ['done', 'failed', 'cancelled'];
 const modById = (id) => state.modules.find((m) => m.id === id);
@@ -839,6 +959,7 @@ function showScreen(name) {
   }
   setTitle();
   if (name === 'history') loadHistory();
+  if (name === 'apps' && !state.apps.length && !state.appsLoading) loadApps(false);
   if (name === 'settings') renderSettings();
   if (name === 'dashboard') pollStatus();
   if (name === 'monitor') startLive(); else stopLive();
@@ -897,11 +1018,18 @@ function renderStatus() {
 
   const cards = [];
   for (const d of st.disks || []) {
-    const card = h('div', { class: 'card', 'data-level': d.level },
-      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name', title: d.path }, d.name), d.name === 'System' ? null : h('span', { class: 'card-kind' }, t(d.kind === 'system' ? 'card.system' : 'card.external')), icon(levelIcon(d.level), 'st ' + d.level)),
+    // A network volume carries the NAS tag; one that is not mounted now
+    // is dimmed, keeps its last figures and can be forgotten.
+    const net = d.kind === 'network', off = net && d.connected === false;
+    const card = h('div', { class: 'card' + (off ? ' off' : ''), 'data-level': d.level },
+      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name', title: d.source ? d.path + ' · ' + d.source : d.path }, d.name),
+        net ? h('span', { class: 'card-kind' }, t('card.nas')) : d.name === 'System' ? null : h('span', { class: 'card-kind' }, t(d.kind === 'system' ? 'card.system' : 'card.external')),
+        off ? icon('clock', 'st off') : icon(levelIcon(d.level), 'st ' + d.level)),
       h('div', { class: 'card-big' }, d.pct + '%', h('small', {}, t('card.used'))),
       h('div', { class: 'bar' }, h('div', { class: 'fill' })),
-      h('div', { class: 'card-sub' }, h('span', {}, tn('card.ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }, ['used'])), h('span', {}, t('card.free', { n: fmtBytes(d.free) }))));
+      h('div', { class: 'card-sub' }, off
+        ? [h('span', {}, t('card.notConnected', { ago: d.lastSeen ? fmtAgo(d.lastSeen) : '—' })), h('button', { class: 'link', type: 'button', onclick: (e) => forgetVolume(d.path, e.target) }, t('card.forget'))]
+        : [h('span', {}, tn('card.ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }, ['used'])), h('span', {}, t('card.free', { n: fmtBytes(d.free) }))]));
     card.querySelector('.fill').style.width = Math.max(0, Math.min(100, d.pct)) + '%';
     cards.push(card);
   }
@@ -948,6 +1076,14 @@ function renderStatus() {
   renderStatusBar();
 }
 
+// forgetVolume drops a remembered network volume that is not mounted
+// (POST /api/volumes/forget); the card goes with the next status.
+async function forgetVolume(path, btn) {
+  if (btn) btn.disabled = true;
+  try { await api('/api/volumes/forget', { path }); } catch (e) { if (btn) { btn.disabled = false; btn.title = e.message; } return; }
+  pollStatus();
+}
+
 // The status bar: what G-Care is doing on the left, the two figures that
 // matter on the right.
 function renderStatusBar() {
@@ -967,8 +1103,9 @@ function renderStatusBar() {
     left = h('span', {}, t('bar.watching', { ago: fmtAgo(st.at) }));
   }
   $('st-left').replaceChildren(left);
-  if (st && st.disks && st.disks.length) {
-    const worst = Math.max(...st.disks.map((d) => d.pct));
+  const mounted = st && st.disks ? st.disks.filter((d) => d.connected !== false) : [];
+  if (mounted.length) {
+    const worst = Math.max(...mounted.map((d) => d.pct));
     const c = st.cpu || {};
     $('st-right').replaceChildren(h('span', {}, t('bar.disk'), h('b', {}, worst + '%'), t('bar.memory'), h('b', {}, (st.memory || {}).pct + '%'), c.usage ? [t('bar.cpu'), h('b', {}, c.pct + '%')] : null));
   } else {
@@ -1279,8 +1416,13 @@ function applySnapshots(scan, apply) {
   const scanChanged = JSON.stringify(prevScan && [prevScan.status, prevScan.id]) !== JSON.stringify(state.scan && [state.scan.status, state.scan.id]);
   const applyChanged = JSON.stringify(prevApply && [prevApply.status, prevApply.id]) !== JSON.stringify(state.apply && [state.apply.status, state.apply.id]);
   renderClean(scanChanged || applyChanged);
-  if (applyChanged && state.apply && FINISHED.includes(state.apply.status)) { pollStatus(); state.history = []; } // "Last cleanup" and the history moved
-  if (scanChanged || applyChanged) renderModules();
+  renderApps(scanChanged || applyChanged);
+  if (applyChanged && state.apply && FINISHED.includes(state.apply.status)) { // "Last cleanup" and the history moved
+    pollStatus();
+    state.history = [];
+    if (isAppApply(state.apply)) loadApps(true); // the app is gone from the list
+  }
+  if (scanChanged || applyChanged) { renderModules(); renderAppList(); }
 }
 
 // Every item that can be ticked: the Trash is handled by its own button.
@@ -1324,8 +1466,19 @@ async function dismissScan() {
 
 // ── the Clean screen ────────────────────────────────────────────────────
 
+// applyOwner says whose the apply in the engine's one slot is: a cleanup
+// of the junk scan ('clean'), a removal from the app scan ('apps'), or
+// one whose scan is gone ('').
+function applyOwner(a) {
+  if (!a) return '';
+  if (state.appScan && a.scanId === state.appScan.scan.id) return 'apps';
+  if (state.scan && a.scanId === state.scan.id) return 'clean';
+  return '';
+}
+const isAppApply = (a) => applyOwner(a) === 'apps';
+
 function renderClean(full) {
-  const scan = state.scan, apply = state.apply;
+  const scan = state.scan, apply = applyOwner(state.apply) === 'clean' ? state.apply : null;
   const mode = apply && apply.status === 'applying' ? 'applying'
     : apply && FINISHED.includes(apply.status) ? 'applied'
     : scan && scan.status === 'scanning' ? 'scanning'
@@ -1510,41 +1663,50 @@ async function startApply() {
   }
 }
 
-function renderApply() {
-  const a = state.apply, p = a.progress || {};
-  const perm = (a.results || []).some((r) => r.action === 'deleted') || selectedItems().every((it) => (modById(it.module) || {}).permanent);
-  $('apply-phase').textContent = t(perm ? 'apply.deleting' : 'apply.moving');
-  $('apply-stats').textContent = t('apply.stats', { done: num(p.done), items: plural(p.total, 'items'), bytes: fmtBytes(p.bytes) });
+// The progress and result panels exist twice, on the Clean screen and on
+// the Apps screen (a removal is an apply in the same engine slot); the
+// ids tell the renderers which one to write.
+const CLEAN_PANEL = { phase: 'apply-phase', stats: 'apply-stats', pct: 'apply-pct', fill: 'apply-fill', file: 'apply-file', done: 'apply-done', icon: 'res-icon', title: 'res-title', sub: 'res-sub', facts: 'res-facts', errorsWrap: 'res-errors-wrap', errorsTitle: 'res-errors-title', errors: 'res-errors' };
+const APP_PANEL = { phase: 'app-apply-phase', stats: 'app-apply-stats', pct: 'app-apply-pct', fill: 'app-apply-fill', file: 'app-apply-file', done: 'app-done', icon: 'app-res-icon', title: 'app-res-title', sub: 'app-res-sub', facts: 'app-res-facts', errorsWrap: 'app-res-errors-wrap', errorsTitle: 'app-res-errors-title', errors: 'app-res-errors' };
+
+function renderApply(a = state.apply, ids = CLEAN_PANEL, unit = 'items') {
+  const p = a.progress || {};
+  const perm = ids === CLEAN_PANEL && ((a.results || []).some((r) => r.action === 'deleted') || selectedItems().every((it) => (modById(it.module) || {}).permanent));
+  $(ids.phase).textContent = t(perm ? 'apply.deleting' : 'apply.moving');
+  $(ids.stats).textContent = t('apply.stats', { done: num(p.done), items: plural(p.total, unit), bytes: fmtBytes(p.bytes) });
   const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
-  $('apply-pct').textContent = pct + '%';
-  $('apply-fill').style.width = pct + '%';
-  $('apply-file').textContent = a.current ? tailPath(tilde(a.current)) : '';
-  $('apply-file').title = a.current || '';
+  $(ids.pct).textContent = pct + '%';
+  $(ids.fill).style.width = pct + '%';
+  $(ids.file).textContent = a.current ? tailPath(tilde(a.current)) : '';
+  $(ids.file).title = a.current || '';
 }
 
-function renderApplied() {
-  const a = state.apply, s = a.summary || {};
+// renderApplied writes the result; titleFn(a, summary, ok) may word the
+// title for the screen (the Apps screen names the app).
+function renderApplied(a = state.apply, ids = CLEAN_PANEL, unit = 'items', titleFn = null) {
+  const s = a.summary || {};
   const ok = (s.trashed || 0) + (s.deleted || 0);
   const tone = a.status === 'cancelled' ? 'warn' : s.failed ? (ok ? 'warn' : 'bad') : 'ok';
-  $('apply-done').dataset.tone = tone;
-  $('res-icon').setAttribute('href', '#i-' + (tone === 'ok' ? 'check' : a.status === 'cancelled' ? 'stop' : 'alert'));
-  let title;
-  if (a.status === 'cancelled') title = t('applied.stopped');
+  $(ids.done).dataset.tone = tone;
+  $(ids.icon).setAttribute('href', '#i-' + (tone === 'ok' ? 'check' : a.status === 'cancelled' ? 'stop' : 'alert'));
+  let title = titleFn ? titleFn(a, s, ok) : '';
+  if (title) { /* worded by the screen */ }
+  else if (a.status === 'cancelled') title = t('applied.stopped');
   else if (!ok) title = t('applied.nothing');
-  else if (s.deleted && !s.trashed) title = t('applied.deleted', { items: plural(ok, 'items') });
-  else if (s.trashed && !s.deleted) title = t('applied.moved', { items: plural(ok, 'items') });
-  else title = t('applied.cleaned', { items: plural(ok, 'items') });
-  $('res-title').textContent = title;
-  $('res-sub').textContent = (s.failed ? t('applied.failedPart', { items: plural(s.failed, 'items') }) : '') + t('applied.freed', { bytes: fmtBytes(s.bytes) }) + (s.trashed ? t('applied.onceEmptied') : '') + ' · ' + fmtWhen(a.endedAt || a.startedAt);
-  $('res-facts').replaceChildren(
+  else if (s.deleted && !s.trashed) title = t('applied.deleted', { items: plural(ok, unit) });
+  else if (s.trashed && !s.deleted) title = t('applied.moved', { items: plural(ok, unit) });
+  else title = t('applied.cleaned', { items: plural(ok, unit) });
+  $(ids.title).textContent = title;
+  $(ids.sub).textContent = (s.failed ? t('applied.failedPart', { items: plural(s.failed, unit) }) : '') + t('applied.freed', { bytes: fmtBytes(s.bytes) }) + (s.trashed ? t('applied.onceEmptied') : '') + ' · ' + fmtWhen(a.endedAt || a.startedAt);
+  $(ids.facts).replaceChildren(
     h('div', {}, h('dt', {}, t('applied.factTrashed')), h('dd', {}, num(s.trashed))),
     h('div', {}, h('dt', {}, t('applied.factDeleted')), h('dd', {}, num(s.deleted))),
     h('div', {}, h('dt', {}, t('applied.factFailed')), h('dd', {}, num(s.failed))),
     h('div', {}, h('dt', {}, t('applied.factFreed')), h('dd', {}, fmtBytes(s.bytes))));
   const fails = (a.results || []).filter((r) => r.action === 'failed');
-  $('res-errors-wrap').hidden = !fails.length;
-  $('res-errors-title').textContent = t('applied.errorsTitle', { items: plural(fails.length, 'items') });
-  $('res-errors').replaceChildren(...fails.map((r) => h('li', {},
+  $(ids.errorsWrap).hidden = !fails.length;
+  $(ids.errorsTitle).textContent = t('applied.errorsTitle', { items: plural(fails.length, unit) });
+  $(ids.errors).replaceChildren(...fails.map((r) => h('li', {},
     h('div', { class: 'etext' }, h('div', { class: 'where', title: r.path }, tilde(r.path)), h('div', { class: 'why' }, r.error || t('applied.unknownError'))),
     h('button', { class: 'btn small', type: 'button', onclick: (e) => reveal(r.path, e.target) }, t('applied.reveal')))));
 }
@@ -1604,6 +1766,292 @@ $('td-go').addEventListener('click', async () => {
   }
 });
 
+// ── apps: the Apps screen ───────────────────────────────────────────────
+//
+// The left column lists the apps (/api/apps, cached a minute by the
+// engine); choosing one asks the engine for its files (POST
+// /api/apps/scan, synchronous) and the right column shows them as a
+// table like the Clean screen's. Uninstall starts an apply in the
+// engine's one slot (POST /api/apps/remove), which pollJobs follows
+// through GET /api/clean like a cleanup; the panels here are written by
+// the same renderers.
+
+const APP_CATEGORIES = ['app', 'support', 'cache', 'prefs', 'container', 'logs', 'state', 'login', 'other'];
+const catName = (c) => t('cat.' + (APP_CATEGORIES.includes(c) ? c : 'other'));
+const catIndex = (c) => { const i = APP_CATEGORIES.indexOf(c); return i < 0 ? APP_CATEGORIES.length : i; };
+// The reason an app may not be removed, in the dictionary; the id itself
+// for one this version does not know.
+const reasonText = (r) => (STRINGS[LANG]['apps.reason.' + r] || STRINGS.en['apps.reason.' + r]) ? t('apps.reason.' + r) : String(r || '');
+const appItems = () => ((state.appScan && state.appScan.scan.modules) || []).flatMap((m) => m.items || []);
+const appApplyRunning = () => applyRunning() && isAppApply(state.apply);
+
+async function loadApps(refresh) {
+  if (state.appsLoading) return;
+  state.appsLoading = true;
+  renderAppList();
+  try {
+    const r = await api(refresh ? '/api/apps?refresh=1' : '/api/apps');
+    state.apps = r.apps || [];
+    state.appsAt = r.scannedAt || '';
+    state.appsErr = '';
+  } catch (e) {
+    state.appsErr = e.message;
+  }
+  state.appsLoading = false;
+  renderAppList();
+}
+
+// loadAppScan reads the app scan the engine holds (after a reload).
+async function loadAppScan() {
+  try {
+    const r = await api('/api/apps/scan');
+    setAppScan(r && r.status !== 'idle' && r.scan ? r : null);
+  } catch { /* shown by api() */ }
+  renderApps(true);
+}
+
+function setAppScan(sc) {
+  state.appScan = sc;
+  state.appBlocked = null;
+  state.appPick = sc ? sc.app.path : state.appPick;
+  state.appSel = new Set(sc ? appItems().filter((it) => it.safe).map((it) => it.id) : []);
+  if (sc && sc.scan && sc.scan.home) state.home = sc.scan.home;
+}
+
+function renderAppList() {
+  const q = $('app-search').value.trim().toLowerCase();
+  const list = $('app-list');
+  const apps = state.apps.filter((a) => !q || (a.name || '').toLowerCase().includes(q) || (a.id || '').toLowerCase().includes(q));
+  if (state.appsLoading && !state.apps.length) list.replaceChildren(h('li', { class: 'empty' }, t('apps.loading')));
+  else if (state.appsErr && !state.apps.length) list.replaceChildren(h('li', { class: 'empty' }, state.appsErr));
+  else if (!apps.length) list.replaceChildren(h('li', { class: 'empty' }, t(state.apps.length ? 'apps.noMatch' : 'apps.none')));
+  else list.replaceChildren(...apps.map((a) => h('li', {}, h('button', {
+    class: 'app-row' + (a.removable ? '' : ' blocked'), type: 'button', title: a.path,
+    'aria-pressed': String(a.path === state.appPick), disabled: appApplyRunning(), onclick: () => chooseApp(a),
+  },
+  icon('apps'),
+  h('span', { class: 'a-text' },
+    h('span', { class: 'a-name' }, h('span', { class: 'a-nm' }, a.name), a.store ? h('span', { class: 'note' }, t('apps.store')) : null),
+    h('span', { class: 'a-sub' }, a.removable ? [a.version || '', a.version && a.id ? ' · ' : '', a.id || ''] : reasonText(a.reason))),
+  h('span', { class: 'a-size' }, fmtBytes(a.bytes))))));
+  $('app-count').textContent = state.apps.length ? t('apps.count', { apps: plural(state.apps.length, 'apps'), ago: state.appsAt ? fmtAgo(state.appsAt) : '—' }) : '';
+  $('btn-apps-refresh').disabled = state.appsLoading;
+}
+
+// Reasons that do not change while the app is installed: the column
+// says so at once, without asking the engine (which would refuse with
+// 403 anyway). "running" is left out: the engine checks it again. So is
+// "noid": the engine still lists the files it found by name, unselected.
+const STATIC_REASONS = ['apple', 'self', 'volume'];
+
+// chooseApp asks the engine for the app's files. An app that may not be
+// removed answers 403 with a reason id, shown in the right column; the
+// listing's "running" is checked again by the engine at this point. An
+// app without a bundle id answers 200 with removable false: its files
+// are shown with nothing selected and the Uninstall button disabled.
+async function chooseApp(a) {
+  if (state.appBusy || appApplyRunning()) return;
+  if (state.apply && FINISHED.includes(state.apply.status) && isAppApply(state.apply)) await finishAppApplied(); // a finished removal still on view
+  state.appPick = a.path;
+  state.appScan = null;
+  state.appBlocked = null;
+  $('app-err').hidden = true;
+  if (!a.removable && STATIC_REASONS.includes(a.reason)) {
+    state.appBlocked = { app: a, reason: a.reason };
+    renderApps(true);
+    renderAppList();
+    return;
+  }
+  state.appBusy = true;
+  renderApps(true);
+  renderAppList();
+  try {
+    const sc = await api('/api/apps/scan', { path: a.path });
+    setAppScan(sc);
+    if (!sc.app.removable) {
+      state.appBlocked = { app: sc.app, reason: sc.app.reason };
+      markApp(a.path, sc.app.reason);
+    }
+  } catch (e) {
+    const d = e.data || {};
+    if (d.reason) {
+      state.appBlocked = { app: d.app || a, reason: d.reason };
+      markApp(a.path, d.reason);
+    } else {
+      $('app-err').textContent = e.message;
+      $('app-err').hidden = false;
+      if (e.status === 400) loadApps(true); // not in the list any more
+    }
+  }
+  state.appBusy = false;
+  renderApps(true);
+  renderAppList();
+}
+
+// markApp notes in the list what the engine said about one app.
+function markApp(path, reason) {
+  const a = state.apps.find((x) => x.path === path);
+  if (a) { a.reason = reason; a.removable = !reason; }
+}
+
+function renderApps(full) {
+  const sc = state.appScan, apply = isAppApply(state.apply) ? state.apply : null;
+  const mode = apply && apply.status === 'applying' ? 'applying'
+    : apply && FINISHED.includes(apply.status) ? 'applied'
+    : sc || state.appBlocked || state.appBusy ? 'detail'
+    : 'idle';
+  $('app-idle').hidden = mode !== 'idle';
+  $('app-detail').hidden = mode !== 'detail';
+  $('app-run').hidden = mode !== 'applying';
+  $('app-done').hidden = mode !== 'applied';
+  if (mode === 'detail' && full) renderAppDetail();
+  if (mode === 'detail') renderAppSelection();
+  if (mode === 'applying') renderApply(apply, APP_PANEL, 'files');
+  if (mode === 'applied' && full) renderApplied(apply, APP_PANEL, 'files', appResultTitle);
+}
+
+function renderAppDetail() {
+  const sc = state.appScan, blocked = state.appBlocked;
+  const app = sc ? sc.app : blocked ? blocked.app : state.apps.find((a) => a.path === state.appPick) || {};
+  $('app-title').textContent = app.name || '';
+  $('app-sub').textContent = state.appBusy ? t('apps.finding') : app.id ? (app.version ? t('apps.detailSub', { id: app.id, v: app.version }) : app.id) : '';
+  $('app-blocked').hidden = !blocked;
+  if (blocked) $('app-blocked-text').textContent = t('apps.cannotRemove', { reason: reasonText(blocked.reason) });
+  const admin = (sc && sc.adminOnly) || [];
+  $('app-admin').hidden = !admin.length;
+  $('app-admin-text').textContent = admin.length ? plural(admin.length, 'adminFiles') : '';
+  $('app-admin').title = admin.join('\n');
+  $('app-foot').hidden = !sc;
+  if (!sc) { $('app-table').replaceChildren(); $('app-total').textContent = ''; return; }
+  const items = appItems();
+  const total = items.reduce((n, it) => n + it.bytes, 0);
+  $('app-total').textContent = t('apps.total', { bytes: fmtBytes(total) });
+  const head = h('header', {});
+  head.append(h('input', { type: 'checkbox', 'aria-label': t('apps.selectAll'), disabled: !items.length, onchange: (e) => {
+    for (const it of items) if (e.target.checked) state.appSel.add(it.id); else state.appSel.delete(it.id);
+    renderAppSelection();
+  } }), h('strong', {}, t('apps.files')), h('span', { class: 'count' }, plural(items.length, 'files')), h('span', { class: 'size' }, fmtBytes(total)));
+  const tbody = h('tbody', {});
+  for (const it of items) {
+    const cb = h('input', { type: 'checkbox', 'aria-label': t('apps.select', { name: it.name }), 'data-id': it.id, onchange: (e) => {
+      if (e.target.checked) state.appSel.add(it.id); else state.appSel.delete(it.id);
+      renderAppSelection();
+    } });
+    tbody.append(h('tr', { 'data-id': it.id },
+      h('td', { class: 'c-check' }, cb),
+      h('td', { class: 'c-cat', title: catName(it.note) }, catName(it.note)),
+      h('td', { class: 'c-name' },
+        h('div', { class: 'nm' }, icon(it.kind === 'dir' ? 'folder' : 'file'), h('span', { title: it.name }, it.name), it.safe || it.note === 'app' ? null : h('span', { class: 'note', title: t('apps.nameOnlyWhy') }, t('apps.nameOnly'))),
+        h('div', { class: 'pth', title: it.path }, tailPath(tilde(it.path)))),
+      h('td', { class: 'c-size' }, fmtBytes(it.bytes))));
+  }
+  $('app-table').replaceChildren(h('div', { class: 'rtable app-files' }, head,
+    h('table', {}, h('colgroup', {}, h('col', { class: 'c-check' }), h('col', { class: 'c-cat' }), h('col', { class: 'c-name' }), h('col', { class: 'c-size' })), tbody)));
+}
+
+function renderAppSelection() {
+  const sc = state.appScan;
+  if (!sc) { $('btn-app-remove').disabled = true; $('app-count-sel').textContent = ''; return; }
+  const items = appItems();
+  const byId = new Map(items.map((it) => [it.id, it]));
+  for (const id of [...state.appSel]) if (!byId.has(id)) state.appSel.delete(id);
+  for (const cb of document.querySelectorAll('#app-table td.c-check input')) {
+    const on = state.appSel.has(cb.dataset.id);
+    cb.checked = on;
+    cb.closest('tr').classList.toggle('off', !on);
+  }
+  const all = document.querySelector('#app-table header input');
+  if (all) { all.checked = items.length > 0 && state.appSel.size === items.length; all.indeterminate = state.appSel.size > 0 && state.appSel.size < items.length; }
+  const sel = [...state.appSel].map((id) => byId.get(id));
+  const bytes = sel.reduce((n, it) => n + it.bytes, 0);
+  $('app-count-sel').replaceChildren(sel.length ? h('span', {}, tn('results.selected', { items: plural(sel.length, 'files'), bytes: fmtBytes(bytes) }, ['items', 'bytes'])) : t('results.noneSelected'));
+  $('btn-app-remove').disabled = !sel.length || applyRunning() || !sc.app.removable || !!state.appBlocked;
+}
+
+function askAppRemove() {
+  const sc = state.appScan;
+  if (!sc) return;
+  const sel = appItems().filter((it) => state.appSel.has(it.id));
+  if (!sel.length) return;
+  const bundle = sel.find((it) => it.note === 'app');
+  const related = sel.filter((it) => it !== bundle);
+  const bytes = sel.reduce((n, it) => n + it.bytes, 0);
+  const name = sc.app.name;
+  $('ad-sum').textContent = bundle
+    ? t('apps.confirmQ', { name, n: num(related.length), files: plural(related.length, 'files'), bytes: fmtBytes(bytes) })
+    : t('apps.confirmFilesQ', { name, n: num(sel.length), files: plural(sel.length, 'files'), bytes: fmtBytes(bytes) });
+  const byCat = new Map();
+  for (const it of sel) {
+    const e = byCat.get(it.note) || { n: 0, bytes: 0 };
+    e.n++; e.bytes += it.bytes;
+    byCat.set(it.note, e);
+  }
+  $('ad-list').replaceChildren(...[...byCat].sort((x, y) => catIndex(x[0]) - catIndex(y[0])).map(([c, e]) =>
+    h('li', {}, h('span', {}, tn('confirm.line', { name: catName(c), items: plural(e.n, 'files') }, ['name'])), h('span', {}, fmtBytes(e.bytes)))));
+  $('ad-err').hidden = true;
+  $('ad-go').disabled = false;
+  if (!$('app-dlg').open) $('app-dlg').showModal();
+}
+
+async function startAppRemove() {
+  const sc = state.appScan;
+  if (!sc) return;
+  $('ad-go').disabled = true;
+  try {
+    const snap = await api('/api/apps/remove', { scanId: sc.scan.id, items: [...state.appSel] });
+    $('app-dlg').close();
+    applySnapshots(state.scan, snap);
+    scheduleJobs(400);
+  } catch (e) {
+    const d = e.data || {};
+    if (d.reason) { // the app is open now, or may not be removed: the column says so
+      $('app-dlg').close();
+      sc.app.removable = false;
+      sc.app.reason = d.reason;
+      markApp(sc.app.path, d.reason);
+      state.appBlocked = { app: sc.app, reason: d.reason };
+      renderApps(true);
+      renderAppList();
+      return;
+    }
+    $('ad-err').textContent = e.message;
+    $('ad-err').hidden = false;
+    $('ad-go').disabled = false;
+  }
+}
+
+// appResultTitle names the app in the result of a removal.
+function appResultTitle(a, s, ok) {
+  const name = state.appScan ? state.appScan.app.name : '';
+  if (a.status === 'cancelled' || !name) return '';
+  if (!ok) return t('apps.notRemoved', { name });
+  if (s.failed) return t('apps.removedPart', { name });
+  const bundleGone = (a.results || []).some((r) => r.path === state.appScan.app.path && r.action !== 'failed');
+  return bundleGone ? t('apps.removed', { name }) : '';
+}
+
+// finishAppApplied puts the removal and the app scan away: the right
+// column is clear again and the list has been read anew already.
+async function finishAppApplied() {
+  const a = state.apply;
+  if (a && isAppApply(a)) { try { await api('/api/clean/dismiss', { id: a.id }); } catch { /* shown by api() */ } state.apply = null; }
+  if (state.appScan) { try { await api('/api/apps/scan/dismiss', { id: state.appScan.scan.id }); } catch { /* shown by api() */ } }
+  state.appScan = null;
+  state.appBlocked = null;
+  state.appPick = '';
+  state.appSel = new Set();
+  renderApps(true);
+  renderAppList();
+  renderClean(true);
+  renderModules();
+}
+
+$('app-search').addEventListener('input', renderAppList);
+$('btn-apps-refresh').addEventListener('click', () => loadApps(true));
+$('btn-app-remove').addEventListener('click', askAppRemove);
+$('ad-go').addEventListener('click', startAppRemove);
+$('btn-app-done').addEventListener('click', finishAppApplied);
+
 // ── history ─────────────────────────────────────────────────────────────
 
 async function loadHistory() {
@@ -1620,6 +2068,7 @@ async function loadHistory() {
     const ico = icon(op.kind === 'empty-trash' ? 'trash' : tone === 'ok' ? 'check' : 'alert', tone);
     let what;
     if (op.kind === 'empty-trash') what = t('trash.emptied', { bytes: fmtBytes(op.bytes) });
+    else if (op.kind === 'uninstall') what = t('history.uninstalled', { app: op.app || (op.modules || [])[0] || '', files: plural(op.items, 'files'), bytes: fmtBytes(op.bytes) });
     else {
       const parts = [];
       if (op.trashed) parts.push(t('history.toTrash', { bytes: fmtBytes(op.bytes) }));
@@ -1627,7 +2076,7 @@ async function loadHistory() {
       what = t('history.cleaned', { modules: plural((op.modules || []).length, 'modules'), what: parts.length ? parts.join(' · ') : t('history.nothingRemoved') });
     }
     const mods = (op.modules || []).map((id) => modName(modById(id) || { id, name: id })).join(', ');
-    let detail = plural(op.items, 'items') + ' · ' + fmtBytes(op.bytes);
+    let detail = plural(op.items, op.kind === 'uninstall' ? 'files' : 'items') + ' · ' + fmtBytes(op.bytes);
     if (op.failed) detail = t('history.failedPart', { items: plural(op.failed, 'items') }) + detail;
     if (mods) detail += ' · ' + mods;
     const li = h('li', {});
@@ -1681,6 +2130,7 @@ function renderSettings() {
     sel.value = v;
   }
   $('set-memoryAlerts').checked = d.memoryAlerts !== false;
+  $('set-watchNetwork').checked = d.watchNetwork !== false;
   const mbi = d.menuBarItems || {};
   for (const cb of document.querySelectorAll('#mbi-list input[data-mbi]')) cb.checked = !!(mbi[cb.dataset.mbi] ?? (cb.dataset.mbi === 'storage'));
   const perm = d.permanent || {};
@@ -1716,7 +2166,7 @@ async function saveSetting(fields) {
   }
   if ('language' in fields) applyLanguage(); // renders every screen again
   else renderSettings(); // show what was really saved
-  if ('diskWarn' in fields || 'diskBad' in fields) pollStatus();
+  if ('diskWarn' in fields || 'diskBad' in fields || 'watchNetwork' in fields) pollStatus();
   if ('liveSec' in fields) live.reset(); // the engine forgot its history too
 }
 
@@ -1724,6 +2174,7 @@ for (const key of SETTING_SELECTS) {
   $('set-' + key).addEventListener('change', (e) => saveSetting({ [key]: STRING_SETTINGS.includes(key) ? e.target.value : Number(e.target.value) }));
 }
 $('set-memoryAlerts').addEventListener('change', (e) => saveSetting({ memoryAlerts: e.target.checked }));
+$('set-watchNetwork').addEventListener('change', (e) => saveSetting({ watchNetwork: e.target.checked }));
 for (const cb of document.querySelectorAll('#mbi-list input[data-mbi]')) cb.addEventListener('change', (e) => saveSetting({ menuBarItems: { [cb.dataset.mbi]: e.target.checked } }));
 $('set-login').addEventListener('change', (e) => native && native.setLoginItem(e.target.checked));
 $('set-autoUpdate').addEventListener('change', (e) => native && native.setAutoUpdate && native.setAutoUpdate(e.target.checked));
@@ -1745,18 +2196,22 @@ function applyLanguage() {
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
   for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  for (const el of document.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = t(el.dataset.i18nPlaceholder);
   fillSettingSelects();
   setTitle();
   renderStatus();
   renderStatusBar();
   renderModules();
   renderClean(true);
+  renderApps(true);
+  renderAppList();
   renderSettings();
   renderLive();
   if (state.screen === 'history') loadHistory();
   if (updates.state) renderUpdatePill(updates.state);
   if ($('update-dlg').open) renderUpdateDialog();
   if ($('confirm-dlg').open) askApply();
+  if ($('app-dlg').open) askAppRemove();
 }
 
 // ── dialogs: close buttons, click outside ───────────────────────────────
@@ -1932,6 +2387,7 @@ applyLanguage(); // the saved language (the engine's hint on <html>) until the s
   storeReady = true;
   applyLanguage();
   await loadModules();
+  await loadAppScan(); // the app chosen before a reload, so its removal (if running) is shown
   await pollJobs();     // a scan or cleanup already running (page reload) is picked up again
   await pollStatus();
   renderClean(true);

@@ -161,7 +161,7 @@ func TestKeepDarwinMount(t *testing.T) {
 		{"/Volumes/com.apple.TimeMachine.localsnapshots", "apfs", mntRdonly, false},
 		{"/Volumes/.timemachine/ABC/2024", "apfs", mntRdonly, false},
 		{"/Volumes/Snap", "apfs", mntSnapshot, false},
-		{"/Volumes/Share", "smbfs", 0, false},
+		{"/Volumes/Share", "smbfs", 0, true}, // v0.3: network shares under /Volumes are shown
 		{"/Volumes/Nested/Deeper", "apfs", 0, false},
 		{"/private/var/vm", "apfs", 0, false},
 	}
@@ -219,5 +219,143 @@ func TestPct(t *testing.T) {
 		if got := Pct(c.used, c.total); got != c.want {
 			t.Errorf("Pct(%d,%d) = %d, want %d", c.used, c.total, got, c.want)
 		}
+	}
+}
+
+func TestKeepDarwinMountNetwork(t *testing.T) {
+	cases := []struct {
+		point, fstype string
+		keep          bool
+		kind          string
+	}{
+		{"/Volumes/Share", "smbfs", true, KindNetwork},
+		{"/Volumes/nas", "nfs", true, KindNetwork},
+		{"/Volumes/Old Server", "afpfs", true, KindNetwork},
+		{"/Volumes/dav", "webdav", true, KindNetwork},
+		{"/Volumes/External SSD", "apfs", true, KindExternal},
+		{"/", "apfs", true, KindSystem},
+		{"/private/tmp/share", "smbfs", false, ""},   // not under /Volumes
+		{"/Volumes/.hidden", "smbfs", false, ""},     // hidden name
+		{"/Volumes/Nested/Deeper", "nfs", false, ""}, // not directly under /Volumes
+		{"/System/Volumes/Data/home", "autofs", false, ""},
+		{"/Volumes/x", "nullfs", false, ""},
+		{"/Volumes/y", "lifs", false, ""},
+	}
+	for _, c := range cases {
+		if got := KeepDarwinMount(c.point, c.fstype, 0); got != c.keep {
+			t.Errorf("KeepDarwinMount(%q,%q) = %v, want %v", c.point, c.fstype, got, c.keep)
+		}
+		if !c.keep {
+			continue
+		}
+		if got := DarwinMountKind(c.point, c.fstype); got != c.kind {
+			t.Errorf("DarwinMountKind(%q,%q) = %q, want %q", c.point, c.fstype, got, c.kind)
+		}
+	}
+	for _, fs := range []string{"smbfs", "nfs", "afpfs", "webdav"} {
+		if !IsNetworkFS(fs) {
+			t.Errorf("IsNetworkFS(%q) = false", fs)
+		}
+	}
+	if IsNetworkFS("apfs") || IsNetworkFS("exfat") {
+		t.Error("local filesystems counted as network")
+	}
+}
+
+func TestNetworkSource(t *testing.T) {
+	for from, want := range map[string]string{
+		"//user@nas/share":                     "nas/share",
+		"//nas/share":                          "nas/share",
+		"//DOMAIN;user@nas/share":              "nas/share",
+		"smb://user@nas._smb._tcp.local/Media": "nas._smb._tcp.local/Media",
+		"nas:/export/share":                    "nas:/export/share",
+		"https://user@dav.example.com/remote":  "dav.example.com/remote",
+		"afp_0TQ3Pb0001":                       "afp_0TQ3Pb0001",
+		"  //nas/share \n":                     "nas/share",
+		"":                                     "",
+	} {
+		if got := NetworkSource(from); got != want {
+			t.Errorf("NetworkSource(%q) = %q, want %q", from, got, want)
+		}
+	}
+}
+
+// A network volume takes its sizes from the mount listing and is never
+// measured with statfs; a local one is measured with statfs.
+func TestDarwinDisksNetworkSkipsStatfs(t *testing.T) {
+	mounts := []MountInfo{
+		{Point: "/", FSType: "apfs", From: "/dev/disk3s1s1", Flags: mntRdonly | mntSnapshot, Blocks: 1, Bavail: 1, Bsize: 4096},
+		{Point: "/dev", FSType: "devfs", From: "devfs"},
+		{Point: "/System/Volumes/Data", FSType: "apfs", From: "/dev/disk3s5", Blocks: 9, Bavail: 9, Bsize: 4096},
+		{Point: "/Volumes/Share", FSType: "smbfs", From: "//me@nas/Share", Blocks: 1000, Bavail: 250, Bsize: 1024},
+		{Point: "/Volumes/External SSD", FSType: "apfs", From: "/dev/disk5s1", Blocks: 5, Bavail: 5, Bsize: 4096},
+		{Point: "/Volumes/nfs", FSType: "nfs", From: "nas:/export", Blocks: 2000, Bavail: 1500, Bsize: 512},
+	}
+	var statted []string
+	statfs := func(point string) (MountSize, error) {
+		statted = append(statted, point)
+		switch point {
+		case "/":
+			return MountSize{Blocks: 1000, Bavail: 100, Bsize: 4096}, nil
+		case "/Volumes/External SSD":
+			return MountSize{Blocks: 500, Bavail: 400, Bsize: 4096}, nil
+		}
+		return MountSize{}, errFake
+	}
+	disks, err := DarwinDisks(mounts, "Macintosh HD", statfs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(statted) != 2 || statted[0] != "/" || statted[1] != "/Volumes/External SSD" {
+		t.Fatalf("statfs called for %v, want only the local volumes", statted)
+	}
+	want := []Disk{
+		{Name: "Macintosh HD", Path: "/", Kind: KindSystem, Total: 1000 * 4096, Free: 100 * 4096, Used: 900 * 4096, Connected: true},
+		{Name: "External SSD", Path: "/Volumes/External SSD", Kind: KindExternal, Total: 500 * 4096, Free: 400 * 4096, Used: 100 * 4096, Connected: true},
+		{Name: "Share", Path: "/Volumes/Share", Kind: KindNetwork, Total: 1000 * 1024, Free: 250 * 1024, Used: 750 * 1024, Source: "nas/Share", Connected: true},
+		{Name: "nfs", Path: "/Volumes/nfs", Kind: KindNetwork, Total: 2000 * 512, Free: 1500 * 512, Used: 500 * 512, Source: "nas:/export", Connected: true},
+	}
+	if len(disks) != len(want) {
+		t.Fatalf("got %+v\nwant %+v", disks, want)
+	}
+	for i := range want {
+		if disks[i] != want[i] {
+			t.Errorf("disk %d:\n got %+v\nwant %+v", i, disks[i], want[i])
+		}
+	}
+	// A failing statfs drops that disk only and is reported.
+	disks, err = DarwinDisks(mounts[:1], "Macintosh HD", func(string) (MountSize, error) { return MountSize{}, errFake })
+	if err == nil || len(disks) != 0 {
+		t.Errorf("failing statfs: %v %+v", err, disks)
+	}
+}
+
+func TestLinuxDisksNetwork(t *testing.T) {
+	entries := ParseProcMounts(procMountsFixture + "//nas/share /mnt/nas cifs rw,relatime 0 0\nnas:/export /mnt/export nfs4 rw 0 0\nme@host:/data /mnt/ssh fuse.sshfs rw 0 0\n")
+	var statted []string
+	disks, err := LinuxDisks(entries, func(point string) (MountSize, error) {
+		statted = append(statted, point)
+		return MountSize{Blocks: 100, Bavail: 40, Bsize: 1024}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(disks) != 5 {
+		t.Fatalf("disks: %+v", disks)
+	}
+	if d := disks[2]; d.Kind != KindNetwork || d.Path != "/mnt/nas" || d.Source != "nas/share" || !d.Connected || d.Total != 100*1024 || d.Used != 60*1024 {
+		t.Errorf("cifs: %+v", d)
+	}
+	if d := disks[3]; d.Kind != KindNetwork || d.Source != "nas:/export" {
+		t.Errorf("nfs4: %+v", d)
+	}
+	if d := disks[4]; d.Kind != KindNetwork || d.Source != "host:/data" {
+		t.Errorf("sshfs: %+v", d)
+	}
+	if disks[0].Kind != KindSystem || disks[1].Kind != KindExternal || !disks[0].Connected {
+		t.Errorf("local: %+v", disks[:2])
+	}
+	if len(statted) != 5 {
+		t.Errorf("statfs on Linux measures every kept mount: %v", statted)
 	}
 }

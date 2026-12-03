@@ -81,6 +81,10 @@ body:not(.native) .native-only { display: none !important; }
 .t-disks li[data-level="warn"] .d-name .ico { color: var(--warn); }
 .t-disks li[data-level="bad"] .d-name .ico { color: var(--bad); }
 .t-disks li[data-level="ok"] .d-name .ico { color: var(--ok); }
+.t-disks .d-name > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.t-disks .d-tag { flex: none; font-size: 9.5px; font-weight: 600; letter-spacing: .04em; line-height: 14px; color: var(--faint); padding: 0 5px; border-radius: 999px; box-shadow: 0 0 0 1px var(--line) inset; }
+.t-disks li.off .d-name > span:first-of-type, .t-disks li.off .d-pct, .t-disks li.off .bar { opacity: .55; } /* the figures; the NAS tag and the status line keep their contrast */
+.t-disks li.off .d-name .ico { color: var(--faint); }
 .t-disks .d-pct { font-weight: 600; }
 .t-disks .d-sub { grid-column: 1 / -1; color: var(--faint); font-size: 11px; }
 .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: #303030; overflow: hidden; margin-top: 3px; }

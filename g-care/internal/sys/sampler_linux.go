@@ -55,31 +55,16 @@ func (s *linuxSampler) disks() ([]Disk, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mounts: %w", err)
 	}
-	var disks []Disk
-	var errs []error
-	for _, m := range FilterLinuxMounts(ParseProcMounts(string(raw))) {
-		var st unix.Statfs_t
-		if err := unix.Statfs(m.Point, &st); err != nil {
-			errs = append(errs, fmt.Errorf("statfs %s: %w", m.Point, err))
-			continue
-		}
-		bs := uint64(st.Bsize)
-		d := Disk{
-			Name:  diskName(m.Point, "System"),
-			Path:  m.Point,
-			Kind:  KindExternal,
-			Total: st.Blocks * bs,
-			Free:  st.Bavail * bs,
-		}
-		if m.Point == "/" {
-			d.Kind = KindSystem
-		}
-		if d.Total >= d.Free {
-			d.Used = d.Total - d.Free
-		}
-		disks = append(disks, d)
+	return LinuxDisks(ParseProcMounts(string(raw)), linuxStatfs)
+}
+
+// linuxStatfs is the statfs hook of LinuxDisks.
+func linuxStatfs(point string) (MountSize, error) {
+	var st unix.Statfs_t
+	if err := unix.Statfs(point, &st); err != nil {
+		return MountSize{}, err
 	}
-	return disks, errors.Join(errs...)
+	return MountSize{Blocks: st.Blocks, Bavail: st.Bavail, Bsize: uint64(st.Bsize)}, nil
 }
 
 func (s *linuxSampler) memory() (Memory, error) {
@@ -143,7 +128,12 @@ func platformProbe(w io.Writer) error {
 	pr("/proc/self/mounts", "", err)
 	if err == nil {
 		for _, m := range ParseProcMounts(string(raw)) {
-			fmt.Fprintf(w, "  mount %-40s %-10s keep=%v\n", m.Point, m.FSType, KeepLinuxMount(m.Point, m.FSType))
+			keep := KeepLinuxMount(m.Point, m.FSType)
+			kind := ""
+			if keep {
+				kind = LinuxMountKind(m.Point, m.FSType)
+			}
+			fmt.Fprintf(w, "  mount %-40s %-10s from=%s keep=%v kind=%s\n", m.Point, m.FSType, m.Device, keep, kind)
 		}
 	}
 	pr("runtime.NumCPU", runtime.NumCPU(), nil)

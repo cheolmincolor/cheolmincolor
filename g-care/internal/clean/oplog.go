@@ -13,6 +13,7 @@ import (
 const (
 	OpClean      = "clean"
 	OpEmptyTrash = "empty-trash"
+	OpUninstall  = "uninstall" // an app and its files; Modules holds the bundle id, App the name
 )
 
 const (
@@ -24,8 +25,9 @@ const (
 type Operation struct {
 	ID      string    `json:"id"`
 	At      time.Time `json:"at"`
-	Kind    string    `json:"kind"` // clean or empty-trash
+	Kind    string    `json:"kind"` // clean, empty-trash or uninstall
 	Modules []string  `json:"modules"`
+	App     string    `json:"app,omitempty"` // uninstall: the app's name (older entries have none)
 	Items   int       `json:"items"`
 	Bytes   int64     `json:"bytes"` // bytes trashed or deleted
 	Trashed int       `json:"trashed"`

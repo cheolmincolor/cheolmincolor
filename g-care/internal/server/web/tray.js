@@ -63,6 +63,12 @@ const STRINGS = {
     'pressureOK': 'normal',
     'ofTotal': '{used} of {total}',
     'free': '{n} free',
+    'nas': 'NAS',
+    'notConnected': 'Not connected · last seen {ago}',
+    'ago.s': '{n} s ago',
+    'ago.min': '{n} min ago',
+    'ago.h': '{n} h ago',
+    'ago.d': '{n} d ago',
     'uptime': 'Uptime',
     'lastClean': 'Last cleanup',
     'noneYet': 'None yet',
@@ -104,6 +110,12 @@ const STRINGS = {
     'pressureOK': '정상',
     'ofTotal': '{total} 중 {used}',
     'free': '{n} 남음',
+    'nas': 'NAS',
+    'notConnected': '연결 안 됨 · 마지막 확인 {ago}',
+    'ago.s': '{n}초 전',
+    'ago.min': '{n}분 전',
+    'ago.h': '{n}시간 전',
+    'ago.d': '{n}일 전',
     'uptime': '가동 시간',
     'lastClean': '마지막 정리',
     'noneYet': '아직 없음',
@@ -159,6 +171,15 @@ function fmtMin(min) {
   return min >= 60 ? t('uptime.hm', { h: Math.floor(min / 60), m: min % 60 }) : t('uptime.m', { m: min });
 }
 
+// "12 s ago", "3 d ago": when a network volume was last seen mounted
+function fmtAgo(iso) {
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return t('ago.s', { n: s });
+  if (s < 3600) return t('ago.min', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('ago.h', { n: Math.floor(s / 3600) });
+  return t('ago.d', { n: Math.floor(s / 86400) });
+}
+
 function fmtUptime(sec) {
   sec = Math.max(0, Math.round(sec));
   const d = Math.floor(sec / 86400), hh = Math.floor((sec % 86400) / 3600), mm = Math.floor((sec % 3600) / 60);
@@ -204,11 +225,13 @@ function render(st) {
   }
 
   const disks = (st.disks || []).map((d) => {
-    const li = h('li', { 'data-level': d.level },
-      h('span', { class: 'd-name', title: d.path }, icon(levelIcon(d.level)), h('span', {}, d.name)),
+    // a network volume carries the NAS tag; one not mounted now is dimmed
+    const net = d.kind === 'network', off = net && d.connected === false;
+    const li = h('li', { 'data-level': d.level, class: off ? 'off' : null },
+      h('span', { class: 'd-name', title: d.source ? d.path + ' · ' + d.source : d.path }, icon(off ? 'clock' : levelIcon(d.level)), h('span', {}, d.name), net ? h('span', { class: 'd-tag' }, t('nas')) : null),
       h('span', { class: 'd-pct' }, d.pct + '%'),
       h('div', { class: 'bar' }, h('div', { class: 'fill' })),
-      h('span', { class: 'd-sub' }, t('ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }) + ' · ' + t('free', { n: fmtBytes(d.free) })));
+      h('span', { class: 'd-sub' }, off ? t('notConnected', { ago: d.lastSeen ? fmtAgo(d.lastSeen) : '—' }) : t('ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }) + ' · ' + t('free', { n: fmtBytes(d.free) })));
     li.querySelector('.fill').style.width = Math.max(0, Math.min(100, d.pct)) + '%';
     return li;
   });

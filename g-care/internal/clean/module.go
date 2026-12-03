@@ -10,7 +10,9 @@
 //     right before it is moved, and must still be what the scan saw
 //     (same kind, modification time and size). Symbolic links are never
 //     followed, neither at the path itself nor anywhere between it and
-//     the home folder;
+//     the home folder. The one path ever touched outside the home folder
+//     is the .app bundle an uninstall snapshot (NewSnapshotForApp) names
+//     in its App field, and only as a whole, plain .app folder;
 //   - a permission error is never fatal: it is counted and the scan
 //     goes on.
 package clean
@@ -40,6 +42,12 @@ const (
 	ModTrash      = "trash"
 )
 
+// ModApp is the module id of an app uninstall: a snapshot built by
+// NewSnapshotForApp, never by StartScan, whose items are one .app bundle
+// and the files that belong to it. It is not in Modules(), so the Clean
+// screen never offers it, and it never allows a permanent delete.
+const ModApp = "app"
+
 // DefaultInstallerDays is how old a file in Downloads must be before the
 // installers module lists it, when Options.InstallerDays is 0.
 const DefaultInstallerDays = 30
@@ -58,12 +66,18 @@ func Modules() []Module {
 	return append([]Module(nil), modules...)
 }
 
-// ModuleByID finds a module.
+// appModule is the module of an uninstall snapshot (see ModApp).
+var appModule = Module{ID: ModApp, Name: "Apps", Description: "An app and the files it left in the Library folder."}
+
+// ModuleByID finds a module, ModApp included.
 func ModuleByID(id string) (Module, bool) {
 	for _, m := range modules {
 		if m.ID == id {
 			return m, true
 		}
+	}
+	if id == ModApp {
+		return appModule, true
 	}
 	return Module{}, false
 }

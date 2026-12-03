@@ -70,6 +70,15 @@ type ScanSnapshot struct {
 	Modules   []ModuleResult `json:"modules"`
 	Denied    bool           `json:"denied"` // some folders could not be read: suggest Full Disk Access
 	Error     string         `json:"error,omitempty"`
+	App       AppInfo        `json:"app,omitzero"` // set only by NewSnapshotForApp
+}
+
+// AppInfo names the app an uninstall snapshot is about. Path is the one
+// item an apply may touch outside the home folder.
+type AppInfo struct {
+	Name string `json:"name"`
+	ID   string `json:"id"` // bundle id; "" if the app has none
+	Path string `json:"path"`
 }
 
 // Scan is a running or finished scan.
@@ -98,6 +107,95 @@ func newID() string {
 func ItemID(scanID, path string) string {
 	sum := sha256.Sum256([]byte(scanID + "\x00" + path))
 	return hex.EncodeToString(sum[:8])
+}
+
+// NewSnapshotForApp builds a finished snapshot for an app uninstall, so
+// StartApply can be reused as it is: one ModuleResult with id ModApp
+// named after the app, whose items are the given paths (the .app bundle
+// at app.Path and the files found for it under home). The caller has
+// measured the items; Bytes, Files and Safe are kept, Kind and Modified
+// are read from disk when missing, ID and Module are set here. Every
+// path must be clean and absolute; the bundle must be a directory
+// named *.app, and everything else must lie inside home. A related
+// item that is protected for another reason (a protected system cache
+// named like the app, a link, a path under a link) is left out of the
+// snapshot and named in the module's Errors, so one such file does not
+// stop the whole scan. Nothing is moved: that is StartApply's job,
+// which checks each item again.
+func NewSnapshotForApp(home string, app AppInfo, items []Item, now func() time.Time) (ScanSnapshot, error) {
+	if now == nil {
+		now = time.Now
+	}
+	home = filepath.Clean(home)
+	if !filepath.IsAbs(home) {
+		return ScanSnapshot{}, errors.New("the home folder is not an absolute path")
+	}
+	if app.Name == "" || app.Path == "" {
+		return ScanSnapshot{}, errors.New("the app has no name or path")
+	}
+	if why := appBundleReason(app.Path); why != "" {
+		return ScanSnapshot{}, errors.New(app.Path + ": " + why)
+	}
+	id := newID()
+	res := ModuleResult{ID: ModApp, Name: app.Name, Items: []Item{}}
+	seen := map[string]bool{}
+	hasBundle := false
+	for _, it := range items {
+		if seen[it.Path] {
+			continue
+		}
+		seen[it.Path] = true
+		if it.Path == app.Path {
+			hasBundle = true
+		} else if why := ProtectReason(home, it.Path); why != "" {
+			if why == "outside the home folder" || why == "not a clean absolute path" {
+				return ScanSnapshot{}, errors.New(it.Path + ": " + why) // never a path the engine found: refuse the whole snapshot
+			}
+			res.Errors = append(res.Errors, it.Path+": "+why)
+			continue
+		}
+		if it.Kind == "" || it.Modified.IsZero() {
+			info, err := os.Lstat(it.Path)
+			if err != nil {
+				return ScanSnapshot{}, err
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				return ScanSnapshot{}, errors.New(it.Path + ": symbolic link")
+			}
+			it.Kind = "file"
+			if info.IsDir() {
+				it.Kind = "dir"
+			}
+			it.Modified = info.ModTime()
+			if it.Kind == "file" && it.Bytes == 0 {
+				it.Bytes = info.Size()
+			}
+			if it.Files == 0 {
+				it.Files = 1
+			}
+		}
+		it.ID = ItemID(id, it.Path)
+		it.Module = ModApp
+		if it.Name == "" {
+			it.Name = filepath.Base(it.Path)
+		}
+		res.Items = append(res.Items, it)
+		res.Bytes += it.Bytes
+	}
+	if !hasBundle {
+		return ScanSnapshot{}, errors.New("the app bundle is not among the items")
+	}
+	t := now()
+	return ScanSnapshot{
+		Status:    StatusDone,
+		ID:        id,
+		Home:      home,
+		StartedAt: t,
+		EndedAt:   t,
+		Progress:  Progress{ModulesDone: 1, ModulesTotal: 1, Items: len(res.Items), Bytes: res.Bytes},
+		Modules:   []ModuleResult{res},
+		App:       app,
+	}, nil
 }
 
 // StartScan measures the given modules (all DefaultOn ones if moduleIDs

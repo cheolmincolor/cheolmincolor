@@ -1,5 +1,4 @@
-- Monitor: a new screen with live CPU usage (user/system), memory detail (app, wired, compressed, swap), network down/up, disk read/write, battery (when present) and the top 12 processes, refreshed every 2 seconds (1–10 s in Settings) with the last 5 minutes graphed in grey.
-- Menu bar: each item (storage, CPU, memory, network, disk I/O, battery) can be shown on its own next to the icon; any of them opens the same popover, which now carries CPU and memory sparklines, network, disk I/O and battery and sizes itself to its content.
-- Dashboard: the CPU card shows the current usage; load stays as the secondary figure.
-- Settings: refresh interval and menu bar items; the old menu bar choice is now "Storage item shows".
-- Engine: `/api/live`; the resident readers (top, iostat, vm_stat) stop with the engine; `-probe` prints one live sample too.
+- Apps: a new screen that uninstalls an app together with what it left in ~/Library (support files, caches, preferences, containers, logs, saved state, login items), matched exactly by bundle id or name, previewed first and moved to the Trash. Running apps, macOS apps, G-Care itself and apps on external volumes are refused.
+- NAS: network volumes mounted under /Volumes (SMB, NFS, AFP, WebDAV) are shown on the dashboard and in the popover with a "NAS" tag and get the same alerts; a disconnected share stays as a dimmed card with its last reading until you forget it. Settings > Watch network volumes.
+- Menu bar: all six items are on by default (existing settings are migrated once); each item has its own icon.
+- New app icon (a gauge) and menu bar icons.
