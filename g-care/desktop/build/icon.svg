@@ -14,9 +14,21 @@
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
   <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#3a3a3f" stroke-width="3"/>
-  <!-- the original, behind -->
-  <rect x="262" y="214" width="392" height="476" rx="84" fill="none" stroke="#7a7a80" stroke-width="40"/>
-  <!-- the verified copy, in front -->
-  <rect x="370" y="334" width="392" height="476" rx="84" fill="url(#front)" filter="url(#shadow)"/>
-  <path d="M470 584l72 72 128-138" fill="none" stroke="#18181a" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the dial face: a light half-disc with a rounded hub bump at the bottom -->
+  <g fill="url(#front)" filter="url(#shadow)">
+    <path d="M212 640a300 300 0 0 1 600 0z"/>
+    <circle cx="512" cy="640" r="66"/>
+  </g>
+  <!-- tick marks around the rim -->
+  <g stroke="#7a7a80" stroke-width="22" stroke-linecap="round" fill="none">
+    <path d="M296.1 561.4l-37.6-13.7"/>
+    <path d="M380.1 451.6l-22.9-32.8"/>
+    <path d="M512 410v-40"/>
+    <path d="M643.9 451.6l22.9-32.8"/>
+    <path d="M727.9 561.4l37.6-13.7"/>
+  </g>
+  <!-- the needle, pointing at about 2 o'clock, and its hub -->
+  <path d="M512 640l220.8-127.5" fill="none" stroke="#18181a" stroke-width="44" stroke-linecap="round"/>
+  <circle cx="512" cy="640" r="40" fill="#18181a"/>
+  <circle cx="512" cy="640" r="12" fill="#d6d6da"/>
 </svg>
