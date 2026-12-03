@@ -5,9 +5,8 @@
 # To release: raise the version in g-save/desktop/package.json, describe the
 # changes in g-save/desktop/RELEASE_NOTES.md, commit and push. Nothing else.
 #
-# Signing: G-Save shares G-Copy's update key (repository secret
-# GCOPY_UPDATE_KEY, matching g-save/desktop/update-key.pem). The manifest
-# names its app, so neither app accepts the other's updates.
+# Needs one repository secret, GSAVE_UPDATE_KEY: the private signing key
+# (the whole PEM text) that matches g-save/desktop/update-key.pem.
 
 name: G-Save
 
@@ -138,7 +137,7 @@ jobs:
       - name: Write and sign the update manifest
         if: env.SKIP != '1'
         env:
-          GSAVE_UPDATE_KEY: ${{ secrets.GCOPY_UPDATE_KEY }}
+          GSAVE_UPDATE_KEY: ${{ secrets.GSAVE_UPDATE_KEY }}
         run: node make-release.mjs dist "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" RELEASE_NOTES.md
 
       - name: Publish

@@ -43,7 +43,7 @@ bash package.sh        # dist/ 에 Mac용 zip 두 개 (Apple Silicon, Intel)
 ## 릴리스
 
 `g-save/desktop/package.json`의 버전을 올리고 `RELEASE_NOTES.md`에 바뀐 점을 적은 뒤 커밋·푸시합니다.
-GitHub Actions가 Mac에서 빌드·테스트하고 릴리스를 올립니다. 업데이트 서명 키는 G-Copy와 같은 `GCOPY_UPDATE_KEY`를 씁니다.
+GitHub Actions가 Mac에서 빌드·테스트하고 릴리스를 올립니다. 업데이트 서명에는 저장소 시크릿 `GSAVE_UPDATE_KEY`(`desktop/update-key.pem`과 짝인 개인 키)가 필요합니다.
 
 ## 구성
 

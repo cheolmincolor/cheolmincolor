@@ -49,7 +49,7 @@ for (const name of fs.readdirSync(dist)) {
 if (!Object.keys(files).length) { console.error('No G-Save zips found in ' + dist); process.exit(1); }
 
 const manifest = {
-  app: 'G-Save', // the app checks this: the signing key is shared with G-Copy
+  app: 'G-Save', // the app checks this, so a manifest for another app is never installed
   version,
   date: new Date().toISOString(),
   notes: notesFile ? fs.readFileSync(notesFile, 'utf8').trim() : '',
