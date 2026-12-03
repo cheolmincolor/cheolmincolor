@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; script-src 'self'">
+<title>G-Save</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topbar">
+  <span class="appname">G-Save</span>
+  <span class="appdesc">YouTube 영상을 고른 화질로 저장합니다</span>
+  <span class="spacer"></span>
+  <button class="btn small update-note" id="update-note" type="button" hidden>
+    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="#5B8CFF"/></svg>
+    <span id="update-note-text">새 버전</span>
+  </button>
+  <span class="copyright">© GRAY ZONE</span>
+</header>
+
+<main class="main">
+  <section class="block">
+    <label class="caps" for="url">영상 주소</label>
+    <form class="row" id="url-form" autocomplete="off">
+      <input id="url" class="field" type="text" placeholder="YouTube 주소를 붙여 넣으세요" spellcheck="false">
+      <button class="btn" id="load" type="submit">불러오기</button>
+    </form>
+    <div class="problem" id="probe-error" role="alert" hidden>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#FF6B6B" stroke-width="1.6" role="img" aria-label="오류"><path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/></svg>
+      <p id="probe-error-text"></p>
+    </div>
+  </section>
+
+  <section class="block video" id="video" hidden>
+    <div class="video-head">
+      <h1 id="v-title"></h1>
+      <span class="muted" id="v-meta"></span>
+    </div>
+    <div class="caps">화질</div>
+    <div class="choices" id="qualities" role="radiogroup" aria-label="화질"></div>
+    <div class="note" id="no-ffmpeg" hidden>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#F2B84B" stroke-width="1.6" role="img" aria-label="주의"><path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/></svg>
+      <span>영상과 소리를 합치는 도구가 없어 720p보다 높은 화질은 받을 수 없습니다. G-Save를 다시 설치하세요.</span>
+    </div>
+    <div class="save-row">
+      <div class="folder">
+        <span class="caps">저장 폴더</span>
+        <span class="path" id="folder"></span>
+        <button class="btn small" id="pick-folder" type="button">바꾸기</button>
+      </div>
+      <button class="btn primary" id="save" type="button">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7l3.5 3.5L11.5 7M3 13.5h10"/></svg>
+        저장
+      </button>
+    </div>
+  </section>
+
+  <section class="block list">
+    <div class="list-head">
+      <span class="caps">저장 목록</span>
+      <span class="spacer"></span>
+      <button class="btn small" id="open-folder" type="button">저장 폴더 열기</button>
+      <button class="btn small" id="clear" type="button">끝난 항목 지우기</button>
+    </div>
+    <table>
+      <colgroup><col class="c-icon"><col><col class="c-q"><col class="c-prog"><col class="c-state"><col class="c-act"></colgroup>
+      <thead><tr><th><span class="sr">상태 아이콘</span></th><th>영상</th><th class="num">화질</th><th>진행</th><th>상태</th><th><span class="sr">동작</span></th></tr></thead>
+      <tbody id="jobs"></tbody>
+    </table>
+    <p class="empty" id="empty">아직 저장한 영상이 없습니다. 위에 주소를 넣고 ‘불러오기’를 누르세요.</p>
+  </section>
+</main>
+
+<footer class="statusbar">
+  <span class="now" id="now">준비됨</span>
+  <span class="hint" id="hint">주소를 붙여 넣으면 받을 수 있는 화질이 나옵니다.</span>
+  <span class="right" id="counts"></span>
+</footer>
+
+<div class="overlay" id="update-dialog" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="u-title">
+    <div class="dialog-head">
+      <span id="u-icon"></span>
+      <h2 id="u-title">업데이트</h2>
+      <span class="spacer"></span>
+      <span class="copyright">© GRAY ZONE</span>
+    </div>
+    <p class="u-text" id="u-text"></p>
+    <pre class="u-notes" id="u-notes" hidden></pre>
+    <div class="prog" id="u-prog" hidden><div class="bar"><i id="u-bar"></i></div><span class="pct" id="u-pct"></span></div>
+    <div class="dialog-foot">
+      <button class="btn" id="u-later" type="button">닫기</button>
+      <button class="btn primary" id="u-action" type="button" hidden></button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

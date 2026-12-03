@@ -1,42 +1,59 @@
 # G-Save
 
-유튜브 영상을 **원하는 화질로** 받는 간단한 데스크톱 앱입니다.
+YouTube 영상을 **원하는 화질로** 저장하는 GRAY ZONE 앱입니다.
 
-주소 넣기 → **화질 불러오기** → 화질 고르기 → **다운로드**
+주소 붙여 넣기 → 화질 고르기 → **저장**
 
-## 준비 (Mac, 처음 한 번)
+- 받을 수 있는 화질(2160p, 1080p, 720p …)을 영상마다 보여 줍니다.
+- 여러 영상을 넣으면 저장 목록에서 차례로 받습니다. 진행률, 취소, 다시 시도를 할 수 있습니다.
+- 다운로드 도구(yt-dlp)와 영상·소리를 합치는 도구(ffmpeg)가 앱 안에 들어 있어서 따로 설치할 것이 없습니다.
+- 시작할 때마다 업데이트를 확인하고, 새 버전이 있으면 알려 줍니다.
 
-```sh
-brew install python-tk ffmpeg deno
-pip3 install "yt-dlp[default]"
-```
+## 설치
 
-- `yt-dlp`: 실제로 영상을 받는 도구
-- `deno`: 요즘 유튜브는 이게 있어야 영상을 내려줍니다
-- `ffmpeg`: 1080p 이상을 받을 때 영상과 음성을 합칩니다 (없으면 보통 720p 이하만 받을 수 있음)
+zip을 풀고 `G-Save.app`을 응용 프로그램 폴더로 옮긴 뒤 실행합니다.
 
-## 실행
+| Mac 종류 | 받을 파일 |
+|---|---|
+| Apple Silicon (M1 이후) | `G-Save-버전-mac-arm64.zip` |
+| Intel | `G-Save-버전-mac-x64.zip` |
 
-```sh
-python3 g_save.py
-```
+처음 열 때 "확인되지 않은 개발자" 경고가 나오면 **시스템 설정 > 개인정보 보호 및 보안 > 그래도 열기**를 누릅니다.
+Apple 개발자 계정으로 공증하지 않은 앱이라서 나오는 경고입니다.
 
-파일은 기본으로 `다운로드` 폴더에 `제목 [1080p].mp4` 형식으로 저장됩니다.
+## 받지 못할 때
 
-## 문제가 생기면
+YouTube는 자주 바뀝니다. 영상을 받지 못하면 먼저 G-Save를 최신 버전으로 업데이트하세요.
+새 버전에는 그때의 최신 yt-dlp가 들어갑니다.
 
-유튜브가 바뀌어서 받지 못하면, 먼저 yt-dlp를 최신으로 올립니다.
+## 직접 만들기
 
-```sh
-pip3 install -U "yt-dlp[default]"
-```
-
-## 테스트
+Node.js, curl, zip이 필요합니다. Linux와 macOS에서 됩니다.
 
 ```sh
-pip3 install pytest
-python3 -m pytest
+cd g-save/desktop
+npm ci
+npm test               # 단위 테스트
+npm start              # 개발 실행 (시스템의 yt-dlp, ffmpeg 사용)
+bash package.sh        # dist/ 에 Mac용 zip 두 개 (Apple Silicon, Intel)
 ```
+
+`npm start`로 실행할 때는 PATH에 `yt-dlp`가 있어야 합니다(`ffmpeg`는 있으면 씀).
+
+## 릴리스
+
+`g-save/desktop/package.json`의 버전을 올리고 `RELEASE_NOTES.md`에 바뀐 점을 적은 뒤 커밋·푸시합니다.
+GitHub Actions가 Mac에서 빌드·테스트하고 릴리스를 올립니다. 업데이트 서명 키는 G-Copy와 같은 `GCOPY_UPDATE_KEY`를 씁니다.
+
+## 구성
+
+| 파일 | 하는 일 |
+|---|---|
+| `desktop/main.js` | 앱 본체: 런치 화면 단계, 저장 목록(한 번에 하나씩), 업데이트 |
+| `desktop/downloader.js` | yt-dlp 실행: 화질 목록, 저장, 진행률, 오류 문구 |
+| `desktop/index.html`, `app.js`, `app.css` | 메인 화면 (GRAY ZONE 디자인 규칙) |
+| `desktop/launch.js`, `splash.*` | GRAY ZONE 런치 화면 (존 I) |
+| `desktop/updater.js`, `make-release.mjs` | 서명된 자동 업데이트 (G-Copy와 같은 방식) |
 
 ## 주의
 

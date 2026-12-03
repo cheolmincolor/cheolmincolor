@@ -1,0 +1,316 @@
+'use strict';
+// G-Save main window. It shows what the app tells it and passes on what
+// the person picks; the downloading itself happens in the app (main.js).
+
+const api = window.gsave;
+const $ = (id) => document.getElementById(id);
+const BEST = 0; // "최고 화질"
+
+const SVG = 'http://www.w3.org/2000/svg';
+function icon(kind) {
+  const s = document.createElementNS(SVG, 'svg');
+  s.setAttribute('width', kind === 'error' ? '18' : '16');
+  s.setAttribute('height', kind === 'error' ? '18' : '16');
+  s.setAttribute('viewBox', '0 0 16 16');
+  s.setAttribute('role', 'img');
+  const draw = {
+    done: ['완료', 'none', '#42D392', '<path d="M3 8.5l3.2 3.2L13 4.8" stroke-linecap="round" stroke-linejoin="round"/>'],
+    error: ['오류', 'none', '#FF6B6B', '<path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/>'],
+    caution: ['주의', 'none', '#F2B84B', '<path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/>'],
+    running: ['받는 중', 'none', '#E8E8E8', '<path d="M8 2.5v8M4.8 7.6L8 10.8l3.2-3.2M3.5 13.5h9" stroke-linecap="round" stroke-linejoin="round"/>'],
+    waiting: ['대기', 'none', '#9A9A9A', '<circle cx="8" cy="8" r="4.5"/>'],
+    cancelled: ['취소', 'none', '#9A9A9A', '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round"/>'],
+    new: ['새 버전', '#5B8CFF', 'none', '<circle cx="8" cy="8" r="4"/>'],
+  }[kind];
+  s.setAttribute('aria-label', draw[0]);
+  s.setAttribute('fill', draw[1]);
+  s.setAttribute('stroke', draw[2]);
+  s.setAttribute('stroke-width', '1.6');
+  s.innerHTML = draw[3];
+  return s;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function duration(sec) {
+  sec = Math.round(sec || 0);
+  if (!sec) return '';
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+
+function speedText(bps) {
+  if (!bps) return '';
+  if (bps >= 1 << 20) return (bps / (1 << 20)).toFixed(1) + ' MB/s';
+  return Math.round(bps / 1024) + ' KB/s';
+}
+
+// ── state ────────────────────────────────────────────────────────────────
+
+let info = { folder: '', quality: 1080, hasFfmpeg: true };
+let video = null;     // what the last link holds
+let chosen = BEST;
+let jobs = [];
+let probing = false;
+
+function setStatus(now, hint) {
+  $('now').textContent = now;
+  $('hint').textContent = hint || '';
+}
+
+// ── 1. the link ──────────────────────────────────────────────────────────
+
+async function load() {
+  const url = $('url').value.trim();
+  $('probe-error').hidden = true;
+  if (!url) { $('url').focus(); return; }
+  probing = true;
+  $('load').disabled = true;
+  $('load').textContent = '불러오는 중…';
+  setStatus('영상 정보를 불러오는 중…', 'YouTube에서 제목과 화질을 받아 옵니다.');
+  const res = await api.probe(url);
+  probing = false;
+  $('load').disabled = false;
+  $('load').textContent = '불러오기';
+  if (res.error) {
+    video = null;
+    $('video').hidden = true;
+    $('probe-error-text').textContent = res.error;
+    $('probe-error').hidden = false;
+    setStatus('영상을 불러오지 못했습니다.', '주소를 확인하고 다시 ‘불러오기’를 누르세요.');
+    return;
+  }
+  video = { ...res, url };
+  showVideo();
+  setStatus('화질을 고르세요.', '‘저장’을 누르면 저장 폴더에 받습니다.');
+}
+
+function showVideo() {
+  $('v-title').textContent = video.title || video.url;
+  $('v-title').title = video.title || '';
+  $('v-meta').textContent = [video.channel, duration(video.duration)].filter(Boolean).join(' · ');
+  // the last quality used, or the nearest one below it
+  const pref = info.quality || BEST;
+  chosen = pref === BEST ? BEST : (video.heights.find((h) => h <= pref) || BEST);
+  const box = $('qualities');
+  box.textContent = '';
+  for (const h of [BEST, ...video.heights]) {
+    const b = el('button', 'choice', h === BEST ? '최고 화질' : h + 'p');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.dataset.h = String(h);
+    b.addEventListener('click', () => { chosen = h; markChoice(); });
+    box.append(b);
+  }
+  markChoice();
+  $('no-ffmpeg').hidden = info.hasFfmpeg || !video.heights.some((h) => h > 720);
+  $('video').hidden = false;
+}
+
+function markChoice() {
+  for (const b of $('qualities').children) b.setAttribute('aria-checked', String(Number(b.dataset.h) === chosen));
+}
+
+// Arrow keys move the choice, as in any radio group.
+$('qualities').addEventListener('keydown', (e) => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  const list = [...$('qualities').children];
+  let i = list.findIndex((b) => Number(b.dataset.h) === chosen);
+  i = Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)));
+  chosen = Number(list[i].dataset.h);
+  markChoice();
+  list[i].focus();
+});
+
+$('url-form').addEventListener('submit', (e) => { e.preventDefault(); if (!probing) load(); });
+// Pasting a link loads it straight away.
+$('url').addEventListener('paste', () => setTimeout(() => { if (!probing && /^https?:\/\//.test($('url').value.trim())) load(); }, 0));
+
+$('save').addEventListener('click', async () => {
+  if (!video) return;
+  await api.add({ url: video.url, title: video.title, channel: video.channel, height: chosen });
+  info.quality = chosen;
+  $('video').hidden = true;
+  $('url').value = '';
+  video = null;
+  $('url').focus();
+});
+
+$('pick-folder').addEventListener('click', async () => {
+  const f = await api.pickFolder();
+  if (f) { info.folder = f; showFolder(); }
+});
+$('open-folder').addEventListener('click', () => api.openFolder());
+$('clear').addEventListener('click', () => api.clearFinished());
+
+function showFolder() { $('folder').textContent = info.folder; $('folder').title = info.folder; }
+
+// ── 2. the list ──────────────────────────────────────────────────────────
+
+const STATE = {
+  waiting: '대기',
+  cancelled: '취소함',
+  done: '저장함',
+  failed: '오류 — 저장 실패',
+};
+const STAGE = {
+  picture: '받는 중 — 영상',
+  sound: '받는 중 — 소리',
+  downloading: '받는 중',
+  merging: '영상과 소리를 합치는 중',
+  finishing: '마무리하는 중',
+};
+
+function renderJobs(list) {
+  jobs = list;
+  const body = $('jobs');
+  body.textContent = '';
+  for (const j of [...list].reverse()) { // newest first
+    const failed = j.state === 'failed';
+    const tr = el('tr', failed ? 'error top' : '');
+    const kind = { done: 'done', failed: 'error', downloading: 'running', waiting: 'waiting', cancelled: 'cancelled' }[j.state];
+    const ic = el('td', 'icon'); ic.append(icon(kind)); tr.append(ic);
+
+    const name = el('td');
+    name.append(el('span', 'fname', j.title || j.url));
+    name.append(el('span', 'sub', j.file || j.folder));
+    name.title = j.title || j.url;
+    tr.append(name);
+
+    tr.append(el('td', 'num' + (j.state === 'done' ? ' muted' : ''), j.height ? j.height + 'p' : '최고'));
+
+    const pct = Math.round((j.fraction || 0) * 100);
+    const prog = el('td');
+    const p = el('div', 'prog'); const bar = el('div', 'bar' + (j.state === 'done' ? ' done' : '')); const fill = el('i');
+    fill.style.width = pct + '%';
+    bar.append(fill); p.append(bar, el('span', 'pct', pct + '%')); prog.append(p);
+    tr.append(prog);
+
+    let state = j.state === 'downloading' ? (STAGE[j.stage] || '받는 중') : STATE[j.state];
+    if (j.state === 'downloading' && j.speed && (j.stage === 'picture' || j.stage === 'sound' || j.stage === 'downloading')) state += ' · ' + speedText(j.speed);
+    tr.append(el('td', 'state' + (j.state === 'done' || j.state === 'cancelled' ? ' muted' : ''), state));
+
+    const act = el('td', 'act');
+    const button = (label, action) => {
+      const b = el('button', 'btn small', label); b.type = 'button';
+      b.addEventListener('click', () => api.job(j.id, action));
+      act.append(b);
+    };
+    if (j.state === 'downloading' || j.state === 'waiting') button('취소', 'cancel');
+    if (j.state === 'done') button('Finder에서 보기', 'reveal');
+    if (j.state === 'cancelled') button('다시 받기', 'retry');
+    tr.append(act);
+    body.append(tr);
+
+    if (failed) {
+      const d = el('tr', 'error detail');
+      d.append(el('td'));
+      const td = el('td'); td.colSpan = 4;
+      td.append(el('span', '', j.error || '영상을 받지 못했습니다.'));
+      d.append(td);
+      const a = el('td', 'act');
+      const retry = el('button', 'btn small', '다시 시도'); retry.type = 'button';
+      retry.addEventListener('click', () => api.job(j.id, 'retry'));
+      a.append(retry);
+      d.append(a);
+      body.append(d);
+    }
+  }
+  $('empty').hidden = list.length > 0;
+  $('clear').disabled = !list.some((j) => j.state === 'done' || j.state === 'cancelled');
+
+  const count = (s) => list.filter((j) => j.state === s).length;
+  const parts = [];
+  if (count('waiting')) parts.push('대기 ' + count('waiting'));
+  if (count('done')) parts.push('저장 ' + count('done'));
+  if (count('failed')) parts.push('오류 ' + count('failed'));
+  $('counts').textContent = parts.join(' · ');
+
+  if (probing || video) return; // the link part is talking
+  const cur = list.find((j) => j.state === 'downloading');
+  if (cur) setStatus((STAGE[cur.stage] || '받는 중') + ' — ' + Math.round(cur.fraction * 100) + '%', count('waiting') ? '다음 영상 ' + count('waiting') + '개가 기다립니다.' : '다른 주소를 넣어 이어서 받을 수 있습니다.');
+  else if (count('failed')) setStatus('저장하지 못한 영상이 있습니다.', '목록의 ‘다시 시도’를 누르면 다시 받습니다.');
+  else if (count('done')) setStatus('모두 저장했습니다.', '‘Finder에서 보기’를 누르면 저장한 파일이 보입니다.');
+  else setStatus('준비됨', '주소를 붙여 넣으면 받을 수 있는 화질이 나옵니다.');
+}
+
+api.onJobs(renderJobs);
+
+// ── 3. updates ───────────────────────────────────────────────────────────
+
+let update = {};
+let dialogOpen = false;
+let shownFor = '';   // the version the dialog opened by itself for
+
+function renderUpdate(s) {
+  update = s || {};
+  const has = ['available', 'downloading', 'ready'].includes(update.status);
+  $('update-note').hidden = !has;
+  if (has) $('update-note-text').textContent = '새 버전 ' + update.version;
+  // A new version opens the dialog by itself, once.
+  if (has && update.version !== shownFor && !jobs.some((j) => j.state === 'downloading')) { shownFor = update.version; openDialog(); }
+  if (dialogOpen) drawDialog();
+}
+
+function drawDialog() {
+  const s = update;
+  const ic = $('u-icon'); ic.textContent = '';
+  const act = $('u-action');
+  act.hidden = true;
+  $('u-prog').hidden = true;
+  $('u-notes').hidden = true;
+  let title = '업데이트', text = '';
+  if (s.status === 'checking') { text = '새 버전이 있는지 확인하는 중…'; }
+  else if (s.status === 'uptodate') { ic.append(icon('done')); title = '최신 버전입니다'; text = 'G-Save ' + (s.current || '') + '이 가장 새 버전입니다.'; }
+  else if (s.status === 'error' || s.status === 'unavailable') { ic.append(icon('caution')); title = '업데이트를 확인하지 못했습니다'; text = s.message || ''; }
+  else if (['available', 'downloading', 'ready'].includes(s.status)) {
+    ic.append(icon('new'));
+    title = '새 버전 ' + s.version;
+    if (s.notes) { $('u-notes').textContent = s.notes; $('u-notes').hidden = false; }
+    if (s.status === 'available') { text = '지금 버전은 ' + (s.current || '') + '입니다. ‘받기’를 누르면 새 버전을 받습니다.'; act.textContent = '받기'; act.hidden = false; act.onclick = () => api.downloadUpdate().then(renderUpdate); }
+    if (s.status === 'downloading') {
+      text = '새 버전을 받는 중입니다. 받는 동안 G-Save를 그대로 쓸 수 있습니다.';
+      const pct = Math.round((s.progress || 0) * 100);
+      $('u-bar').style.width = pct + '%'; $('u-pct').textContent = pct + '%'; $('u-prog').hidden = false;
+    }
+    if (s.status === 'ready') {
+      text = jobs.some((j) => j.state === 'downloading' || j.state === 'waiting')
+        ? '새 버전을 받았습니다. 영상을 다 받은 뒤에 ‘다시 시작해서 업데이트’를 누르세요.'
+        : '새 버전을 받았습니다. ‘다시 시작해서 업데이트’를 누르면 G-Save가 다시 열립니다.';
+      act.textContent = '다시 시작해서 업데이트'; act.hidden = false;
+      act.onclick = async () => { const r = await api.installUpdate(); if (r && r.message) $('u-text').textContent = r.message; };
+    }
+  }
+  $('u-title').textContent = title;
+  $('u-text').textContent = text;
+  $('u-later').textContent = act.hidden ? '닫기' : '나중에';
+}
+
+function openDialog() { dialogOpen = true; $('update-dialog').hidden = false; drawDialog(); $('u-later').focus(); }
+function closeDialog() { dialogOpen = false; $('update-dialog').hidden = true; }
+
+$('u-later').addEventListener('click', closeDialog);
+$('update-note').addEventListener('click', openDialog);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialogOpen) closeDialog(); });
+api.onUpdate(renderUpdate);
+api.onCheckRequest(async () => {
+  openDialog();
+  if (['available', 'downloading', 'ready'].includes(update.status)) return;
+  renderUpdate({ ...update, status: 'checking' });
+  renderUpdate(await api.checkUpdate());
+});
+
+// ── start ────────────────────────────────────────────────────────────────
+
+(async () => {
+  info = await api.info();
+  showFolder();
+  renderJobs([]);
+  renderUpdate(await api.getUpdate());
+  $('url').focus();
+})();

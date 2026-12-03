@@ -1,0 +1,61 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const d = require('../downloader');
+
+test('listHeights: picture heights only, highest first, no repeats', () => {
+  const info = { formats: [
+    { height: 360, vcodec: 'avc1' }, { height: 1080, vcodec: 'vp9' }, { height: 1080, vcodec: 'avc1' },
+    { height: null, vcodec: 'none' }, { height: 720, vcodec: 'none' },
+  ] };
+  assert.deepStrictEqual(d.listHeights(info), [1080, 360]);
+  assert.deepStrictEqual(d.listHeights({}), []);
+});
+
+test('buildFormat: joins picture and sound with ffmpeg, single files without', () => {
+  assert.strictEqual(d.buildFormat(1080, true), 'bestvideo[height<=1080]+bestaudio/best[height<=1080]');
+  assert.strictEqual(d.buildFormat(null, true), 'bestvideo+bestaudio/best');
+  assert.strictEqual(d.buildFormat(720, false), 'best[height<=720][acodec!=none][vcodec!=none]/best[height<=720]');
+});
+
+test('parseLine: progress, chosen format, saved file and stages', () => {
+  const p = d.parseLine('GSAVE:{"d":50,"t":200,"e":null,"s":1000,"st":"downloading","f":"137","v":"avc1","tmp":"/x/a.part","file":"/x/a"}');
+  assert.strictEqual(p.type, 'progress');
+  assert.strictEqual(p.fraction, 0.25);
+  assert.strictEqual(p.audio, false);
+  assert.strictEqual(p.tmp, '/x/a.part');
+  const est = d.parseLine('GSAVE:{"d":50,"t":null,"e":100,"s":null,"st":"downloading","f":"140","v":"none","tmp":null,"file":null}');
+  assert.strictEqual(est.fraction, 0.5);
+  assert.strictEqual(est.audio, true);
+  assert.deepStrictEqual(d.parseLine('GSAVEFORMAT:137+140'), { type: 'format', streams: 2 });
+  assert.deepStrictEqual(d.parseLine('GSAVEFORMAT:18'), { type: 'format', streams: 1 });
+  assert.deepStrictEqual(d.parseLine('GSAVEFILE:/Users/a/제목 [1080p].mp4'), { type: 'file', path: '/Users/a/제목 [1080p].mp4' });
+  assert.deepStrictEqual(d.parseLine('[Merger] Merging formats into "x.mp4"'), { type: 'stage', stage: 'merging' });
+  assert.strictEqual(d.parseLine('[youtube] abc: Downloading webpage'), null);
+  assert.strictEqual(d.parseLine('GSAVE:{broken'), null);
+});
+
+test('Progress: two streams add up, and never go back', () => {
+  const p = new d.Progress(2);
+  assert.strictEqual(p.update({ format: '137', fraction: 0.5 }).fraction, 0.25);
+  assert.strictEqual(p.update({ format: '137', fraction: 1 }).fraction, 0.5);
+  const s = p.update({ format: '140', fraction: 0.5 });
+  assert.strictEqual(s.fraction, 0.75);
+  assert.strictEqual(s.stream, 2);
+  assert.strictEqual(p.update({ format: '140', fraction: 0.1 }).fraction, 0.75);
+});
+
+test('errorText: one short line for known problems', () => {
+  assert.match(d.errorText('ERROR: [youtube] x: Private video. Sign in'), /비공개/);
+  assert.match(d.errorText("ERROR: Sign in to confirm you're not a bot"), /막았습니다/);
+  assert.match(d.errorText('ERROR: Unsupported URL: https://example.com'), /주소/);
+  assert.match(d.errorText('ERROR: [Errno 28] No space left on device'), /공간/);
+  assert.match(d.errorText('something else'), /받지 못했습니다/);
+});
+
+test('isVideoUrl', () => {
+  assert.ok(d.isVideoUrl('https://www.youtube.com/watch?v=abc'));
+  assert.ok(d.isVideoUrl('  https://youtu.be/abc  '));
+  assert.ok(!d.isVideoUrl('hello'));
+  assert.ok(!d.isVideoUrl('file:///etc/passwd'));
+});

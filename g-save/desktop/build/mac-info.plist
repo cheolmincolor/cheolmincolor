@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>G-Save는 고른 외장 디스크에 영상을 저장합니다.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>G-Save는 고른 네트워크 볼륨에 영상을 저장합니다.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>G-Save는 고른 폴더에 영상을 저장합니다.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>G-Save는 고른 폴더에 영상을 저장합니다.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>G-Save는 고른 폴더에 영상을 저장합니다.</string>
+  <key>NSHumanReadableCopyright</key>
+  <string></string>
+</dict>
+</plist>
