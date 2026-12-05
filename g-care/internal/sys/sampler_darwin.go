@@ -3,6 +3,7 @@
 package sys
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -276,6 +277,18 @@ func platformProbe(w io.Writer) error {
 		pr("NET_RT_IFLIST2 parsed", len(ifs), err)
 		for _, c := range ifs {
 			fmt.Fprintf(w, "  iface %-10s idx=%-3d in=%d out=%d keep=%v\n", c.Name, c.Index, c.IBytes, c.OBytes, KeepIface(c.Name))
+		}
+	}
+	// v0.5: the interfaces' friendly names and IPv4 addresses.
+	ctx, cancel := context.WithTimeout(context.Background(), portLabelsTimeout)
+	ports, err := runNetworksetup(ctx)
+	cancel()
+	pr("networksetup -listallhardwareports", "", err)
+	if err == nil {
+		labels := ParseHardwarePorts(ports)
+		addrs := ifaceAddrs()
+		for _, dev := range sortedKeys(labels) {
+			fmt.Fprintf(w, "  port %-10s %-28q ipv4=%q keep=%v\n", dev, labels[dev], addrs[dev], KeepIface(dev))
 		}
 	}
 	if err := probeLive(w); err != nil {

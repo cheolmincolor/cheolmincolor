@@ -17,10 +17,12 @@ import (
 
 // linuxLive is the Linux twin of the darwin live source, read from /proc
 // and /sys so the monitor works while developing and in CI. It cannot
-// give wired/compressed memory or memory pressure (left 0 / "normal").
+// give wired/compressed memory or memory pressure (left 0 / "normal"),
+// and an interface's label is its device name.
 type linuxLive struct {
 	readFile func(string) ([]byte, error)   // injectable for tests
 	readDir  func(string) ([]string, error) // names only
+	ifAddrs  func() map[string]string       // interface → first IPv4; nil: none
 	pageSize uint64
 	clkTck   float64
 
@@ -46,6 +48,7 @@ func newLinuxLive() *linuxLive {
 			}
 			return names, nil
 		},
+		ifAddrs:  ifaceAddrs,
 		pageSize: uint64(os.Getpagesize()),
 		clkTck:   100, // USER_HZ is 100 on every Linux Go supports
 	}
@@ -210,6 +213,11 @@ func (s *linuxLive) compute(prev, cur procSnapshot, totalDown, totalUp *uint64) 
 		}
 	}
 	sortIfaces(l.Network.Ifaces)
+	var addrs map[string]string
+	if s.ifAddrs != nil {
+		addrs = s.ifAddrs()
+	}
+	describeIfaces(l.Network.Ifaces, nil, addrs)
 	l.Network.TotalDown, l.Network.TotalUp = *totalDown, *totalUp
 
 	for _, name := range sortedKeys(cur.disk) {

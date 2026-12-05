@@ -33,6 +33,7 @@ type Settings struct {
 	WatchNetwork  bool            `json:"watchNetwork"`  // apply the disk thresholds to mounted network volumes
 	MenuBarGraphs bool            `json:"menuBarGraphs"` // v0.4: draw a mini graph in each menu bar item
 	MenuBarText   bool            `json:"menuBarText"`   // v0.4: show the value next to it (both off: icon only)
+	PopoverMode   string          `json:"popoverMode"`   // v0.5: what a menu bar item opens, "item" (that item) | "all" (the v0.4 popover)
 	Rev           int             `json:"rev"`           // settings file revision: see loadSettings
 }
 
@@ -59,6 +60,12 @@ var menuBarChoices = map[string]bool{"disk": true, "cpu": true, "memory": true, 
 // Language choices: "system" follows the macOS language.
 var languageChoices = map[string]bool{"system": true, "en": true, "ko": true}
 
+// Popover modes (v0.5): clicking a menu bar item opens that item's own
+// popover ("item", the default) or the whole v0.4 popover ("all").
+var popoverModeChoices = map[string]bool{"item": true, "all": true}
+
+const defaultPopoverMode = "item"
+
 // DefaultSettings are the shipped settings.
 func DefaultSettings() Settings {
 	s := Settings{
@@ -76,6 +83,7 @@ func DefaultSettings() Settings {
 		WatchNetwork:  sys.DefaultThresholds.WatchNetwork,
 		MenuBarGraphs: true,
 		MenuBarText:   true,
+		PopoverMode:   defaultPopoverMode,
 		Rev:           settingsRev,
 	}
 	for _, k := range menuBarItemKeys {
@@ -168,6 +176,8 @@ func (st Settings) validate() error {
 		return errors.New("The language must be system, en or ko")
 	case st.LiveSec < minLiveSec || st.LiveSec > maxLiveSec:
 		return errors.New("The live interval must be between 1 and 10 seconds")
+	case !popoverModeChoices[st.PopoverMode]:
+		return errors.New("The popover mode must be item or all")
 	}
 	return nil
 }
@@ -177,9 +187,11 @@ func (s *Server) settingsPath() string { return filepath.Join(s.configDir, "sett
 // loadSettings reads the settings file; a missing or broken file gives
 // the defaults, and a file from an older version keeps the defaults for
 // what it lacks. A file whose rev is below settingsRev is migrated (see
-// settingsRev) and saved back, so the migration runs once.
+// settingsRev) and saved back, so the migration runs once. A popoverMode
+// this version does not know (a newer version's, or an emptied one) reads
+// as "item" rather than throwing every other setting away.
 func (s *Server) loadSettings() Settings {
-	st := DefaultSettings() // a key the file lacks (menuBarGraphs/menuBarText before v0.4) keeps its default
+	st := DefaultSettings() // a key the file lacks (menuBarGraphs/menuBarText before v0.4, popoverMode before v0.5) keeps its default
 	data, err := os.ReadFile(s.settingsPath())
 	if err != nil {
 		return st
@@ -192,6 +204,9 @@ func (s *Server) loadSettings() Settings {
 	if st.Rev < 1 {
 		st.MenuBarItems = DefaultSettings().MenuBarItems
 		migrated = true
+	}
+	if !popoverModeChoices[st.PopoverMode] {
+		st.PopoverMode = defaultPopoverMode
 	}
 	st.normalize()
 	if st.validate() != nil {

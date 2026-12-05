@@ -143,7 +143,12 @@ func liveFixture(at time.Time) sys.Live {
 		Memory: sys.LiveMemory{Total: 17179869184, Used: 11811160064, App: 7516192768, Wired: 2147483648, Compressed: 2147483648,
 			Free: 5368709120, Pct: 69, Pressure: "normal", SwapIn: 12, SwapOut: 3},
 		Network: sys.LiveNetwork{Down: 1234567890, Up: 987654321, TotalDown: 123456789012, TotalUp: 98765432109,
-			Ifaces: []sys.Iface{{Name: "en0", Down: 1234567890, Up: 987654321}, {Name: "en1", Down: 0, Up: 0}, {Name: "en5", Down: 1, Up: 2}, {Name: "en6", Down: 3, Up: 4}}},
+			// v0.5: friendly names and addresses, as long as a Mac's get.
+			Ifaces: []sys.Iface{
+				{Name: "en0", Label: "Wi-Fi", Addr: "192.168.123.234", Down: 1234567890, Up: 987654321},
+				{Name: "en1", Label: "Ethernet", Addr: "172.16.100.200", Down: 0, Up: 0},
+				{Name: "en5", Label: "USB 10/100/1000 LAN", Addr: "169.254.123.45", Down: 1, Up: 2},
+				{Name: "en7", Label: "iPhone USB", Addr: "", Down: 3, Up: 4}}},
 		DiskIO: sys.LiveDiskIO{Read: 3221225472, Write: 2147483648,
 			Disks: []sys.DiskRate{{Name: "disk0", Read: 3221225472, Write: 2147483648}, {Name: "disk4", Read: 0, Write: 0}, {Name: "disk6", Read: 1, Write: 2}}},
 		Battery:   &sys.Battery{Pct: 87, Charging: true, Plugged: true, TimeToFullMin: 42, Cycles: 312, Health: 91, State: sys.BatteryCharging},
@@ -1133,6 +1138,7 @@ func TestLiveHistoryRingAndSize(t *testing.T) {
 	if len(body) > 2*1024 {
 		t.Errorf("live document without history is %d bytes, want <= 2048", len(body))
 	}
+	t.Logf("/api/live?history=0 document: %d bytes", len(body))
 }
 
 // The poll loop itself copies samples into the history while the engine runs.

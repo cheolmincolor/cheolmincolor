@@ -69,11 +69,16 @@ type LiveNetwork struct {
 	Ifaces    []Iface `json:"ifaces"`
 }
 
-// Iface is one network interface's rate in bytes per second.
+// Iface is one network interface's rate in bytes per second. Label is
+// its friendly name (v0.5: "Wi-Fi", "Thunderbolt Bridge" on a Mac; the
+// device name when there is none) and Addr its first IPv4 address, ""
+// when it has none.
 type Iface struct {
-	Name string `json:"name"`
-	Down uint64 `json:"down"`
-	Up   uint64 `json:"up"`
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Addr  string `json:"addr"`
+	Down  uint64 `json:"down"`
+	Up    uint64 `json:"up"`
 }
 
 // LiveDiskIO is disk throughput over the last interval in bytes per second.

@@ -401,6 +401,10 @@ const STRINGS = {
     'menuBar.cpu': 'CPU usage',
     'menuBar.memory': 'Memory used',
     'menuBar.none': 'None',
+    'settings.popoverMode': 'When you click a menu bar item, show',
+    'settings.popoverModeWhy': 'That item’s details under it, or every reading at once as in earlier versions.',
+    'popoverMode.item': 'That item only',
+    'popoverMode.all': 'Everything',
     'settings.login': 'Open G-Care at login',
     'settings.loginWhy': 'Starts quietly in the menu bar.',
     'settings.cleaning': 'Cleaning',
@@ -813,6 +817,10 @@ const STRINGS = {
     'menuBar.cpu': 'CPU 사용률',
     'menuBar.memory': '메모리 사용량',
     'menuBar.none': '없음',
+    'settings.popoverMode': '항목을 누르면 보여 줄 내용',
+    'settings.popoverModeWhy': '그 항목의 세부 정보만 항목 아래에 보여 주거나, 이전 버전처럼 모든 측정값을 한꺼번에 보여 줍니다.',
+    'popoverMode.item': '그 항목만',
+    'popoverMode.all': '전체',
     'settings.login': '로그인 시 실행',
     'settings.loginWhy': '메뉴 막대에서 조용히 시작합니다.',
     'settings.cleaning': '정리',
@@ -2534,20 +2542,23 @@ function fillSettingSelects() {
   fillSelect($('set-diskBad'), [55, 60, 65, 70, 75, 80, 85, 90, 95, 99], (v) => t('settings.pctUsed', { n: v }));
   fillSelect($('set-sampleSec'), [15, 30, 60, 120, 300, 600], (v) => v < 60 ? plural(v, 'seconds') : plural(v / 60, 'minutes'));
   fillSelect($('set-menuBar'), ['disk', 'cpu', 'memory', 'none'], (v) => t('menuBar.' + v));
+  fillSelect($('set-popoverMode'), ['item', 'all'], (v) => t('popoverMode.' + v));
   fillSelect($('set-liveSec'), [1, 2, 3, 5, 10], (v) => plural(v, 'seconds'));
   fillSelect($('set-installerDays'), [7, 14, 30, 60, 90, 180, 365], (v) => v === 365 ? t('n.oneYear') : plural(v, 'days'));
   fillSelect($('set-language'), ['system', 'en', 'ko'], (v) => t('lang.' + v));
 }
 
-const SETTING_SELECTS = ['language', 'diskWarn', 'diskBad', 'sampleSec', 'liveSec', 'installerDays', 'menuBar'];
+const SETTING_SELECTS = ['language', 'diskWarn', 'diskBad', 'sampleSec', 'liveSec', 'installerDays', 'menuBar', 'popoverMode'];
 const MENU_BAR_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
-const STRING_SETTINGS = ['language', 'menuBar'];
+const STRING_SETTINGS = ['language', 'menuBar', 'popoverMode'];
+// a setting an older engine does not send shows its default (v0.5: popoverMode)
+const SETTING_DEFAULTS = { popoverMode: 'item' };
 
 function renderSettings() {
   const d = store.data;
   for (const key of SETTING_SELECTS) {
     const sel = $('set-' + key);
-    const v = String(d[key] ?? '');
+    const v = String(d[key] ?? SETTING_DEFAULTS[key] ?? '');
     if (![...sel.options].some((o) => o.value === v) && v !== '') sel.append(h('option', { value: v }, key === 'sampleSec' || key === 'liveSec' ? plural(Number(v), 'seconds') : key === 'installerDays' ? plural(Number(v), 'days') : STRING_SETTINGS.includes(key) ? v : t('settings.pctUsed', { n: v })));
     sel.value = v;
   }

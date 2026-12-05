@@ -1,10 +1,13 @@
-/* G-Care menu bar popover (v0.4, iStat-style dropdown): 320 wide, 420–680
+/* G-Care menu bar popover (v0.4, iStat-style dropdown): 320 wide, 260–680
    high. tray.js measures its content after each render and the shell
    (desktop/main.js, POPOVER_MIN_H / POPOVER_MAX_H) sizes the window to it
    within those bounds; the body fills the window and scrolls only if the
    content is taller than 680 (the spacing is set so that a MacBook with a
    battery and three volumes still fits). The same greys as the main window; colour
-   only in the graphs (graph.js), legend dots and bar fills. */
+   only in the graphs (graph.js), legend dots and bar fills.
+   v0.5: one item's own popover (body[data-mode] = cpu, memory, network,
+   diskio, battery or storage; the i-* rules at the end); "all" is the
+   v0.4 popover as it was. */
 
 :root {
   --bg: #121212;
@@ -33,7 +36,7 @@
 [hidden] { display: none !important; }
 html { background: var(--bg); color-scheme: dark; }
 body {
-  margin: 0; width: 320px; height: 100vh; min-height: 420px; max-height: 680px; overflow: hidden;
+  margin: 0; width: 320px; height: 100vh; min-height: 260px; max-height: 680px; overflow: hidden;
   display: flex; flex-direction: column;
   font: 400 12.5px/1.4 var(--font); color: var(--text); background: var(--bg);
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
@@ -175,4 +178,83 @@ body.mem-tight #t-procs-sec { display: none; }
 .btn.primary:hover { background: #FFFFFF; border-color: #FFFFFF; }
 .btn:disabled { opacity: .32; cursor: not-allowed; }
 .gz-mark { align-self: flex-end; font-size: 11px; font-weight: 500; letter-spacing: .14em; color: #8A8A8A; white-space: nowrap; }
+
+/* ── v0.5 item popovers ──────────────────────────────────────────────────
+   The head: the item's icon and name (and a short note on the right),
+   then its current figure in large type. */
+.i-head { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 9px 14px 8px; border-bottom: 1px solid var(--line); }
+.i-title { display: flex; align-items: center; gap: 7px; min-width: 0; height: 18px; }
+.i-ico { width: 16px; height: 16px; color: var(--muted); }
+.i-title h1 { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.i-note { margin-left: auto; min-width: 0; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.i-big { display: flex; align-items: baseline; gap: 6px; min-width: 0; height: 30px; font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 30px; white-space: nowrap; }
+.i-big small { min-width: 0; font-size: 11.5px; font-weight: 450; color: var(--muted); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+/* network and disk I/O: two rates side by side, each with its arrow tile */
+.i-big .i-rate { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 18px; letter-spacing: -.01em; }
+.i-big .i-rate b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.i-big .arrow { display: inline-grid; place-items: center; width: 17px; height: 17px; flex: none; border-radius: 4px; background: var(--surface-3); color: var(--muted); font-size: 11px; line-height: 1; font-weight: 600; letter-spacing: 0; }
+
+.i-body { padding: 2px 14px 4px; }
+.i-mode { display: flex; flex-direction: column; min-width: 0; }
+.i-mode > :first-child { border-top: 0; }
+.i-mode > [hidden]:first-child + * { border-top: 0; } /* battery: "No battery" in place of the hidden first section */
+.i-mode .t-sec { gap: 4px; padding: 6px 0; }
+
+/* an item's graph: an 80px plot and the 5-minute ticks under it */
+.graph.i-graph { height: auto; margin: 0; }
+.i-legend { display: grid; gap: 1px 12px; font-size: 11px; line-height: 15px; color: var(--muted); }
+.i-legend.i-cols2 { grid-template-columns: 1fr 1fr; }
+.i-legend.i-cols3 { grid-template-columns: 1fr 1fr 1fr; }
+.i-legend li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.i-legend li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.i-legend li b { margin-left: auto; color: var(--text); font-weight: 600; white-space: nowrap; }
+.legend-dot.c0 { background: #303030; box-shadow: 0 0 0 1px #5E5E5E inset; } /* idle, available: the grey rest of the bar */
+.t-stack.i-stack { height: 7px; margin: 2px 0 1px; }
+
+/* the top processes in the cpu popover: eight rows, a little taller */
+.i-procs { gap: 1px; font-size: 11.5px; line-height: 16px; }
+.i-procs li { grid-template-columns: minmax(0, 1fr) 70px 46px; }
+
+/* tables: interfaces (name over device · IPv4 address, ↓, ↑) and disks (name, R, W) */
+.i-table { display: flex; flex-direction: column; min-width: 0; font-size: 11px; line-height: 15px; }
+.i-tr { display: grid; gap: 0 8px; align-items: center; min-width: 0; padding: 3px 0; }
+.i-tr > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.i-net .i-tr { grid-template-columns: minmax(0, 1fr) 60px 60px; gap: 0 6px; }
+.i-io .i-tr { grid-template-columns: minmax(0, 1fr) 70px 70px; }
+.i-tr > :nth-child(n+2) { text-align: right; }
+.i-th { padding: 0 0 2px; color: var(--faint); font-size: 10.5px; border-bottom: 1px solid var(--line); }
+.i-rows .i-tr + .i-tr { border-top: 1px solid #262626; }
+.i-tr .n-name { display: flex; flex-direction: column; }
+/* the friendly name has the first line to itself; the device name goes
+   with the address on the second ("en12 · 192.168.1.23") */
+.i-tr .n-label, .i-tr .d-nm { font-weight: 600; font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.i-tr .n-addr { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.i-tr .n-addr .n-dev, .i-tr .n-addr .none { color: var(--faint); }
+.i-tr .r { font-weight: 600; }
+.i-tr.idle .r { color: var(--muted); font-weight: 450; }
+
+/* battery: a full-width level bar, then four facts in two columns */
+.i-batbar { height: 8px; margin: 2px 0; }
+.i-bat .bar-fill { background: var(--g-ok); }
+.i-bat[data-level="warn"] .bar-fill { background: var(--g-warn); }
+.i-bat[data-level="bad"] .bar-fill { background: var(--g-bad); }
+.i-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; }
+.i-facts > div { display: flex; flex-direction: column; min-width: 0; }
+.i-facts dt { color: var(--faint); font-size: 10.5px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.i-facts dd { font-weight: 600; font-size: 12.5px; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* no battery: a quiet empty state, tall enough that the popover keeps its 260 minimum without a gap */
+.i-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 140px; color: var(--muted); font-size: 12.5px; }
+.i-none .ico { width: 18px; height: 18px; color: var(--faint); }
+
+/* storage: the last cleanup on one line, the alerts with their status icons */
+.t-facts.i-facts1 { grid-template-columns: 1fr; padding: 6px 0; }
+.i-alerts { display: flex; flex-direction: column; gap: 3px; font-size: 12px; line-height: 16px; }
+.i-alerts li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.i-alerts li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.i-alerts .ico { width: 13px; height: 13px; }
+.i-alerts li[data-level="ok"] .ico { color: var(--ok); }
+.i-alerts li[data-level="warn"] .ico { color: var(--warn); }
+.i-alerts li[data-level="bad"] .ico { color: var(--bad); }
+.i-alerts li[data-level="ok"] { color: var(--muted); }
+
 @media (prefers-reduced-motion: reduce) { .bar-fill, .t-stack .seg { transition: none; } }

@@ -6,6 +6,31 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+// The menu bar popover's page (tray.html) is the only one told which item
+// to show (v0.5 item popovers). TRAY_ITEMS are the menu bar items, the only
+// values of the 'tray-item' message (popover-state.js MENU_ITEMS, repeated
+// here because a sandboxed preload cannot load the shell's other files);
+// anything else is dropped. The full popover ("all") is never sent: the
+// shell loads tray.html without ?item= for it. TRAY_MODES adds 'all' for
+// what the page says it measured with its height.
+const TRAY_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
+const TRAY_MODES = [...TRAY_ITEMS, 'all'];
+let isPopover = false;
+try { isPopover = location.pathname === '/tray.html'; } catch { /* not a page */ }
+const popoverOnly = isPopover ? {
+  // The popover is to show another item (a click on another menu bar
+  // item): fn(item), item one of TRAY_ITEMS. The first item comes in the
+  // address (tray.html?item=<id>).
+  onTrayItem: (fn) => {
+    ipcRenderer.on('tray-item', (_e, item) => { if (typeof item === 'string' && TRAY_ITEMS.includes(item)) fn(item); });
+  },
+  // The shell showed (true) or hid (false) the popover: the page polls the
+  // engine only while it is on screen. Anything but a boolean is dropped.
+  onTrayVisible: (fn) => {
+    ipcRenderer.on('tray-visible', (_e, shown) => { if (typeof shown === 'boolean') fn(shown); });
+  },
+} : {};
+
 contextBridge.exposeInMainWorld('gcareNative', {
   platform: process.platform,
 
@@ -47,7 +72,13 @@ contextBridge.exposeInMainWorld('gcareNative', {
   // The popover's buttons: 'scan' | 'open' | 'quit'.
   trayAction: (name) => ipcRenderer.send('tray-action', String(name)),
 
-  // The popover's content height in CSS pixels, after each render: the
-  // shell sizes the window to it (420–560).
-  trayHeight: (h) => ipcRenderer.send('tray-height', Number(h)),
+  // The popover's content height in CSS pixels, after each render (and
+  // after a change of item): the shell sizes the window to it (260–680)
+  // and keeps it under the menu bar item it was opened from. `item` is what
+  // the page measured (one of TRAY_MODES; anything else is sent as null),
+  // so the shell can tell the answer to a change of item from a report of
+  // the item before.
+  trayHeight: (h, item) => ipcRenderer.send('tray-height', Number(h), typeof item === 'string' && TRAY_MODES.includes(item) ? item : null),
+
+  ...popoverOnly,
 });

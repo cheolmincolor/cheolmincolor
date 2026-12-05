@@ -210,6 +210,7 @@ func TestLinuxLiveCompute(t *testing.T) {
 	f.files["/sys/class/power_supply/BAT0/capacity"] = "66"
 	f.files["/sys/class/power_supply/BAT0/status"] = "Discharging"
 	s := newFakeLive(f)
+	s.ifAddrs = func() map[string]string { return map[string]string{"eth0": "10.0.2.15", "lo": "127.0.0.1"} }
 	prev := s.snapshot()
 	if len(prev.procs) != 2 || prev.cpu.User != 1000 || len(prev.net) != 1 || len(prev.disk) != 2 {
 		t.Fatalf("snapshot: procs=%d cpu=%+v net=%v disk=%v", len(prev.procs), prev.cpu, prev.net, prev.disk)
@@ -238,6 +239,10 @@ func TestLinuxLiveCompute(t *testing.T) {
 	// 2000 bytes down and 4000 up over ~2 s; lo and docker0 are skipped.
 	if len(l.Network.Ifaces) != 1 || l.Network.Ifaces[0].Name != "eth0" || l.Network.Down < 950 || l.Network.Down > 1050 || l.Network.Up < 1950 || l.Network.Up > 2050 {
 		t.Fatalf("network: %+v", l.Network)
+	}
+	// v0.5: on Linux the label is the device name; the address comes from ifAddrs.
+	if i := l.Network.Ifaces[0]; i.Label != "eth0" || i.Addr != "10.0.2.15" {
+		t.Fatalf("eth0 label/addr: %+v", i)
 	}
 	if l.Network.TotalDown != 2000 || l.Network.TotalUp != 4000 || td != 2000 || tu != 4000 {
 		t.Fatalf("totals: %+v", l.Network)

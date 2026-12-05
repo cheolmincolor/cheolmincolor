@@ -17,6 +17,7 @@ const { Updater } = require('./updater');
 const { Launch } = require('./launch');
 const strings = require('./strings');
 const graph = require('./graph');
+const popoverState = require('./popover-state');
 const pkg = require('./package.json');
 
 let engine = null;        // child process
@@ -26,7 +27,12 @@ let engineGone = null;    // resolves when the engine has exited
 let win = null;
 let popover = null;       // the menu bar popover window
 let popoverHiddenAt = 0;  // when it last hid (a click that hides it must not reopen it)
-let popoverTray = null;   // the menu bar item the popover was last opened under
+// The v0.5 item popovers (popover-state.js decides; see togglePopover):
+let popoverAnchor = null;     // the menu bar item ('cpu', ...) the popover is (or was last) under
+let popoverItem = null;       // what its page shows: a menu bar item or 'all'
+let popoverLoadedItem = null; // what the page was loaded with (tray.html?item=<id>; 'all': no ?item=)
+let popoverPageItem = null;   // what the page last said it shows (its height reports name it)
+let popoverMode = '';         // the popoverMode setting as last applied ('item' | 'all')
 // The menu bar items: one Tray per enabled entry of the menuBarItems
 // setting, keyed by item name ("storage" | "cpu" | ...), in the spec's
 // order (strings.MENU_BAR_ITEMS). `trayItems` is the order they were
@@ -86,11 +92,12 @@ function applyLanguage() {
   }
 }
 
-// The popover is 320 wide and, per the v0.4 spec, 420–680 high as its content
-// needs: tray.js reports the content height after each render ('tray-height')
-// and popoverH follows it within the bounds (tray.css has the same ones).
-const POPOVER_W = 320, POPOVER_MIN_H = 420, POPOVER_MAX_H = 680;
-let popoverH = POPOVER_MIN_H;
+// The popover is 320 wide and, per the v0.5 item popovers spec, 260–680
+// high as its content needs: tray.js reports the content height after each
+// render ('tray-height') and popoverH follows it within the bounds
+// (popover-state.clampHeight; tray.css has the same ones).
+const { POPOVER_W } = popoverState;
+let popoverH = popoverState.POPOVER_START_H;
 const DEFAULT_POLL_SEC = 60, MIN_POLL_SEC = 15, CLEAN_POLL_MS = 3000;
 const LIVE_MISSING_RETRY_MS = 60000; // /api/live answered 404 (an older engine): ask again this much later
 
@@ -168,10 +175,15 @@ function engineDied(code) {
 }
 
 // Both windows show the engine's pages and nothing else; other links go
-// to the browser.
+// to the browser. Neither is throttled while hidden: the main window keeps
+// up with the engine, and the popover draws a change of item while hidden,
+// so the window shows the new item and not, for a frame, the one before.
+// Unthrottled, a page's visibilityState stays 'visible' while its window
+// is hidden, so the popover's page is told instead ('tray-visible', see
+// tellPopoverShown) and polls the engine only while it is on screen.
 function webPreferences() {
   return {
-    backgroundThrottling: false, // the hidden window keeps up with the engine
+    backgroundThrottling: false,
     preload: path.join(__dirname, 'preload.js'),
     contextIsolation: true,
     nodeIntegration: false,
@@ -306,6 +318,7 @@ async function refreshSettings() {
     applyLanguage();
     syncTrays();       // the menu bar items follow the menuBarItems setting
     syncLivePolling(); // and /api/live is read only while one of them needs it
+    followPopoverMode(); // an open popover follows a change of popoverMode
   } catch (e) {
     if (!shuttingDown && !pollingStopped) console.log('[settings] ' + e.message);
   }
@@ -651,7 +664,7 @@ function makeTray(item) {
   const t = new Tray(trayIcon(item));
   trayImageKeys.set(item, 'icon');
   if (process.platform === 'darwin') {
-    t.on('click', () => togglePopover(t));
+    t.on('click', () => togglePopover(item));
     t.on('right-click', () => popTrayMenu(t));
   } else {
     t.setContextMenu(trayMenu()); // click events do not come on Linux: the menu is the way in
@@ -674,7 +687,7 @@ function destroyTrays() {
   trays.clear();
   trayImageKeys.clear();
   trayItems = [];
-  tray = popoverTray = null;
+  tray = null;
 }
 function syncTrays() {
   const wanted = wantedTrayItems();
@@ -685,8 +698,10 @@ function syncTrays() {
     for (const item of [...wanted].reverse()) trays.set(item, makeTray(item));
     trayItems = wanted.filter((k) => trays.has(k));
     tray = trays.get('storage') || trays.get(trayItems[0]) || null;
-    popoverTray = tray;
     updateTrays();
+    // An open popover is placed again under its item (made anew, maybe
+    // elsewhere in the bar), or closes when its item is gone.
+    if (popoverVisible()) applyPopover(popoverState.next(popoverNow(), { type: 'items', items: trayItems }));
   } catch (e) {
     console.log('[tray] ' + e.message); // no menu bar on this system
     destroyTrays();
@@ -712,8 +727,13 @@ function updateTrays() {
 
 // The popover: a small frameless window under the menu bar icon with the
 // engine's tray.html. It shares the main window's session (so the engine's
-// cookie), hides when it loses focus, and is made once and then reused.
-function createPopover() {
+// cookie), hides when it loses focus, and is made once and then reused:
+// the item popovers of v0.5 are the same window, told which item to show.
+// The load says it in the address (tray.html?item=<id>; the full popover,
+// "all", has no ?item=); after that the 'tray-item' message names one of
+// the 6 menu bar items, and going to "all" loads tray.html again
+// (showInPage).
+function createPopover(item) {
   popover = new BrowserWindow({
     width: POPOVER_W, height: popoverH,
     show: false, frame: false, resizable: false, movable: false,
@@ -725,65 +745,175 @@ function createPopover() {
   lockToEngine(popover);
   popover.setMenuBarVisibility(false);
   try { popover.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch { /* not everywhere */ }
-  popover.on('blur', hidePopover);
-  popover.on('closed', () => { popover = null; });
-  popover.loadURL(engineOrigin + '/tray.html'); // the main window's session cookie signs it in
+  popover.on('blur', () => applyPopover(popoverState.next(popoverNow(), { type: 'blur' })));
+  popover.on('closed', () => { popover = null; popoverItem = popoverLoadedItem = popoverPageItem = null; });
+  // A page loaded (again) is told whether it is on screen (a message sent
+  // while it loaded is lost), and, when its address names another item
+  // than the one it should show, the right one.
+  popover.webContents.on('did-finish-load', () => {
+    tellPopoverShown(popoverVisible());
+    if (popoverItem && popoverItem !== popoverLoadedItem) showInPage(popoverItem, true);
+  });
+  loadPopoverPage(popoverState.isPopoverItem(item) ? item : 'all');
 }
 
-// placePopover puts the popover under the given menu bar item (the one
-// that was clicked), or the one it was last under.
-function placePopover(t) {
-  const under = t && !t.isDestroyed() ? t : (popoverTray && !popoverTray.isDestroyed() ? popoverTray : tray);
-  popoverTray = under;
-  const b = under && !under.isDestroyed() ? under.getBounds() : { x: 0, y: 0, width: 0, height: 0 };
+// loadPopoverPage loads tray.html for an item (?item=<id>), or for the
+// full popover (no ?item=). The main window's session cookie signs it in.
+function loadPopoverPage(item) {
+  popoverItem = popoverLoadedItem = item;
+  popoverPageItem = null;
+  popover.loadURL(engineOrigin + '/tray.html' + popoverState.pageQuery(item));
+}
+
+// showInPage has the popover's page show another item. A menu bar item
+// goes by the 'tray-item' message, whose value is exactly one of storage |
+// cpu | memory | network | diskio | battery (checked here before it is
+// sent); the full popover ("all") by loading tray.html again without
+// ?item=. Either way the page reports its height, naming what it shows.
+// True when the page was told something new.
+function showInPage(item, again) {
+  if (!popoverState.isPopoverItem(item) || !popover || popover.isDestroyed()) return false;
+  if (item === popoverItem && !again) return false;
+  if (popoverState.isMenuItem(item)) {
+    popoverItem = item;
+    popover.webContents.send('tray-item', item);
+  } else loadPopoverPage(item);
+  return true;
+}
+
+// tellPopoverShown tells the popover's page whether it is on screen, so it
+// polls the engine only then (see webPreferences: its visibilityState
+// cannot say it). A boolean only.
+function tellPopoverShown(shown) {
+  if (!popover || popover.isDestroyed()) return;
+  popover.webContents.send('tray-visible', shown === true);
+}
+
+const popoverVisible = () => !!(popover && !popover.isDestroyed() && popover.isVisible());
+
+// popoverNow is what is on screen now, as popover-state.next reads it.
+function popoverNow() {
+  return { open: popoverVisible(), item: popoverItem, anchor: popoverAnchor, hiddenAt: popoverHiddenAt };
+}
+
+// anchorTray is the menu bar item the popover goes under: the one named,
+// else the storage item (or the first).
+function anchorTray(anchor) {
+  const t = anchor ? trays.get(anchor) : null;
+  if (t && !t.isDestroyed()) return t;
+  return tray && !tray.isDestroyed() ? tray : null;
+}
+
+// placePopover puts the popover under the menu bar item it belongs to now
+// (popoverAnchor: the one last clicked), at its current height.
+function placePopover() {
+  if (!popover || popover.isDestroyed()) return;
+  const under = anchorTray(popoverAnchor);
+  const b = under ? under.getBounds() : { x: 0, y: 0, width: 0, height: 0 };
   const display = displays.getDisplayNearestPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
-  const wa = display.workArea;
-  let x, y;
-  if (b.width || b.height) {
-    x = Math.round(b.x + b.width / 2 - POPOVER_W / 2);
-    // Below the icon when the bar is at the top (macOS), above it when it is at the bottom.
-    y = b.y + b.height / 2 < wa.y + wa.height / 2 ? Math.round(b.y + b.height + 4) : Math.round(b.y - popoverH - 4);
-  } else {
-    x = wa.x + wa.width - POPOVER_W - 8; // the bar did not say where the icon is
-    y = wa.y + 8;
-  }
-  x = Math.max(wa.x, Math.min(x, wa.x + wa.width - POPOVER_W));
-  y = Math.max(wa.y, Math.min(y, wa.y + wa.height - popoverH));
-  popover.setBounds({ x, y, width: POPOVER_W, height: popoverH });
+  popover.setBounds(popoverState.place(b, display.workArea, POPOVER_W, popoverH));
 }
 
-// The popover's page says how tall its content is after each render; the
-// window follows within the spec's 420–680 and, while on screen, is placed
-// again so it stays under its item (or above it, on a bar at the bottom).
-ipcMain.on('tray-height', (event, h) => {
-  if (!trusted(event)) return;
-  const n = Number(h);
-  if (!Number.isFinite(n)) return;
-  const next = Math.max(POPOVER_MIN_H, Math.min(POPOVER_MAX_H, Math.round(n)));
+// The popover's page says how tall its content is after each render (and
+// after a change of item), naming the item (or 'all') it measured; the
+// window follows within the spec's 260–680 and, while on screen, is placed
+// again so it stays under the item it was opened from (or above it, on a
+// bar at the bottom). Only the popover's own page sizes the popover, and
+// only a report of what it should show now: one of the item before (sent
+// before the page took a 'tray-item' in) neither sizes the window nor lets
+// an open waiting for the new item show it (popover-state.heightReport).
+let heightWaiters = [];
+ipcMain.on('tray-height', (event, h, item) => {
+  if (!trusted(event) || !popover || popover.isDestroyed() || event.sender !== popover.webContents) return;
+  const next = popoverState.clampHeight(h);
+  if (next === null) return;
+  const kind = popoverState.heightReport(item, popoverItem);
+  if (popoverState.isPopoverItem(item)) popoverPageItem = item;
+  if (kind === 'stale') return;
+  if (kind === 'answer') {
+    const waiting = heightWaiters;
+    heightWaiters = [];
+    for (const done of waiting) done();
+  }
   if (next === popoverH) return;
   popoverH = next;
-  if (popover && !popover.isDestroyed() && popover.isVisible()) placePopover(popoverTray);
+  if (popoverVisible()) placePopover();
 });
 
-// togglePopover opens the one popover under the item that was clicked, or
-// hides it when it is already open there; a click on another item while
-// it is open moves it under that one.
-function togglePopover(t) {
+// heightOrTimeout resolves on the page's next report of the item it should
+// show now (its answer to the change), or after `ms`.
+function heightOrTimeout(ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { heightWaiters = heightWaiters.filter((f) => f !== done); resolve(); }, ms);
+    const done = () => { clearTimeout(timer); resolve(); };
+    heightWaiters.push(done);
+  });
+}
+
+// togglePopover answers a left click on a menu bar item (macOS): open its
+// popover under it, close it, or switch an open one to it — as
+// popover-state.next decides for the popoverMode setting ("item", the
+// default: that item's details; "all": the v0.4 full popover).
+function togglePopover(item) {
   if (launching || !engineOrigin) return;
-  const sameItem = !t || t === popoverTray;
-  if (popover && popover.isVisible()) {
-    if (sameItem) { hidePopover(); return; }
-  } else if (Date.now() - popoverHiddenAt < 300 && sameItem) return; // this click is what hid it
-  if (!popover) createPopover();
-  placePopover(t);
+  const mode = popoverState.modeOf(settings);
+  popoverMode = mode;
+  applyPopover(popoverState.next(popoverNow(), { type: 'click', anchor: item, mode, now: Date.now() }));
+}
+
+// followPopoverMode applies a change of the popoverMode setting (read by
+// refreshSettings) to an open popover at once; a hidden one gets the new
+// content when it next opens.
+function followPopoverMode() {
+  const mode = popoverState.modeOf(settings);
+  if (mode === popoverMode) return;
+  popoverMode = mode;
+  if (popoverVisible()) applyPopover(popoverState.next(popoverNow(), { type: 'mode', mode }));
+}
+
+// applyPopover carries out a decision of popover-state.next.
+//   open:   the window (made on first use, with ?item=) gets the item, is
+//           placed under its menu bar item and shown. When its page has to
+//           change item first, or has not yet said it shows the item it
+//           was last told (two clicks within one round trip), it is shown
+//           once the page has re-rendered (its height report naming that
+//           item) or after a moment at most, so the old item does not flash.
+//   switch: an open window gets the item and moves under the new menu bar
+//           item; the page's height report places it again once it has
+//           the new content's height.
+//   close:  hidden (nothing to do when it already is).
+let showSeq = 0; // a newer open or a close cancels an open still waiting
+const POPOVER_SHOW_WAIT_MS = 150;
+async function applyPopover(d) {
+  if (!d || d.action === 'close') { hidePopover(); return; }
+  if (!popoverState.isPopoverItem(d.item) || !popoverState.isMenuItem(d.anchor)) return;
+  if (d.action === 'switch') {
+    if (!popoverVisible()) return;
+    popoverAnchor = d.anchor;
+    showInPage(d.item);
+    placePopover();
+    return;
+  }
+  // open
+  const seq = ++showSeq;
+  popoverAnchor = d.anchor;
+  let changed = false;
+  if (!popover || popover.isDestroyed()) createPopover(d.item);
+  else changed = showInPage(d.item) || popoverPageItem !== popoverItem;
+  if (changed) await heightOrTimeout(POPOVER_SHOW_WAIT_MS);
+  if (seq !== showSeq || !popover || popover.isDestroyed() || launching) return;
+  placePopover();
   popover.show();
   popover.focus();
+  tellPopoverShown(true);
 }
 
 function hidePopover() {
-  if (!popover || popover.isDestroyed() || !popover.isVisible()) return;
+  showSeq++; // an open still waiting for its page is called off
+  if (!popoverVisible()) return;
   popoverHiddenAt = Date.now();
   popover.hide();
+  tellPopoverShown(false);
 }
 
 function buildMenu() {

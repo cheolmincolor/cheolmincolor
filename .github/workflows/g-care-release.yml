@@ -141,6 +141,16 @@ jobs:
             if (ids === 0) { console.error("no app had a bundle id: Info.plist reading failed"); process.exit(1); }
             console.log("apps ok: " + a.length + " listed, " + ids + " with a bundle id, " + a.filter(x => x.removable).length + " removable");
           ' "$RUNNER_TEMP/apps.json"
+          # …and the apps using the most memory (read only: CI never quits anything)
+          code=$(curl -s -o "$RUNNER_TEMP/memapps.json" -w '%{http_code}' -b "$RUNNER_TEMP/jar" "$origin/api/memory/apps")
+          echo "memory apps answered $code"; head -c 1500 "$RUNNER_TEMP/memapps.json"; echo
+          [ "$code" = 200 ] || { kill "$pid"; exit 1; }
+          node -e '
+            const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).apps;
+            if (!Array.isArray(a) || a.length === 0) { console.error("no memory apps listed: ps not read"); process.exit(1); }
+            if (!a.every(x => x.bytes > 0)) { console.error("an app with no memory"); process.exit(1); }
+            console.log("memory apps ok: " + a.map(x => x.name + " " + Math.round(x.bytes / 1048576) + " MB" + (x.quittable ? "" : " (" + x.reason + ")")).join(", "));
+          ' "$RUNNER_TEMP/memapps.json"
           kill "$pid"; wait "$pid" 2>/dev/null || true
           sleep 2
           if pgrep -fl '/usr/bin/top -l 0|/usr/sbin/iostat -d|/usr/bin/vm_stat'; then echo "the engine left its readers running"; exit 1; fi

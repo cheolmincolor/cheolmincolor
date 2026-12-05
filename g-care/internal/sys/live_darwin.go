@@ -3,6 +3,7 @@
 package sys
 
 import (
+	"context"
 	"log"
 	"os/exec"
 	"strconv"
@@ -19,9 +20,11 @@ import (
 // long-running `vm_stat` for memory and swap, the same figures the
 // /api/status memory card takes from vm_stat, so both agree; one
 // long-running `iostat` for disk throughput; the routing table
-// (NET_RT_IFLIST2) for network bytes; and `pmset`/`ioreg` every 30 s for
-// the battery. Each source fails on its own: a dead child is restarted
-// after 5 s and the others carry on.
+// (NET_RT_IFLIST2) for network bytes; `pmset`/`ioreg` every 30 s for
+// the battery; and `networksetup -listallhardwareports` every 5 minutes,
+// in the background, for the interfaces' friendly names. Each source
+// fails on its own: a dead child is restarted after 5 s and the others
+// carry on.
 type darwinLive struct {
 	mu       sync.Mutex
 	interval time.Duration
@@ -34,6 +37,9 @@ type darwinLive struct {
 	// hooks so tests on a Mac could stub them
 	fetchRIB func() ([]byte, error)
 	runCmd   func(path string, args ...string) ([]byte, error)
+	ifAddrs  func() map[string]string // interface → first IPv4
+
+	ports *portLabels // friendly interface names, read off the sampling path
 
 	latest latestBox
 
@@ -66,7 +72,18 @@ func platformLiveSource() LiveSource {
 		runCmd: func(path string, args ...string) ([]byte, error) {
 			return exec.Command(path, args...).Output()
 		},
+		ifAddrs: ifaceAddrs,
+		ports:   newPortLabels(runNetworksetup),
 	}
+}
+
+// runNetworksetup lists the hardware ports ("Hardware Port: Wi-Fi /
+// Device: en0"). The context's end kills it.
+func runNetworksetup(ctx context.Context) (string, error) {
+	cmd := exec.CommandContext(ctx, "/usr/sbin/networksetup", "-listallhardwareports")
+	cmd.WaitDelay = time.Second // do not wait on a pipe a stray grandchild holds
+	out, err := cmd.Output()
+	return string(out), err
 }
 
 // Start launches the children and the sampling loop.
@@ -108,13 +125,15 @@ func (d *darwinLive) Start(interval time.Duration) {
 	d.top.Start()
 	d.vmstat.Start()
 	d.iostat.Start()
+	d.ports.Labels() // start reading the names now, so the first sample has them
 
 	d.stop = make(chan struct{})
 	d.done = make(chan struct{})
 	go d.loop(d.stop, d.done, interval)
 }
 
-// Stop kills top, vm_stat and iostat, ends the loop and waits for all of it.
+// Stop kills top, vm_stat, iostat and a running networksetup, ends the
+// loop and waits for all of it.
 func (d *darwinLive) Stop() {
 	d.mu.Lock()
 	stop, done, top, vmstat, iostat := d.stop, d.done, d.top, d.vmstat, d.iostat
@@ -128,6 +147,7 @@ func (d *darwinLive) Stop() {
 	top.Stop()
 	vmstat.Stop()
 	iostat.Stop()
+	d.ports.Stop()
 }
 
 func (d *darwinLive) Latest() (Live, bool) { return d.latest.get() }
@@ -318,6 +338,7 @@ func (d *darwinLive) loop(stop, done chan struct{}, interval time.Duration) {
 				}
 			}
 			sortIfaces(l.Network.Ifaces)
+			describeIfaces(l.Network.Ifaces, d.ports.Labels(), d.ifAddrs())
 			l.Network.TotalDown, l.Network.TotalUp = totalDown, totalUp
 			prevNet = cur
 			lastNet = l.Network
