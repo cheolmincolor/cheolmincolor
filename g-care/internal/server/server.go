@@ -17,10 +17,12 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gcare/internal/apps"
 	"gcare/internal/clean"
+	"gcare/internal/memapps"
 	"gcare/internal/sys"
 )
 
@@ -57,6 +59,9 @@ type Server struct {
 	liveDone chan struct{} // closed when the history loop has ended
 	lastMu   sync.Mutex    // guards lastLive
 	lastLive *sys.Live     // the last sample seen, served while a restarted source has none yet
+
+	// The apps using the most memory and the quit job (see memory.go).
+	mem atomic.Pointer[memapps.Engine]
 
 	mu        sync.Mutex
 	settings  Settings
@@ -110,7 +115,13 @@ func newServer(configDir string, sampler sys.Sampler, live sys.LiveSource, home 
 	}
 	s.volumes = vols
 	now := func() time.Time { return s.now() }
+	mem := s.newMemApps()
+	s.mem.Store(mem)
+	if mem.Fixture() {
+		sampler = fixtureMemorySampler{Sampler: sampler, mem: func() (memapps.Memory, bool) { return s.memApps().Memory() }}
+	}
 	s.monitor = sys.NewMonitor(sys.WithVolumes(sampler, vols, now), s.settings.thresholds(), now)
+	s.monitor.SetAppsProvider(s.topMemoryApps)
 	s.appDirs = appDirsFromEnv()
 	s.liveMu.Lock()
 	s.startLive(s.settings.LiveSec)
@@ -141,14 +152,16 @@ func (s *Server) RunMonitor(stop <-chan struct{}) {
 
 // CancelRunning stops the scan and the cleanup in flight, if any, and
 // waits for them, then stops the live sampler and the children it runs
-// (top, iostat on macOS). Nothing new starts afterwards: it is called
-// when G-Care quits.
+// (top, iostat on macOS) and the watch of an app being quit (its
+// osascript ends; the app is left alone). Nothing new starts
+// afterwards: it is called when G-Care quits.
 func (s *Server) CancelRunning() {
 	s.mu.Lock()
 	s.closing = true
 	sc, ap := s.scan, s.apply
 	s.mu.Unlock()
 	s.StopLive()
+	s.memApps().Close()
 	if sc != nil {
 		sc.Cancel()
 		sc.Wait()
@@ -210,6 +223,10 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/apps/scan/cancel", s.handleAppsScanCancel)
 	api.HandleFunc("POST /api/apps/scan/dismiss", s.handleAppsScanDismiss)
 	api.HandleFunc("POST /api/apps/remove", s.handleAppsRemove)
+	api.HandleFunc("GET /api/memory/apps", s.handleMemoryApps)
+	api.HandleFunc("POST /api/memory/quit", s.handleMemoryQuitStart)
+	api.HandleFunc("GET /api/memory/quit", s.handleMemoryQuitGet)
+	api.HandleFunc("POST /api/memory/quit/dismiss", s.handleMemoryQuitDismiss)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only answer requests addressed to this machine by its loopback

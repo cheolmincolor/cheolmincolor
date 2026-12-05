@@ -6,13 +6,6 @@ import (
 	"strings"
 )
 
-// appleScriptString quotes s for use inside an AppleScript string literal.
-func appleScriptString(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	return `"` + s + `"`
-}
-
 func runOsascript(script string) error {
 	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
 	if err != nil {
@@ -30,7 +23,7 @@ func runOsascript(script string) error {
 // files the engine cannot rename itself. The first call prompts the user
 // to allow G-Care to control the Finder.
 func FinderTrash(path string) error {
-	return runOsascript(`tell application "Finder" to delete POSIX file ` + appleScriptString(path))
+	return runOsascript(`tell application "Finder" to delete POSIX file ` + AppleScriptString(path))
 }
 
 // trashNote is what the Trash item says about itself. The Finder empties

@@ -186,3 +186,16 @@ func TestEmptyTrashRefusesLinks(t *testing.T) {
 		t.Errorf("link in the Trash: %v", err)
 	}
 }
+
+func TestAppleScriptString(t *testing.T) {
+	for in, want := range map[string]string{
+		`/Users/me/a b`:         `"/Users/me/a b"`,
+		`com.evil" to quit--`:   `"com.evil\" to quit--"`,
+		`back\slash`:            `"back\\slash"`,
+		`a\" & do shell script`: `"a\\\" & do shell script"`,
+	} {
+		if got := AppleScriptString(in); got != want {
+			t.Errorf("AppleScriptString(%q) = %s, want %s", in, got, want)
+		}
+	}
+}

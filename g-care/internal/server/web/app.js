@@ -180,6 +180,38 @@ const STRINGS = {
     'axis.mid': '{n} min ago',
     'axis.now': 'now',
 
+    // v0.5: the apps using the most memory, and quitting one of them
+    'mem.apps': 'Apps using the most memory',
+    'mem.about': '~{bytes}',
+    'mem.quit': 'Quit',
+    'mem.quitAria': 'Quit {name}',
+    'mem.reason.system': 'System app',
+    'mem.reason.self': 'G-Care',
+    'mem.reason.noid': 'No bundle ID',
+    'mem.reason.unsupported': 'macOS only',
+    'mem.note': 'Each figure adds up all of an app’s processes. Memory they share can be counted twice, so Activity Monitor may show less.',
+    'mem.loading': 'Listing the running apps…',
+    'mem.none': 'No apps found',
+    'mem.confirmTitle': 'Quit the app?',
+    'mem.confirmQ': "G-Care asks '{name}' to quit.",
+    'mem.confirmNote': 'If it has unsaved documents, the app asks you first.',
+    'mem.confirmMem': 'Memory',
+    'mem.confirmProcs': 'Processes',
+    'mem.quitting': "Quitting '{name}'…",
+    'mem.freed': "'{name}' quit · freed about {bytes}",
+    'mem.freedNone': "'{name}' quit",
+    'mem.stillRunning': "'{name}' is still running — check the app’s save dialog",
+    'mem.denied': 'Automation permission is needed',
+    'mem.deniedHow': 'Allow G-Care in System Settings › Privacy & Security › Automation.',
+    'mem.openSettings': 'Open Settings',
+    'mem.failed': "'{name}' could not be quit: {error}",
+    'mem.notListed': 'The app is no longer in the list. The list has been read again.',
+    'mem.busy': 'Another app is being quit.',
+    'mem.cannot': 'This app cannot be quit: {reason}',
+    'dash.memApps': '{name} {bytes} and {n} more',
+    'dash.memApp': '{name} {bytes}',
+    'dash.cleanUp': 'Clean up',
+
     'mod.caches': 'App caches',
     'mod.caches.desc': "Contents of each app's cache folder. Apps rebuild them as needed.",
     'mod.logs': 'Logs',
@@ -414,6 +446,7 @@ const STRINGS = {
     'n.modules': { one: '{n} module', other: '{n} modules' },
     'n.folders': { one: '{n} folder', other: '{n} folders' },
     'n.cores': { one: '{n} core', other: '{n} cores' },
+    'n.procs': { one: '{n} process', other: '{n} processes' },
     'n.problems': { one: '{n} problem', other: '{n} problems' },
     'n.seconds': { one: '{n} second', other: '{n} seconds' },
     'n.minutes': { one: '{n} minute', other: '{n} minutes' },
@@ -558,6 +591,37 @@ const STRINGS = {
     'axis.ago': '{n}분 전',
     'axis.mid': '{n}분 전',
     'axis.now': '지금',
+
+    'mem.apps': '메모리를 많이 쓰는 앱',
+    'mem.about': '약 {bytes}',
+    'mem.quit': '종료',
+    'mem.quitAria': '{name} 종료',
+    'mem.reason.system': '시스템 앱',
+    'mem.reason.self': 'G-Care',
+    'mem.reason.noid': '번들 ID 없음',
+    'mem.reason.unsupported': 'macOS에서만 가능',
+    'mem.note': '앱의 모든 프로세스를 더한 값입니다. 함께 쓰는 메모리가 두 번 셀 수 있어 활동 상태 보기보다 크게 나올 수 있습니다.',
+    'mem.loading': '실행 중인 앱 목록을 만드는 중…',
+    'mem.none': '앱을 찾지 못했습니다',
+    'mem.confirmTitle': '앱을 종료하시겠습니까?',
+    'mem.confirmQ': "'{name}' 앱을 종료합니다.",
+    'mem.confirmNote': '저장하지 않은 문서가 있으면 앱이 먼저 물어봅니다.',
+    'mem.confirmMem': '메모리',
+    'mem.confirmProcs': '프로세스',
+    'mem.quitting': "'{name}' 종료 중…",
+    'mem.freed': "'{name}' 종료 · 약 {bytes} 확보",
+    'mem.freedNone': "'{name}' 종료됨",
+    'mem.stillRunning': "'{name}' 아직 실행 중 — 앱의 저장 확인 창을 확인하십시오",
+    'mem.denied': '자동화 권한이 필요합니다',
+    'mem.deniedHow': '시스템 설정 › 개인정보 보호 및 보안 › 자동화에서 G-Care를 허용해야 합니다.',
+    'mem.openSettings': '설정 열기',
+    'mem.failed': "'{name}' 종료 실패: {error}",
+    'mem.notListed': '앱이 목록에 없습니다. 목록을 다시 읽었습니다.',
+    'mem.busy': '다른 앱을 종료하는 중입니다.',
+    'mem.cannot': '이 앱은 종료할 수 없습니다: {reason}',
+    'dash.memApps': '{name} {bytes} 외 {n}개',
+    'dash.memApp': '{name} {bytes}',
+    'dash.cleanUp': '정리하기',
 
     'mod.caches': '앱 캐시',
     'mod.caches.desc': '각 앱의 캐시 폴더 내용입니다. 앱이 필요할 때 다시 만듭니다.',
@@ -793,6 +857,7 @@ const STRINGS = {
     'n.modules': '{n}개 모듈',
     'n.folders': '{n}개 폴더',
     'n.cores': '{n}개 코어',
+    'n.procs': '프로세스 {n}개',
     'n.problems': '{n}건',
     'n.seconds': '{n}초',
     'n.minutes': '{n}분',
@@ -873,6 +938,16 @@ function fmtBytes(n) {
 
 // Bytes per second: "1.2 MB/s"
 const fmtRate = (n) => fmtBytes(n) + '/s';
+
+// An app's memory the way Activity Monitor and the v0.5 spec write it:
+// binary units, one decimal: 3435973837 → "3.2 GB", 966367642 → "0.9 GB";
+// under 0.1 GB in whole MB. (A sum of RSS, so always shown as "about".)
+function fmtMem(n) {
+  n = Number(n) || 0;
+  const gb = n / 1073741824;
+  if (gb >= 0.095) return gb.toFixed(1) + ' GB';
+  return Math.max(0, Math.round(n / 1048576)) + ' MB';
+}
 
 // Minutes as "1 h 20 m" / "35 m" (battery time estimates)
 function fmtMin(min) {
@@ -998,6 +1073,7 @@ const state = {
   appScan: null,    // {app, scan, adminOnly} from /api/apps/scan, or null
   appBlocked: null, // {app, reason} when the chosen app may not be removed
   appSel: new Set(),// selected item ids of the app scan
+  memTop: null,     // the dashboard's top three memory apps, read under memory pressure
 };
 const FINISHED = ['done', 'failed', 'cancelled'];
 const modById = (id) => state.modules.find((m) => m.id === id);
@@ -1033,6 +1109,8 @@ async function pollStatus() {
   if (document.visibilityState === 'visible') {
     try {
       state.status = await api('/api/status');
+      if (state.screen === 'dashboard' && underPressure(state.status.memory)) await loadMemTop();
+      else state.memTop = null;
       renderStatus();
     } catch { /* shown by api() */ }
   }
@@ -1106,7 +1184,8 @@ function renderStatus() {
     h('div', { class: 'card-big' }, first ? '—' : m.pct + '%', h('small', {}, t('card.used'))),
     h('div', { class: 'graph spark44', id: 'dash-spark-mem' }),
     h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
-    h('div', { class: 'card-sub' }, first ? t('health.waiting') : [h('span', {}, tn('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }, ['used'])), h('span', {}, pText)]));
+    h('div', { class: 'card-sub' }, first ? t('health.waiting') : [h('span', {}, tn('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }, ['used'])), h('span', {}, pText)]),
+    first ? null : dashMemLine(st, m));
   if (!first) mem.querySelector('.fill').style.width = Math.max(0, Math.min(100, m.pct)) + '%';
   cards.push(mem);
   const c = st.cpu || {};
@@ -1135,6 +1214,35 @@ function renderStatus() {
   $('dash-cards').replaceChildren(...cards);
   drawDashSparks(); // the cards are new nodes: the sparklines are drawn into them again
   renderStatusBar();
+}
+
+// Under memory pressure (warn or critical) the dashboard's memory card
+// names the app using the most memory: "Google Chrome 3.2 GB and 2 more ·
+// Clean up", which opens the Monitor at its apps card. The apps are the
+// top three of /api/memory/apps (read with the status, only then), or
+// those the memory alert named when that read failed.
+const underPressure = (m) => !!m && (m.pressure === 'warn' || m.pressure === 'critical');
+function dashMemLine(st, m) {
+  if (!underPressure(m)) return null;
+  const alert = (st.alerts || []).find((a) => a.kind === 'memory') || {};
+  const top = ((state.memTop && state.memTop.length ? state.memTop : alert.apps) || []).slice(0, 3);
+  if (!top.length) return null;
+  const vars = { name: top[0].name, bytes: fmtMem(top[0].bytes), n: num(top.length - 1) };
+  return h('div', { class: 'card-sub mem-apps-line', id: 'dash-mem-apps' },
+    h('span', { title: top.map((a) => a.name + ' ' + fmtMem(a.bytes)).join('\n') }, t(top.length > 1 ? 'dash.memApps' : 'dash.memApp', vars), ' · ',
+      h('button', { class: 'link', type: 'button', onclick: openMemApps }, t('dash.cleanUp'))));
+}
+
+// loadMemTop reads the top apps for that line (the engine lists them at
+// most every 2 s, so this costs one `ps` per status poll at most).
+async function loadMemTop() {
+  try { state.memTop = ((await api('/api/memory/apps')).apps || []).slice(0, 3); } catch { state.memTop = null; }
+}
+
+// openMemApps shows the Monitor scrolled to the apps card.
+function openMemApps() {
+  showScreen('monitor');
+  requestAnimationFrame(() => $('mon-apps').scrollIntoView({ block: 'start' }));
 }
 
 // forgetVolume drops a remembered network volume that is not mounted

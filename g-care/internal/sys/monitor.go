@@ -40,7 +40,8 @@ const (
 
 // Alert is one active condition. A new ID is minted at every crossing, so
 // the desktop app can notify exactly once per ID. Text is the English
-// wording; Kind, Name and Pct let a client word it in its own language.
+// wording; Kind, Name, Pct and Apps let a client word it in its own
+// language.
 type Alert struct {
 	ID    string    `json:"id"`
 	Level string    `json:"level"` // "warn" | "bad"
@@ -49,7 +50,25 @@ type Alert struct {
 	Name  string    `json:"name"` // the disk's name; "" for memory
 	Pct   int       `json:"pct"`  // percent of the disk used; 0 for memory
 	Since time.Time `json:"since"`
+	// Apps are the apps using the most memory when a memory alert was
+	// raised (at most AlertApps, largest first); left out of disk alerts
+	// and when no apps could be read.
+	Apps []AlertApp `json:"apps,omitempty"`
 }
+
+// AlertApp is one app named by a memory alert.
+type AlertApp struct {
+	Name  string `json:"name"`
+	Bytes uint64 `json:"bytes"`
+}
+
+// AlertApps is how many apps a memory alert names.
+const AlertApps = 3
+
+// AppsProvider returns the apps using the most memory, largest first.
+// The monitor calls it only when it raises a memory alert (a new ID),
+// never while holding its lock.
+type AppsProvider func() []AlertApp
 
 // Monitor keeps the latest Sample and the set of active alerts.
 type Monitor struct {
@@ -64,6 +83,7 @@ type Monitor struct {
 	alerts  map[string]Alert // subject ("disk:/path" or "memory") -> alert
 	present map[string]bool  // subjects seen in the latest sample
 	seq     int              // alerts issued so far: keeps ids apart within one second
+	apps    AppsProvider     // names the apps of a memory alert; nil for none
 }
 
 // NewMonitor returns a monitor that samples with s and reads the clock
@@ -82,6 +102,16 @@ func (m *Monitor) SetThresholds(th Thresholds) {
 	m.mu.Unlock()
 }
 
+// SetAppsProvider sets what names the apps of a memory alert. The
+// monitor does not list processes itself: the engine hands it the
+// memory apps' ranking (internal/memapps), so this package stays free
+// of it.
+func (m *Monitor) SetAppsProvider(p AppsProvider) {
+	m.mu.Lock()
+	m.apps = p
+	m.mu.Unlock()
+}
+
 // Thresholds returns the thresholds in force.
 func (m *Monitor) Thresholds() Thresholds {
 	m.mu.Lock()
@@ -97,13 +127,43 @@ func (m *Monitor) Tick() (Sample, error) {
 	if smp.At.IsZero() {
 		smp.At = m.now()
 	}
+	// The apps are listed (a process list: slow) before the lock is
+	// taken, and only when this sample raises a memory alert. Ticks
+	// do not overlap (Run), so the prediction holds when evaluate runs.
+	var apps []AlertApp
+	if p := m.memoryAppsProvider(smp.Memory.Pressure); p != nil {
+		apps = p()
+		if len(apps) > AlertApps {
+			apps = apps[:AlertApps]
+		}
+		apps = append([]AlertApp(nil), apps...)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.latest = smp
 	m.lastErr = err
 	m.ok = true
-	m.evaluate(smp)
+	m.evaluate(smp, apps)
 	return smp, err
+}
+
+// memoryAppsProvider returns the apps provider when a sample at
+// pressure would raise a new memory alert (none yet, or a new level),
+// nil otherwise.
+func (m *Monitor) memoryAppsProvider(pressure string) AppsProvider {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.apps == nil {
+		return nil
+	}
+	level := m.memoryLevel(pressure)
+	if level == "" {
+		return nil
+	}
+	if cur, has := m.alerts["memory"]; has && cur.Level == level {
+		return nil
+	}
+	return m.apps
 }
 
 // Run ticks immediately and then every interval() until stop is closed.
@@ -178,8 +238,9 @@ func (m *Monitor) ForgetDisk(path string) {
 
 // evaluate applies the thresholds to smp. Caller holds mu. A network
 // volume is judged only while it is mounted and WatchNetwork is on; a
-// disconnected one is left out, so an alert it raised clears.
-func (m *Monitor) evaluate(smp Sample) {
+// disconnected one is left out, so an alert it raised clears. apps go
+// into a memory alert raised by this sample.
+func (m *Monitor) evaluate(smp Sample, apps []AlertApp) {
 	for k := range m.present {
 		delete(m.present, k)
 	}
@@ -198,7 +259,7 @@ func (m *Monitor) evaluate(smp Sample) {
 	}
 	key := "memory"
 	m.present[key] = true
-	m.update(key, m.memoryLevel(smp.Memory.Pressure), Alert{Text: memoryText(smp.Memory.Pressure), Kind: AlertMemory})
+	m.update(key, m.memoryLevel(smp.Memory.Pressure), Alert{Text: memoryText(smp.Memory.Pressure), Kind: AlertMemory, Apps: apps})
 
 	// A disk that was unmounted takes its alert with it.
 	for k := range m.alerts {
@@ -252,7 +313,8 @@ func memoryText(pressure string) string {
 
 // update raises, replaces, refreshes or clears the alert for key so that
 // it has level (""=none). a carries the wording (Text, Kind, Name, Pct);
-// a change of level mints a new ID.
+// a change of level mints a new ID. Apps are those of the moment the
+// alert was raised: a refresh keeps them.
 func (m *Monitor) update(key, level string, a Alert) {
 	cur, has := m.alerts[key]
 	if level == "" {

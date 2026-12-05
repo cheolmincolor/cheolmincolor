@@ -1,6 +1,7 @@
 package sys
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -289,5 +290,93 @@ func TestMonitorRun(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("interval read %d times, want 1", calls)
+	}
+}
+
+func TestMonitorMemoryAlertNamesApps(t *testing.T) {
+	mem := func(p string) Sample {
+		s := diskSample(95) // a disk alert too: it must not carry apps
+		s.Memory.Pressure = p
+		return s
+	}
+	fs := &fakeSampler{samples: []Sample{
+		mem(PressureNormal), mem(PressureWarn), mem(PressureWarn), mem(PressureCritical), mem(PressureNormal), mem(PressureWarn),
+	}}
+	clock := &fakeClock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
+	m := NewMonitor(fs, DefaultThresholds, clock.now)
+	calls := 0
+	ranking := [][]AlertApp{
+		{{"Google Chrome", 3 << 30}, {"Slack", 1 << 30}, {"Figma", 900 << 20}, {"Safari", 800 << 20}},
+		{{"Xcode", 5 << 30}, {"Google Chrome", 3 << 30}},
+		{{"Figma", 2 << 30}},
+	}
+	m.SetAppsProvider(func() []AlertApp {
+		calls++
+		if m.mu.TryLock() { // never called under the monitor's lock
+			m.mu.Unlock()
+		} else {
+			t.Error("provider called with the lock held")
+		}
+		return ranking[calls-1]
+	})
+	memAlert := func() (Alert, bool) {
+		_, alerts, _ := m.Latest()
+		for _, a := range alerts {
+			if a.Kind == AlertMemory {
+				return a, true
+			}
+			if a.Apps != nil {
+				t.Errorf("a disk alert carries apps: %+v", a)
+			}
+		}
+		return Alert{}, false
+	}
+
+	m.Tick() // normal
+	if _, ok := memAlert(); ok || calls != 0 {
+		t.Fatalf("normal: alert %v, provider calls %d", ok, calls)
+	}
+	m.Tick() // warn: raised, top 3 of the ranking
+	a, ok := memAlert()
+	if !ok || calls != 1 || len(a.Apps) != 3 || a.Apps[0].Name != "Google Chrome" || a.Apps[2] != (AlertApp{"Figma", 900 << 20}) {
+		t.Fatalf("warn: %v %+v calls %d", ok, a, calls)
+	}
+	firstID := a.ID
+	m.Tick() // warn again: same alert, same apps, provider not asked
+	if a, _ = memAlert(); a.ID != firstID || calls != 1 || len(a.Apps) != 3 {
+		t.Fatalf("refresh: %+v calls %d", a, calls)
+	}
+	m.Tick() // critical: a new alert names the apps of now
+	if a, _ = memAlert(); a.ID == firstID || calls != 2 || len(a.Apps) != 2 || a.Apps[0].Name != "Xcode" {
+		t.Fatalf("critical: %+v calls %d", a, calls)
+	}
+	m.Tick() // normal: cleared
+	if _, ok := memAlert(); ok || calls != 2 {
+		t.Fatalf("cleared: %v calls %d", ok, calls)
+	}
+	m.Tick() // warn again
+	if a, _ = memAlert(); calls != 3 || len(a.Apps) != 1 {
+		t.Fatalf("raised again: %+v calls %d", a, calls)
+	}
+	raw, _ := json.Marshal(a)
+	if !strings.Contains(string(raw), `"apps":[{"name":"Figma","bytes":2147483648}]`) {
+		t.Errorf("json: %s", raw)
+	}
+
+	// Memory alerts off: the provider is never asked.
+	m.SetThresholds(Thresholds{DiskWarn: 80, DiskBad: 90})
+	fs2 := &fakeSampler{samples: []Sample{mem(PressureCritical)}}
+	m2 := NewMonitor(fs2, Thresholds{DiskWarn: 80, DiskBad: 90}, clock.now)
+	m2.SetAppsProvider(func() []AlertApp { t.Error("asked with memory alerts off"); return nil })
+	m2.Tick()
+	// No provider: the alert has no apps and its JSON leaves them out.
+	m3 := NewMonitor(&fakeSampler{samples: []Sample{mem(PressureWarn)}}, DefaultThresholds, clock.now)
+	m3.Tick()
+	_, alerts, _ := m3.Latest()
+	for _, a := range alerts {
+		raw, _ := json.Marshal(a)
+		if strings.Contains(string(raw), `"apps"`) {
+			t.Errorf("apps without a provider: %s", raw)
+		}
 	}
 }

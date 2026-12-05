@@ -239,6 +239,16 @@ func describe(bundle string) App {
 	return a
 }
 
+// Identify reads the name and the bundle id of the bundle at path the
+// way List does: CFBundleDisplayName, then CFBundleName, then the
+// folder's name; id is "" when the bundle has no Info.plist or no
+// CFBundleIdentifier. The memory apps (internal/memapps) name running
+// apps with it.
+func Identify(bundle string) (name, id string) {
+	a := describe(bundle)
+	return a.Name, a.ID
+}
+
 // folderName is the bundle's folder name without ".app".
 func folderName(bundle string) string {
 	return strings.TrimSuffix(filepath.Base(bundle), ".app")

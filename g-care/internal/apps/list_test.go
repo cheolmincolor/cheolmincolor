@@ -176,3 +176,19 @@ func TestListSkipsALinkedFolder(t *testing.T) {
 		t.Error("a file is not a folder to list")
 	}
 }
+
+func TestIdentify(t *testing.T) {
+	dir := realTemp(t)
+	chrome := writeApp(t, dir, "Google Chrome", xmlPlist("com.google.Chrome", "Chrome", "Google Chrome", "131", "Google Chrome"), "", 10)
+	if name, id := Identify(chrome); name != "Google Chrome" || id != "com.google.Chrome" {
+		t.Errorf("Identify(Chrome) = %q %q", name, id)
+	}
+	plain := filepath.Join(dir, "No Plist (Beta).app")
+	mkdir(t, filepath.Join(plain, "Contents", "MacOS"), time.Time{})
+	if name, id := Identify(plain); name != "No Plist (Beta)" || id != "" {
+		t.Errorf("Identify(no plist) = %q %q", name, id)
+	}
+	if name, id := Identify(filepath.Join(dir, "Missing.app")); name != "Missing" || id != "" {
+		t.Errorf("Identify(missing) = %q %q", name, id)
+	}
+}

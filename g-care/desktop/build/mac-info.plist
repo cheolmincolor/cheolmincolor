@@ -13,7 +13,7 @@
   <key>NSDownloadsFolderUsageDescription</key>
   <string>G-Care needs access to clean the folders you choose.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>G-Care asks Finder to move items to the Trash and to empty it.</string>
+  <string>G-Care asks Finder to move items to the Trash and asks apps you choose to quit.</string>
   <key>NSHumanReadableCopyright</key>
   <string></string>
 </dict>
