@@ -24,6 +24,15 @@
   --warn: #F2B84B;          /* icons only: attention */
   --bad: #FF6B6B;           /* icons only: failed */
   --now: #5B8CFF;           /* icons only: current step, new version */
+  /* v0.4 graph palette — the user's one approved exception to "graphs are
+     grey": only SVG graph marks, legend dots and bar fills (.bar-fill, .seg)
+     wear these; text, buttons, borders and backgrounds stay grey. */
+  --g1: #5B8CFF;            /* series 1: CPU user, download, read, app memory, storage */
+  --g2: #F2B84B;            /* series 2: CPU system, upload, write, wired */
+  --g3: #B388FF;            /* memory compressed */
+  --g-ok: #42D392;          /* battery ≥ 20 % */
+  --g-warn: #F2B84B;        /* battery 10–19 %, a volume at the warning level */
+  --g-bad: #FF6B6B;         /* battery < 10 %, a volume at the critical level */
   --focus: #FFFFFF;
   --radius: 8px;
   --radius-s: 6px;
@@ -167,40 +176,54 @@ main { min-width: 0; padding: 22px 28px 40px; }
 .hint-line { color: var(--faint); font-size: 12.5px; }
 
 /* ── monitor ────────────────────────────────────────────── */
-/* Two columns of cards; greys only. A sparkline is an inline SVG whose
-   line is #ABABAB, fill #303030 and baseline #333333, 44px high. */
-.mon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; } /* each card its own height: the CPU card is not stretched to the Memory card's */
+/* Two columns of graph-centred cards (v0.4). A graph is an inline SVG drawn
+   by graph.js: 96px plot + 14px x-axis band, series in the palette above,
+   grid #333333, axis text #8A8A8A. Everything around it is grey. */
+.mon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; } /* each card its own height */
 .card.mon { gap: 9px; }
-.card.mon .card-kind { margin-left: auto; }
+.card.mon .card-kind { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 .card.mon .card-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; min-height: 26px; }
 .card.mon .card-big small { margin-left: 0; }
 .mon-sub { gap: 2px 14px; }
-.mon-sub .ifaces, .mon-sub .disks { color: var(--faint); }
-.spark-wrap { position: relative; }
-.spark { height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
-.spark svg { display: block; width: 100%; height: 44px; }
-.spark .s-fill { fill: #303030; stroke: none; }
-.spark .s-fill.alt { fill: #262626; }
-.spark .s-line { fill: none; stroke: #ABABAB; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.spark .s-line.alt { stroke: #6E6E6E; }
-.spark .s-base { stroke: #333333; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.spark-max { position: absolute; top: 3px; right: 6px; font-size: 10.5px; color: var(--faint); pointer-events: none; }
-.spark-max:empty { display: none; }
-.stack { display: flex; height: 8px; border-radius: 4px; background: #303030; overflow: hidden; }
-.stack i { display: block; height: 100%; width: 0; transition: width .35s linear; }
-.s-app { background: #ABABAB; } .s-wired { background: #7A7A7A; } .s-comp { background: #5A5A5A; } .s-free { background: #303030; box-shadow: 0 0 0 1px #3C3C3C inset; }
-.s-l1 { background: #ABABAB; } .s-l2 { background: #6E6E6E; }
+.graph { position: relative; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.graph-svg { display: block; width: 100%; }
+.graph-svg text { font-family: var(--font); font-variant-numeric: tabular-nums; }
+.card.mon .graph { height: 112px; } /* 96 + 14 ticks + the border */
+.card.mon .graph .graph-svg { height: 110px; }
+/* the hover tooltip: value first, series name after, a colour key in front */
+.graph-tip { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 5px 8px; background: #1B1B1B; border: 1px solid #333333; border-radius: 5px; font-size: 11px; color: var(--muted); pointer-events: none; white-space: nowrap; }
+.graph-tip-row { display: flex; align-items: center; gap: 6px; }
+.graph-tip-row b { margin-left: auto; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: #303030; }
+.legend-dot.off { background: #303030; box-shadow: 0 0 0 1px #3C3C3C inset; }
+/* the series colours, as classes: the engine's CSP (default-src 'self') allows no style attributes */
+.legend-dot.c1, .seg.c1 { background: var(--g1); }
+.legend-dot.c2, .seg.c2 { background: var(--g2); }
+.legend-dot.c3, .seg.c3 { background: var(--g3); }
+.legend-dot.c-ok { background: var(--g-ok); }
+.legend-dot.c-warn { background: var(--g-warn); }
+.legend-dot.c-bad { background: var(--g-bad); }
+.graph-tip .legend-dot { width: 10px; height: 3px; border-radius: 2px; }
+.stack { display: flex; gap: 2px; height: 8px; border-radius: 4px; background: #303030; overflow: hidden; }
+.stack .seg { display: block; height: 100%; width: 0; border-radius: 2px; transition: width .35s linear; }
 .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 14px; font-size: 12px; color: var(--muted); }
 .legend.two { display: flex; gap: 14px; }
+.legend.two li { flex: 1; }
 .legend li { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.legend li i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
 .legend li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.legend li b { margin-left: auto; color: var(--text); font-weight: 600; white-space: nowrap; }
+.legend li b { margin-left: auto; color: var(--text); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .rates > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .r-label { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11.5px; white-space: nowrap; }
 .r-label .arrow { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; background: var(--surface-3); color: var(--muted); font-size: 10.5px; font-weight: 600; }
 .r-val { font-size: 19px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the small per-interface / per-disk table under a rate graph */
+.mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.mini th { text-align: left; font-size: 10.5px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 0 6px 4px; border-bottom: 1px solid var(--line-soft); }
+.mini th.num, .mini td.num { text-align: right; width: 30%; font-variant-numeric: tabular-nums; }
+.mini td { padding: 3px 6px; border-top: 1px solid var(--line-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.mini td:first-child { color: var(--text); font-weight: 500; }
+.mini tr:first-child td { border-top: 0; }
 .ptable { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ptable col.p-cpu { width: 124px; } .ptable col.p-mem { width: 110px; }
 .ptable th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 2px 8px 6px; border-bottom: 1px solid var(--line-soft); }
@@ -212,10 +235,13 @@ main { min-width: 0; padding: 22px 28px 40px; }
 .ptable tr:hover td { background: var(--surface-2); }
 .ptable td.num { font-variant-numeric: tabular-nums; }
 .ptable td .pbar { display: inline-block; vertical-align: middle; width: 36px; height: 4px; border-radius: 2px; background: #303030; margin-right: 8px; overflow: hidden; }
-.ptable td .pbar i { display: block; height: 100%; width: 0; background: #ABABAB; }
+.ptable td .pbar .bar-fill { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--g1); }
 .p-empty { color: var(--faint); font-size: 12.5px; padding: 4px 8px 2px; }
 .mon-grid[data-wait="1"] .ptable { display: none; }
 .mon-grid:not([data-wait="1"]) .p-empty { display: none; }
+/* the dashboard's small colour sparklines in the CPU and Memory cards */
+.card .spark44 { height: 46px; }
+.card .spark44 .graph-svg { height: 44px; }
 .row.mbi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; padding-top: 4px; }
 .row.mbi .check { color: var(--text); }
 
@@ -503,7 +529,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   #update-dlg .dlg-foot .btn { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fill, .stack i { transition: none; }
+  .fill, .stack .seg { transition: none; }
   .bar.busy .fill { animation: none; width: 100% !important; opacity: .25; }
   .update-pill.loading .dot { animation: none; }
 }

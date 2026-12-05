@@ -31,6 +31,8 @@ type Settings struct {
 	LiveSec       int             `json:"liveSec"`       // live monitor interval (1–10)
 	MenuBarItems  map[string]bool `json:"menuBarItems"`  // menu bar item → shown (menuBarItemKeys)
 	WatchNetwork  bool            `json:"watchNetwork"`  // apply the disk thresholds to mounted network volumes
+	MenuBarGraphs bool            `json:"menuBarGraphs"` // v0.4: draw a mini graph in each menu bar item
+	MenuBarText   bool            `json:"menuBarText"`   // v0.4: show the value next to it (both off: icon only)
 	Rev           int             `json:"rev"`           // settings file revision: see loadSettings
 }
 
@@ -72,6 +74,8 @@ func DefaultSettings() Settings {
 		ModulesOn:     map[string]bool{},
 		MenuBarItems:  map[string]bool{},
 		WatchNetwork:  sys.DefaultThresholds.WatchNetwork,
+		MenuBarGraphs: true,
+		MenuBarText:   true,
 		Rev:           settingsRev,
 	}
 	for _, k := range menuBarItemKeys {
@@ -175,7 +179,7 @@ func (s *Server) settingsPath() string { return filepath.Join(s.configDir, "sett
 // what it lacks. A file whose rev is below settingsRev is migrated (see
 // settingsRev) and saved back, so the migration runs once.
 func (s *Server) loadSettings() Settings {
-	st := DefaultSettings()
+	st := DefaultSettings() // a key the file lacks (menuBarGraphs/menuBarText before v0.4) keeps its default
 	data, err := os.ReadFile(s.settingsPath())
 	if err != nil {
 		return st

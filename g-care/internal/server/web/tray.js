@@ -1,8 +1,10 @@
 'use strict';
 
-// The menu bar popover. It stays loaded while hidden, so it polls only
-// while it is on screen and reads the status and the settings (for the
-// language) again each time it is shown.
+// The menu bar popover (v0.4: iStat-style sections with colour graphs,
+// drawn by graph.js). It stays loaded while hidden, so it polls only while
+// it is on screen and reads the status and the settings (for the language)
+// again each time it is shown. The live figures and the graphs come from
+// /api/live with its history, once per liveSec.
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -81,6 +83,22 @@ const STRINGS = {
     'uptime.hm': '{h} h {m} m',
     'uptime.m': '{m} m',
     'n.cores': { one: '{n} core', other: '{n} cores' },
+    'load': 'load {load} · {cores}',
+    'swap': 'swap in {in} · out {out}',
+    'storage': 'Storage',
+    'procs': 'Top processes',
+    'cycles': '{n} cycles',
+    'health': 'health {p}%',
+    'legend.user': 'User',
+    'legend.sys': 'System',
+    'legend.app': 'App',
+    'legend.wired': 'Wired',
+    'legend.compressed': 'Compressed',
+    'legend.down': 'Download',
+    'legend.up': 'Upload',
+    'legend.read': 'Read',
+    'legend.write': 'Write',
+    'legend.level': 'Level',
   },
   ko: {
     'waiting': '대기 중…',
@@ -128,6 +146,22 @@ const STRINGS = {
     'uptime.hm': '{h}시간 {m}분',
     'uptime.m': '{m}분',
     'n.cores': '{n}개 코어',
+    'load': '부하 {load} · {cores}',
+    'swap': '스왑 인 {in} · 아웃 {out}',
+    'storage': '저장 공간',
+    'procs': '상위 프로세스',
+    'cycles': '사이클 {n}회',
+    'health': '건강 {p}%',
+    'legend.user': '사용자',
+    'legend.sys': '시스템',
+    'legend.app': '앱',
+    'legend.wired': '와이어드',
+    'legend.compressed': '압축됨',
+    'legend.down': '다운로드',
+    'legend.up': '업로드',
+    'legend.read': '읽기',
+    'legend.write': '쓰기',
+    'legend.level': '수준',
   },
 };
 
@@ -209,48 +243,49 @@ function render(st) {
   let htext = health.kind ? alertText(health) : health.text || '';
   if (health.kind && health.more > 0) htext += ' (' + t('health.more', { n: health.more }) + ')';
   $('t-health-text').textContent = first ? t('waiting') : health.level === 'ok' ? t('allFine') : htext;
-  $('t-health-text').title = htext;
+  $('t-health-text').title = (st.alerts || []).map(alertText).join('\n') || htext; // every alert, in the tooltip
 
   const c = st.cpu || {}, m = st.memory || {};
   if (!liveDoc) { // no live sample yet: the load-based figures from /api/status
-    document.querySelector('[data-i18n="cpu"]').textContent = t(c.usage ? 'cpu' : 'cpuLoad');
+    $('t-cpu-h').textContent = t(c.usage ? 'cpu' : 'cpuLoad');
     $('t-cpu').textContent = first ? '—' : c.pct + '%';
-    $('t-cpu-sub').textContent = first ? '' : (c.load1 ?? 0).toFixed(2) + ' · ' + plural(c.cores, 'cores');
+    $('t-cpu-sub').textContent = first ? '' : t('load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') });
     $('t-mem').textContent = first ? '—' : m.pct + '%';
   }
   const pText = t(m.pressure === 'critical' ? 'pressureBad' : m.pressure === 'warn' ? 'pressureWarn' : 'pressureOK');
   if (!liveDoc) {
-    $('t-mem-label').textContent = first ? t('memory') : t('memoryWith', { p: pText });
-    $('t-mem-sub').textContent = first ? '' : t('ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) });
+    $('t-mem-h').textContent = first ? t('memory') : t('memoryWith', { p: pText });
+    $('t-mem-of').textContent = first ? '' : t('ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) });
   }
 
+  // Storage: one row per volume, NAS included; the bar is blue, orange at
+  // the warning level, red at the critical one (the thresholds are the
+  // engine's settings); a volume not mounted now is dimmed.
   const disks = (st.disks || []).map((d) => {
-    // a network volume carries the NAS tag; one not mounted now is dimmed
     const net = d.kind === 'network', off = net && d.connected === false;
-    const li = h('li', { 'data-level': d.level, class: off ? 'off' : null },
-      h('span', { class: 'd-name', title: d.source ? d.path + ' · ' + d.source : d.path }, icon(off ? 'clock' : levelIcon(d.level)), h('span', {}, d.name), net ? h('span', { class: 'd-tag' }, t('nas')) : null),
+    const figures = t('ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }) + ' · ' + t('free', { n: fmtBytes(d.free) });
+    const li = h('li', { 'data-level': d.level, class: off ? 'off' : null, title: (d.source ? d.path + ' · ' + d.source : d.path) + '\n' + figures },
+      h('span', { class: 'd-name' }, icon(off ? 'clock' : levelIcon(d.level)), h('span', {}, d.name), net ? h('span', { class: 'd-tag' }, t('nas')) : null),
+      h('span', { class: 'd-of' }, t('free', { n: fmtBytes(d.free) })),
       h('span', { class: 'd-pct' }, d.pct + '%'),
-      h('div', { class: 'bar' }, h('div', { class: 'fill' })),
-      h('span', { class: 'd-sub' }, off ? t('notConnected', { ago: d.lastSeen ? fmtAgo(d.lastSeen) : '—' }) : t('ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }) + ' · ' + t('free', { n: fmtBytes(d.free) })));
-    li.querySelector('.fill').style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+      h('div', { class: 'bar' }, h('div', { class: 'bar-fill' })),
+      off ? h('span', { class: 'd-sub' }, t('notConnected', { ago: d.lastSeen ? fmtAgo(d.lastSeen) : '—' })) : null);
+    li.querySelector('.bar-fill').style.width = Math.max(0, Math.min(100, d.pct)) + '%';
     return li;
   });
   $('t-disks').replaceChildren(...(disks.length ? disks : [h('li', { class: 't-empty' }, t('health.waiting'))]));
 
-  const alerts = st.alerts || [];
-  $('t-alerts').hidden = !alerts.length;
-  $('t-alerts').replaceChildren(...alerts.map((a) => h('li', { 'data-level': a.level }, icon('alert'), h('span', { title: alertText(a) }, alertText(a)))));
-
   $('t-uptime').textContent = first ? '—' : fmtUptime(st.uptimeSec);
   const lc = st.lastClean;
-  $('t-last').replaceChildren(...(lc ? [fmtBytes(lc.bytes), h('small', {}, df.format(new Date(lc.at)))] : [t('noneYet'), h('small', {}, t('nothingCleaned'))]));
+  $('t-last').replaceChildren(...(lc ? [fmtBytes(lc.bytes), h('small', {}, df.format(new Date(lc.at)))] : [t('noneYet')]));
+  $('t-last').title = lc ? '' : t('nothingCleaned');
   reportHeight();
 }
 
 // reportHeight tells the shell how tall the content is (header + the
 // body's full content + footer), so the window can grow to it: with the
-// sparklines, the network and disk rows, a battery line and a few volumes
-// the body no longer fits in 420 px. The shell clamps it to 420–560.
+// four graphs, the volumes and the process list the body no longer fits
+// in 420 px. The shell clamps it to 420–680 (POPOVER_MIN_H / POPOVER_MAX_H).
 let reportedH = 0;
 function reportHeight() {
   if (!native || !native.trayHeight) return;
@@ -258,73 +293,103 @@ function reportHeight() {
   if (hh > 0 && hh !== reportedH) { reportedH = hh; native.trayHeight(hh); }
 }
 
-// ── live usage: /api/live?history=0 every liveSec while on screen ───────
+// ── live usage: /api/live (with its history) every liveSec while on screen ─
 //
-// The popover keeps its own ring of the last 60 samples (2 minutes at the
-// default 2 s) for the two small sparklines and writes every figure into
-// the cells in place. The poll follows the engine's interval (the liveSec
-// setting, 1–10 s, read with the settings in poll() and from the live
-// document itself), so it asks once per sample, not more and not less.
+// Each poll brings the latest sample and the engine's 150-point history
+// for every series, so the graphs need no ring of their own and show the
+// same five minutes as the Monitor the moment the popover opens. The poll
+// follows the engine's interval (the liveSec setting, 1–10 s, read with the
+// settings in poll() and from the live document itself). A full document
+// is about 2–13 KB (the process list and 12 × 150 numbers), once per
+// interval, only while the popover is on screen.
 
-const RING = 60, SW = 200, SH = 26, SP = 2;
-const ring = { cpu: [], memory: [] };
-let liveDoc = null, liveAt = '', liveTimer = 0;
+const LIVE_POINTS = 150, GH = 56;
+const G = { g1: 'var(--g1)', g2: 'var(--g2)', g3: 'var(--g3)', ok: 'var(--g-ok)', warn: 'var(--g-warn)', bad: 'var(--g-bad)' };
+let liveDoc = null, liveTimer = 0;
 let liveMs = 2000;
 const liveSeconds = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(10, Math.max(1, Math.round(n))) : 2; };
-const sparks = {};
-
-function makeSpark(box) {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${SW} ${SH}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
-  const base = document.createElementNS(SVG, 'line');
-  for (const [k, v] of Object.entries({ class: 's-base', x1: 0, y1: SH - 1, x2: SW, y2: SH - 1 })) base.setAttribute(k, v);
-  const fill = document.createElementNS(SVG, 'path'); fill.setAttribute('class', 's-fill');
-  const line = document.createElementNS(SVG, 'path'); line.setAttribute('class', 's-line');
-  svg.append(base, fill, line);
-  box.replaceChildren(svg);
-  return { fill, line };
-}
-
-// drawSpark scales data (oldest first, up to RING points) to 0–100 with
-// the latest point at the right edge.
-function drawSpark(id, data) {
-  const p = sparks[id] || (sparks[id] = makeSpark($(id)));
-  if (data.length < 2) { p.fill.setAttribute('d', ''); p.line.setAttribute('d', ''); return; }
-  const n = RING - 1;
-  const pts = data.map((v, i) => `${((SW * (n - (data.length - 1) + i)) / n).toFixed(1)},${(SH - 1 - SP - (Math.max(0, Math.min(v, 100)) / 100) * (SH - 2 - SP * 2)).toFixed(1)}`);
-  const x0 = pts[0].split(',')[0], x1 = pts[pts.length - 1].split(',')[0];
-  p.line.setAttribute('d', 'M' + pts.join(' L'));
-  p.fill.setAttribute('d', `M${x0},${SH - 1} L` + pts.join(' L') + ` L${x1},${SH - 1} Z`);
-}
+const pct1 = (v) => (Number(v) || 0).toFixed(1) + '%';
+const pct0 = (v) => (Number(v) || 0).toFixed(0) + '%';
 
 const setText = (id, s) => { const el = $(id); if (el.textContent !== s) el.textContent = s; };
 const BAT_STATES = ['charging', 'discharging', 'charged', 'ac', 'finishing'];
 
+// cpuSeries / memSeries: stacked when the engine sent the parts (v0.4),
+// else the total alone (an older engine's six-key history).
+function cpuSeries(hist) {
+  if (hist.cpuUser && hist.cpuSys) return [{ values: hist.cpuUser, color: G.g1, stack: true, label: t('legend.user') }, { values: hist.cpuSys, color: G.g2, stack: true, label: t('legend.sys') }];
+  return [{ values: hist.cpu || [], color: G.g1, label: t('cpu') }];
+}
+function memSeries(hist) {
+  if (hist.memApp && hist.memWired && hist.memCompressed) return [{ values: hist.memApp, color: G.g1, stack: true, label: t('legend.app') }, { values: hist.memWired, color: G.g2, stack: true, label: t('legend.wired') }, { values: hist.memCompressed, color: G.g3, stack: true, label: t('legend.compressed') }];
+  return [{ values: hist.memory || [], color: G.g1, label: t('memory') }];
+}
+
 function renderLive() {
   const doc = liveDoc;
   if (!doc || !doc.cpu || !doc.cpu.cores) return; // the engine has no sample yet
+  const hist = doc.history || {};
   const c = doc.cpu, m = doc.memory || {}, n = doc.network || {}, d = doc.diskIO || {};
-  document.querySelector('[data-i18n="cpu"]').textContent = t('cpu');
-  setText('t-cpu', c.pct.toFixed(0) + '%');
-  setText('t-cpu-sub', t('userSys', { u: c.user.toFixed(0), s: c.sys.toFixed(0) }));
+
+  // CPU: user + system stacked on a 100 % scale, the load under it
+  setText('t-cpu-h', t('cpu'));
+  setText('t-cpu', pct0(c.pct));
+  setText('t-cpu-user', pct1(c.user)); setText('t-cpu-sys', pct1(c.sys));
+  setText('t-cpu-sub', t('load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }));
+  drawGraph($('t-graph-cpu'), { series: cpuSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, hover: true, format: pct1, ariaLabel: t('cpu') });
+
+  // Memory: the split as a bar and as stacked history (percent of the total)
   setText('t-mem', m.pct + '%');
   const pText = t(m.pressure === 'critical' ? 'pressureBad' : m.pressure === 'warn' ? 'pressureWarn' : 'pressureOK');
-  setText('t-mem-label', t('memoryWith', { p: pText }));
-  setText('t-mem-sub', t('ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }));
-  drawSpark('t-spark-cpu', ring.cpu);
-  drawSpark('t-spark-mem', ring.memory);
+  setText('t-mem-h', t('memoryWith', { p: pText }));
+  const total = m.total || 1;
+  const segs = $('t-mem-stack').querySelectorAll('.seg');
+  [m.app, m.wired, m.compressed].forEach((v, i) => { const w = v ? Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%' : '0%'; if (segs[i].style.width !== w) segs[i].style.width = w; });
+  setText('t-mem-app', fmtBytes(m.app)); setText('t-mem-wired', fmtBytes(m.wired)); setText('t-mem-comp', fmtBytes(m.compressed));
+  setText('t-mem-of', t('ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }));
+  setText('t-mem-sub', t('swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }));
+  drawGraph($('t-graph-mem'), { series: memSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, hover: true, format: pct1, ariaLabel: t('memory') });
+
+  // Network and disk I/O: two lines each, the scale from the window's peak
   setText('t-net-down', fmtRate(n.down)); setText('t-net-up', fmtRate(n.up));
+  drawGraph($('t-graph-net'), { series: [{ values: hist.down || [], color: G.g1, label: t('legend.down') }, { values: hist.up || [], color: G.g2, label: t('legend.up') }], max: 'auto', height: GH, cap: LIVE_POINTS, hover: true, format: fmtRate, ariaLabel: t('network') });
+  setText('t-net-sub', (n.ifaces || []).filter((i) => i.down || i.up).map((i) => i.name).join(' · ') || ((n.ifaces || [])[0] || {}).name || '');
   setText('t-io-read', fmtRate(d.read)); setText('t-io-write', fmtRate(d.write));
+  drawGraph($('t-graph-io'), { series: [{ values: hist.read || [], color: G.g1, label: t('legend.read') }, { values: hist.write || [], color: G.g2, label: t('legend.write') }], max: 'auto', height: GH, cap: LIVE_POINTS, hover: true, format: fmtRate, ariaLabel: t('diskio') });
+  setText('t-io-sub', (d.disks || []).filter((x) => x.read || x.write).map((x) => x.name).join(' · ') || ((d.disks || [])[0] || {}).name || '');
+
+  // Battery, when there is one: the level bar in the level's colour
   const b = doc.battery;
   $('t-battery').hidden = !b;
   if (b) {
     setText('t-bat-pct', b.pct + '%');
+    $('t-battery').dataset.level = b.pct >= 20 ? 'ok' : b.pct >= 10 ? 'warn' : 'bad';
+    const w = Math.max(0, Math.min(100, b.pct)) + '%';
+    if ($('t-bat-fill').style.width !== w) $('t-bat-fill').style.width = w;
     const state = t('bat.' + (BAT_STATES.includes(b.state) ? b.state : b.charging ? 'charging' : b.plugged ? 'ac' : 'discharging'));
     let when = '';
     if (b.state === 'discharging' || (!b.charging && !b.plugged)) { if (b.timeToEmptyMin > 0) when = t('timeLeft', { t: fmtMin(b.timeToEmptyMin) }); }
     else if (b.charging && b.timeToFullMin > 0) when = t('timeToFull', { t: fmtMin(b.timeToFullMin) });
     setText('t-bat-sub', when ? state + ' · ' + when : state);
+    setText('t-bat-facts', [b.cycles > 0 ? t('cycles', { n: num(b.cycles) }) : '', b.health > 0 ? t('health', { p: b.health }) : ''].filter(Boolean).join(' · '));
   }
+
+  // Top five processes: name · a small CPU bar (--g1) · %
+  const procs = (doc.processes || []).slice(0, 5);
+  const maxCpu = procs.reduce((mx, p) => Math.max(mx, p.cpu), 0);
+  const rows = $('t-procs');
+  while (rows.children.length < procs.length) rows.append(h('li', {}, h('span', { class: 'p-name' }), h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { class: 'bar-fill' })), h('span', { class: 'p-cpu' })));
+  while (rows.children.length > procs.length) rows.lastChild.remove();
+  procs.forEach((p, i) => {
+    const li = rows.children[i];
+    const nameEl = li.firstChild;
+    if (nameEl.textContent !== p.name) { nameEl.textContent = p.name || ''; nameEl.title = p.name || ''; }
+    const w = (maxCpu > 0 ? Math.round((p.cpu / maxCpu) * 100) : 0) + '%';
+    const fillEl = li.children[1].firstChild;
+    if (fillEl.style.width !== w) fillEl.style.width = w;
+    const cpuEl = li.lastChild, s = pct1(p.cpu);
+    if (cpuEl.textContent !== s) cpuEl.textContent = s;
+  });
   reportHeight();
 }
 
@@ -332,14 +397,9 @@ async function pollLive() {
   clearTimeout(liveTimer);
   if (document.visibilityState === 'visible') {
     try {
-      const res = await fetch('/api/live?history=0', { credentials: 'same-origin' });
+      const res = await fetch('/api/live', { credentials: 'same-origin' });
       if (res.ok) {
         const doc = await res.json();
-        if (doc.cpu && doc.cpu.cores && doc.at !== liveAt) {
-          liveAt = doc.at;
-          ring.cpu.push(Number(doc.cpu.pct) || 0); ring.memory.push(Number((doc.memory || {}).pct) || 0);
-          for (const k of ['cpu', 'memory']) if (ring[k].length > RING) ring[k].splice(0, ring[k].length - RING);
-        }
         if (doc.interval) liveMs = liveSeconds(doc.interval) * 1000;
         liveDoc = doc;
         renderLive();

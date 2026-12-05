@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk,
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
 } = require('./strings');
 
@@ -132,6 +132,31 @@ test('fullestDisk: connected network volumes count, disconnected ones do not', (
   assert.equal(isConnectedDisk(DISKS[0]), true);
   assert.equal(isConnectedDisk(DISKS[2]), false);
   assert.equal(isConnectedDisk(undefined), false);
+});
+
+test('diskLevel: the engine\'s thresholds, its own level as the fallback', () => {
+  const st = { diskWarn: 80, diskBad: 90 };
+  assert.equal(diskLevel(60, st), 'ok');
+  assert.equal(diskLevel(79.9, st), 'ok');
+  assert.equal(diskLevel(80, st), 'warn');
+  assert.equal(diskLevel(89, st), 'warn');
+  assert.equal(diskLevel(90, st), 'bad');
+  assert.equal(diskLevel(100, st), 'bad');
+  assert.equal(diskLevel('85', st), 'warn');                        // a figure as a string
+  assert.equal(diskLevel(85, { diskWarn: 70, diskBad: 85 }), 'bad'); // the user's own thresholds
+  assert.equal(diskLevel(85, { diskWarn: 70, diskBad: 85 }, 'ok'), 'bad'); // the settings win over the entry's level
+  // no usable thresholds: the engine's level for the entry
+  assert.equal(diskLevel(85, {}, 'warn'), 'warn');
+  assert.equal(diskLevel(85, undefined, 'BAD'), 'bad');
+  assert.equal(diskLevel(85, { diskWarn: 'x', diskBad: 90 }, 'ok'), 'ok');
+  assert.equal(diskLevel(85, { diskWarn: 90, diskBad: 80 }, 'ok'), 'ok'); // nonsense thresholds
+  // neither: the shipped 80 / 90
+  assert.equal(diskLevel(85, {}), 'warn');
+  assert.equal(diskLevel(95, {}, 'off'), 'bad');
+  assert.equal(diskLevel(10, null, ''), 'ok');
+  // no percent at all
+  assert.equal(diskLevel(undefined, st), '');
+  assert.equal(diskLevel('x', st, 'bad'), '');
 });
 
 test('pressureText: the engine\'s words (normal | warn | critical)', () => {

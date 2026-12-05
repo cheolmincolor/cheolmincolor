@@ -187,6 +187,24 @@ function fullestDisk(disks) {
   return worst;
 }
 
+// diskLevel is the level of a volume at pct used by the engine's disk
+// thresholds (the diskWarn / diskBad settings: "bad" at or above diskBad,
+// "warn" at or above diskWarn, else "ok"), for the storage bar's colour in
+// the menu bar. Without usable thresholds (an older engine, a failed
+// settings read) the engine's own level for the entry stands, and failing
+// that the shipped thresholds (80 / 90). No usable percent → "".
+function diskLevel(pct, settings, engineLevel) {
+  const p = num(pct);
+  if (!Number.isFinite(p)) return '';
+  let warn = num(field(settings, 'diskWarn')), bad = num(field(settings, 'diskBad'));
+  if (!(Number.isFinite(warn) && Number.isFinite(bad) && warn > 0 && bad > warn)) {
+    const l = String(engineLevel || '').toLowerCase();
+    if (l === 'ok' || l === 'warn' || l === 'bad') return l;
+    warn = 80; bad = 90;
+  }
+  return p >= bad ? 'bad' : p >= warn ? 'warn' : 'ok';
+}
+
 // alertDiskKind says what kind of volume a disk alert is about: the
 // alert's own `diskKind` when the engine sends one, else the kind of the
 // status's disk entry of that name (when exactly one kind matches), else
@@ -380,6 +398,6 @@ function liveSeconds(settings) {
 }
 
 module.exports = {
-  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk,
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
 };

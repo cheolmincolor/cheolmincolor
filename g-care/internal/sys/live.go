@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os/exec"
 	"sort"
 	"sync"
@@ -187,12 +188,31 @@ func (b *latestBox) clear() {
 const HistoryPoints = 150
 
 // HistorySeries is the number of series History keeps.
-const HistorySeries = 6
+const HistorySeries = 12
 
-// History is a fixed-size ring of the last HistoryPoints samples of six
-// series: CPU %, memory %, network down/up and disk read/write (bytes/s).
-// It is safe for concurrent use: the sampler loop appends while the HTTP
-// handler snapshots.
+// Series indexes into the History ring, in the order HistorySnapshot
+// lists them.
+const (
+	seriesCPU = iota
+	seriesCPUUser
+	seriesCPUSys
+	seriesMemory
+	seriesMemApp
+	seriesMemWired
+	seriesMemCompressed
+	seriesDown
+	seriesUp
+	seriesRead
+	seriesWrite
+	seriesBattery
+)
+
+// History is a fixed-size ring of the last HistoryPoints samples of twelve
+// series: CPU % (total, user, system), memory % (used, app, wired,
+// compressed — the last three as a percentage of the total, one decimal),
+// network down/up and disk read/write (bytes/s), and the battery level in
+// percent (0 on a machine without one). It is safe for concurrent use:
+// the sampler loop appends while the HTTP handler snapshots.
 type History struct {
 	mu    sync.Mutex
 	ring  [HistorySeries][HistoryPoints]float32
@@ -201,30 +221,56 @@ type History struct {
 }
 
 // HistorySnapshot is the history in the shape /api/live serves, every
-// series oldest first and all the same length.
+// series oldest first and all the same length. The first six keys are
+// the v0.2 ones, unchanged; v0.4 added the rest.
 type HistorySnapshot struct {
-	CPU    []float32 `json:"cpu"`
-	Memory []float32 `json:"memory"`
-	Down   []float32 `json:"down"`
-	Up     []float32 `json:"up"`
-	Read   []float32 `json:"read"`
-	Write  []float32 `json:"write"`
+	CPU           []float32 `json:"cpu"`
+	Memory        []float32 `json:"memory"`
+	Down          []float32 `json:"down"`
+	Up            []float32 `json:"up"`
+	Read          []float32 `json:"read"`
+	Write         []float32 `json:"write"`
+	CPUUser       []float32 `json:"cpuUser"`
+	CPUSys        []float32 `json:"cpuSys"`
+	MemApp        []float32 `json:"memApp"`
+	MemWired      []float32 `json:"memWired"`
+	MemCompressed []float32 `json:"memCompressed"`
+	Battery       []float32 `json:"battery"`
 }
 
-// Append records one sample's six values.
+// Append records one sample's twelve values.
 func (h *History) Append(l Live) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.ring[0][h.next] = float32(l.CPU.Pct)
-	h.ring[1][h.next] = float32(l.Memory.Pct)
-	h.ring[2][h.next] = float32(l.Network.Down)
-	h.ring[3][h.next] = float32(l.Network.Up)
-	h.ring[4][h.next] = float32(l.DiskIO.Read)
-	h.ring[5][h.next] = float32(l.DiskIO.Write)
+	h.ring[seriesCPU][h.next] = float32(l.CPU.Pct)
+	h.ring[seriesCPUUser][h.next] = float32(l.CPU.User)
+	h.ring[seriesCPUSys][h.next] = float32(l.CPU.Sys)
+	h.ring[seriesMemory][h.next] = float32(l.Memory.Pct)
+	h.ring[seriesMemApp][h.next] = pctOf(l.Memory.App, l.Memory.Total)
+	h.ring[seriesMemWired][h.next] = pctOf(l.Memory.Wired, l.Memory.Total)
+	h.ring[seriesMemCompressed][h.next] = pctOf(l.Memory.Compressed, l.Memory.Total)
+	h.ring[seriesDown][h.next] = float32(l.Network.Down)
+	h.ring[seriesUp][h.next] = float32(l.Network.Up)
+	h.ring[seriesRead][h.next] = float32(l.DiskIO.Read)
+	h.ring[seriesWrite][h.next] = float32(l.DiskIO.Write)
+	var bat float32
+	if l.Battery != nil {
+		bat = float32(l.Battery.Pct)
+	}
+	h.ring[seriesBattery][h.next] = bat
 	h.next = (h.next + 1) % HistoryPoints
 	if h.count < HistoryPoints {
 		h.count++
 	}
+}
+
+// pctOf is part as a percentage of total, rounded to one decimal; 0 when
+// the total is unknown.
+func pctOf(part, total uint64) float32 {
+	if total == 0 {
+		return 0
+	}
+	return float32(math.Round(float64(part)/float64(total)*1000) / 10)
 }
 
 // Len is the number of points stored so far.
@@ -246,7 +292,13 @@ func (h *History) Snapshot() HistorySnapshot {
 			out[s][i] = h.ring[s][(start+i)%HistoryPoints]
 		}
 	}
-	return HistorySnapshot{CPU: out[0], Memory: out[1], Down: out[2], Up: out[3], Read: out[4], Write: out[5]}
+	return HistorySnapshot{
+		CPU: out[seriesCPU], Memory: out[seriesMemory],
+		Down: out[seriesDown], Up: out[seriesUp], Read: out[seriesRead], Write: out[seriesWrite],
+		CPUUser: out[seriesCPUUser], CPUSys: out[seriesCPUSys],
+		MemApp: out[seriesMemApp], MemWired: out[seriesMemWired], MemCompressed: out[seriesMemCompressed],
+		Battery: out[seriesBattery],
+	}
 }
 
 // Reset forgets every point (used when the interval changes, since the

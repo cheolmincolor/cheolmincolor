@@ -936,7 +936,10 @@ func TestLiveShape(t *testing.T) {
 		t.Errorf("empty live must have empty arrays, not null: %v", out)
 	}
 	hist := out["history"].(map[string]any)
-	for _, k := range []string{"cpu", "memory", "down", "up", "read", "write"} {
+	if len(hist) != sys.HistorySeries {
+		t.Errorf("history has %d keys, want %d: %v", len(hist), sys.HistorySeries, hist)
+	}
+	for _, k := range historyKeys {
 		if v, ok := hist[k].([]any); !ok || len(v) != 0 {
 			t.Errorf("empty history %s: %v", k, hist[k])
 		}
@@ -999,7 +1002,7 @@ func TestLiveShape(t *testing.T) {
 		t.Errorf("process 0: %v", p0)
 	}
 	hist = out["history"].(map[string]any)
-	for _, k := range []string{"cpu", "memory", "down", "up", "read", "write"} {
+	for _, k := range historyKeys {
 		if v := hist[k].([]any); len(v) != 2 {
 			t.Errorf("history %s: %v", k, v)
 		}
@@ -1009,6 +1012,18 @@ func TestLiveShape(t *testing.T) {
 	}
 	if h := hist["memory"].([]any); h[0] != 69.0 {
 		t.Errorf("history memory: %v", h)
+	}
+	// v0.4 series: user/sys as rounded for the wire, the memory parts as a
+	// percentage of the 16 GiB total (7 GiB → 43.75 → 43.8, 2 GiB → 12.5),
+	// the battery level.
+	if hist["cpuUser"].([]any)[0] != 9.4 || hist["cpuSys"].([]any)[1] != 18.8 {
+		t.Errorf("history cpuUser/cpuSys: %v %v", hist["cpuUser"], hist["cpuSys"])
+	}
+	if hist["memApp"].([]any)[0] != 43.8 || hist["memWired"].([]any)[0] != 12.5 || hist["memCompressed"].([]any)[1] != 12.5 {
+		t.Errorf("history memory parts: app %v wired %v compressed %v", hist["memApp"], hist["memWired"], hist["memCompressed"])
+	}
+	if hist["battery"].([]any)[0] != 87.0 {
+		t.Errorf("history battery: %v", hist["battery"])
 	}
 	// The ring stores float32 (spec: 6×150 float32): bytes/s keep 7
 	// significant digits and stay whole numbers.
@@ -1051,8 +1066,12 @@ func TestLiveShape(t *testing.T) {
 	}
 }
 
+// historyKeys are the /api/live history keys: the six v0.2 keys in their
+// order, then the six v0.4 ones.
+var historyKeys = []string{"cpu", "memory", "down", "up", "read", "write", "cpuUser", "cpuSys", "memApp", "memWired", "memCompressed", "battery"}
+
 // The history is oldest first, capped at HistoryPoints, and the whole
-// document with a full ring stays under 10 KB.
+// document with a full ring of twelve series stays under 16 KB.
 func TestLiveHistoryRingAndSize(t *testing.T) {
 	s, ts, c := setup(t)
 	fake := s.live.(*fakeLive)
@@ -1077,8 +1096,8 @@ func TestLiveHistoryRingAndSize(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("live: %d %s", res.StatusCode, body)
 	}
-	if len(body) > 10*1024 {
-		t.Errorf("live document with a full history is %d bytes, want <= 10240", len(body))
+	if len(body) > 16*1024 {
+		t.Errorf("live document with a full history is %d bytes, want <= 16384", len(body))
 	}
 	t.Logf("full /api/live document: %d bytes", len(body))
 	var out map[string]any
@@ -1089,10 +1108,16 @@ func TestLiveHistoryRingAndSize(t *testing.T) {
 	if len(cpu) != sys.HistoryPoints || cpu[0] != float64(n-sys.HistoryPoints) || cpu[len(cpu)-1] != float64(n-1) {
 		t.Errorf("history cpu: len %d first %v last %v", len(cpu), cpu[0], cpu[len(cpu)-1])
 	}
-	for _, k := range []string{"memory", "down", "up", "read", "write"} {
+	if hist := out["history"].(map[string]any); len(hist) != sys.HistorySeries {
+		t.Errorf("history has %d keys, want %d", len(hist), sys.HistorySeries)
+	}
+	for _, k := range historyKeys {
 		if v := out["history"].(map[string]any)[k].([]any); len(v) != sys.HistoryPoints {
 			t.Errorf("history %s: len %d", k, len(v))
 		}
+	}
+	if bat := out["history"].(map[string]any)["battery"].([]any); bat[0] != 87.0 || bat[sys.HistoryPoints-1] != 87.0 {
+		t.Errorf("history battery: first %v last %v", bat[0], bat[sys.HistoryPoints-1])
 	}
 	if down := out["history"].(map[string]any)["down"].([]any); !wholeNear(down[0], 1234567890) || !bytes.Contains(body, []byte("1234568000")) {
 		t.Errorf("history down must hold whole bytes/s: %v", down[0])
@@ -1296,5 +1321,29 @@ func TestRoundLive(t *testing.T) {
 	}
 	if roundLive(sys.Live{}).Processes != nil {
 		t.Error("roundLive must not invent a processes slice")
+	}
+}
+
+// A machine without a battery writes 0 to the battery series, and the
+// memory parts are 0 when the total is unknown.
+func TestLiveHistoryNoBattery(t *testing.T) {
+	s, _, c := setup(t)
+	fake := s.live.(*fakeLive)
+	l := liveFixture(fixedNow)
+	l.Battery = nil
+	l.Memory.Total = 0
+	fake.set(l)
+	var last time.Time
+	s.liveTick(&last)
+	_, out := c.do("GET", "/api/live", nil, nil)
+	hist := out["history"].(map[string]any)
+	if bat := hist["battery"].([]any); len(bat) != 1 || bat[0] != 0.0 {
+		t.Errorf("battery series without a battery: %v", bat)
+	}
+	if app := hist["memApp"].([]any); len(app) != 1 || app[0] != 0.0 {
+		t.Errorf("memApp without a total: %v", app)
+	}
+	if out["battery"] != nil {
+		t.Errorf("battery: %v", out["battery"])
 	}
 }

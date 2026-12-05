@@ -154,6 +154,31 @@ const STRINGS = {
     'mon.procCpu': 'CPU',
     'mon.procMem': 'Memory',
     'mon.peak': 'peak {v}',
+    'mon.load1': '1 min',
+    'mon.load5': '5 min',
+    'mon.load15': '15 min',
+    'mon.iface': 'Interface',
+    'mon.disk': 'Disk',
+    'mon.cpuHistory': 'CPU usage over time',
+    'mon.memHistory': 'Memory use over time',
+    'mon.netHistory': 'Network traffic over time',
+    'mon.diskHistory': 'Disk activity over time',
+    'mon.batHistory': 'Battery level over time',
+    'legend.user': 'User',
+    'legend.sys': 'System',
+    'legend.idle': 'Idle',
+    'legend.app': 'App',
+    'legend.wired': 'Wired',
+    'legend.compressed': 'Compressed',
+    'legend.free': 'Free',
+    'legend.down': 'Download',
+    'legend.up': 'Upload',
+    'legend.read': 'Read',
+    'legend.write': 'Write',
+    'legend.level': 'Level',
+    'axis.ago': '{n} min ago',
+    'axis.mid': '{n} min',
+    'axis.now': 'now',
 
     'mod.caches': 'App caches',
     'mod.caches.desc': "Contents of each app's cache folder. Apps rebuild them as needed.",
@@ -504,6 +529,31 @@ const STRINGS = {
     'mon.procCpu': 'CPU',
     'mon.procMem': '메모리',
     'mon.peak': '최고 {v}',
+    'mon.load1': '1분',
+    'mon.load5': '5분',
+    'mon.load15': '15분',
+    'mon.iface': '인터페이스',
+    'mon.disk': '디스크',
+    'mon.cpuHistory': 'CPU 사용률 추이',
+    'mon.memHistory': '메모리 사용 추이',
+    'mon.netHistory': '네트워크 트래픽 추이',
+    'mon.diskHistory': '디스크 활동 추이',
+    'mon.batHistory': '배터리 수준 추이',
+    'legend.user': '사용자',
+    'legend.sys': '시스템',
+    'legend.idle': '유휴',
+    'legend.app': '앱',
+    'legend.wired': '와이어드',
+    'legend.compressed': '압축됨',
+    'legend.free': '사용 가능',
+    'legend.down': '다운로드',
+    'legend.up': '업로드',
+    'legend.read': '읽기',
+    'legend.write': '쓰기',
+    'legend.level': '수준',
+    'axis.ago': '{n}분 전',
+    'axis.mid': '{n}분 전',
+    'axis.now': '지금',
 
     'mod.caches': '앱 캐시',
     'mod.caches.desc': '각 앱의 캐시 폴더 내용입니다. 앱이 필요할 때 다시 만듭니다.',
@@ -962,7 +1012,7 @@ function showScreen(name) {
   if (name === 'apps' && !state.apps.length && !state.appsLoading) loadApps(false);
   if (name === 'settings') renderSettings();
   if (name === 'dashboard') pollStatus();
-  if (name === 'monitor') startLive(); else stopLive();
+  if (name === 'monitor' || name === 'dashboard') startLive(); else stopLive(); // both draw from /api/live
   window.scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll('.nav')) b.addEventListener('click', () => showScreen(b.dataset.screen));
@@ -1046,6 +1096,7 @@ function renderStatus() {
   const mem = h('div', { class: 'card', 'data-level': pLevel },
     h('div', { class: 'card-head' }, icon('memory'), h('span', { class: 'card-name' }, t('card.memory')), icon(levelIcon(pLevel), 'st ' + pLevel)),
     h('div', { class: 'card-big' }, first ? '—' : m.pct + '%', h('small', {}, t('card.used'))),
+    h('div', { class: 'graph spark44', id: 'dash-spark-mem' }),
     h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
     h('div', { class: 'card-sub' }, first ? t('health.waiting') : [h('span', {}, tn('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }, ['used'])), h('span', {}, pText)]));
   if (!first) mem.querySelector('.fill').style.width = Math.max(0, Math.min(100, m.pct)) + '%';
@@ -1057,6 +1108,7 @@ function renderStatus() {
   const cpu = h('div', { class: 'card' },
     h('div', { class: 'card-head' }, icon('cpu'), h('span', { class: 'card-name' }, t(live ? 'card.cpuUsage' : 'card.cpu')), h('span', { class: 'card-kind' }, t(live ? 'card.now' : 'card.oneMin'))),
     h('div', { class: 'card-big' }, first ? '—' : c.pct + '%', h('small', {}, first ? '' : live ? t('card.userSys', { u: c.usage.user.toFixed(1), s: c.usage.sys.toFixed(1) }) : t('card.loadOnCores', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }))),
+    h('div', { class: 'graph spark44', id: 'dash-spark-cpu' }),
     h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
     h('div', { class: 'card-sub' }, first ? t('health.waiting') : live
       ? [h('span', {}, tn('card.load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }, ['load'])), h('span', {}, tn('card.fiveMin', { v: (c.load5 ?? 0).toFixed(2) }, ['v']))]
@@ -1073,6 +1125,7 @@ function renderStatus() {
     h('div', { class: 'card-big' }, lc ? fmtBytes(lc.bytes) : t('card.noneYet'), lc ? h('small', {}, plural(lc.items, 'items')) : null),
     h('div', { class: 'card-sub' }, lc ? [h('span', {}, fmtWhen(lc.at)), h('button', { class: 'link', type: 'button', onclick: () => showScreen('history') }, t('card.view'))] : t('card.nothingCleaned'))));
   $('dash-cards').replaceChildren(...cards);
+  drawDashSparks(); // the cards are new nodes: the sparklines are drawn into them again
   renderStatusBar();
 }
 
@@ -1114,18 +1167,21 @@ function renderStatusBar() {
 }
 setInterval(renderStatusBar, 1000); // "sampled 12 s ago" keeps counting
 
-// ── monitor: live usage every liveSec ───────────────────────────────────
+// ── live usage: /api/live every liveSec (Monitor and the dashboard) ─────
 //
-// /api/live is read only while the Monitor screen is on view: once with the
-// engine's 5-minute history, then with ?history=0 and the new sample is
-// appended to the local ring. Every figure is written into the cells that
-// exist, so nothing flickers; the process rows keep their identity by pid.
+// /api/live is read while the Monitor or the dashboard is on view: once
+// with the engine's history (12 series, 150 points), then with ?history=0
+// and the new sample is appended to the local ring. Every figure is
+// written into the cells that exist, so nothing flickers; the process rows
+// keep their identity by pid. The graphs are drawn by graph.js (shared
+// with the popover) in the v0.4 palette; an older engine without the new
+// history keys (cpuUser, memApp, battery …) gets the single-series graphs.
 
 const LIVE_POINTS = 150;                         // 5 min at 2 s, like the engine's ring
-const SERIES = ['cpu', 'memory', 'down', 'up', 'read', 'write'];
+const SERIES = ['cpu', 'memory', 'down', 'up', 'read', 'write', 'cpuUser', 'cpuSys', 'memApp', 'memWired', 'memCompressed', 'battery'];
 const live = {
   doc: null,       // the last /api/live document
-  hist: null,      // { cpu: [...], ... } oldest first
+  hist: null,      // { cpu: [...], ... } oldest first; only the keys the engine sent
   lastAt: '',      // the sample time appended last
   timer: 0,
   on: false,
@@ -1145,6 +1201,10 @@ function stopLive() {
   live.reset();
 }
 
+// pctOf is the engine's rule for the memory series: bytes as a percentage
+// of the total, one decimal.
+const pctOf = (part, total) => total > 0 ? Math.round((Number(part) || 0) / total * 1000) / 10 : 0;
+
 async function pollLive() {
   clearTimeout(live.timer);
   if (!live.on) return;
@@ -1154,12 +1214,17 @@ async function pollLive() {
       live.doc = doc;
       if (doc.history) {
         live.hist = {};
-        for (const k of SERIES) live.hist[k] = (doc.history[k] || []).map(Number).slice(-LIVE_POINTS);
+        for (const k of SERIES) if (Array.isArray(doc.history[k])) live.hist[k] = doc.history[k].map(Number).slice(-LIVE_POINTS);
         live.lastAt = doc.at;
       } else if (live.hist && doc.at !== live.lastAt && doc.cpu && doc.cpu.cores) {
         live.lastAt = doc.at;
-        const add = { cpu: doc.cpu.pct, memory: doc.memory.pct, down: doc.network.down, up: doc.network.up, read: doc.diskIO.read, write: doc.diskIO.write };
-        for (const k of SERIES) { const a = live.hist[k]; a.push(Number(add[k]) || 0); if (a.length > LIVE_POINTS) a.splice(0, a.length - LIVE_POINTS); }
+        const m = doc.memory || {}, b = doc.battery;
+        const add = {
+          cpu: doc.cpu.pct, cpuUser: doc.cpu.user, cpuSys: doc.cpu.sys,
+          memory: m.pct, memApp: pctOf(m.app, m.total), memWired: pctOf(m.wired, m.total), memCompressed: pctOf(m.compressed, m.total),
+          down: doc.network.down, up: doc.network.up, read: doc.diskIO.read, write: doc.diskIO.write, battery: b ? b.pct : 0,
+        };
+        for (const k of SERIES) { const a = live.hist[k]; if (!a) continue; a.push(Number(add[k]) || 0); if (a.length > LIVE_POINTS) a.splice(0, a.length - LIVE_POINTS); }
       }
       renderLive();
     } catch { /* shown by api() */ }
@@ -1169,61 +1234,40 @@ async function pollLive() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live.on) pollLive(); });
 
-// ── sparklines ──────────────────────────────────────────────────────────
+// ── graphs ──────────────────────────────────────────────────────────────
 //
-// A sparkline is an <svg> 44px high with a baseline, and for each series
-// a filled area and a line. The viewBox is 0 0 SPARK_W 44 stretched to the
-// box (preserveAspectRatio none; strokes are non-scaling), x runs from the
-// oldest point to the latest at the right edge, y is scaled to `max`.
+// drawGraph (graph.js) draws into a .graph box. The series colours are the
+// :root tokens; the x axis reads "5 min ago · 2.5 min · now" from liveSec ×
+// 150 points; the y label is the scale's maximum.
 
-const SPARK_W = 300, SPARK_H = 44, SPARK_PAD = 3;
-const svgEl = (tag, attrs) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+const G = { g1: 'var(--g1)', g2: 'var(--g2)', g3: 'var(--g3)', ok: 'var(--g-ok)', warn: 'var(--g-warn)', bad: 'var(--g-bad)' };
+const liveSecNow = () => Number(store.get('liveSec', (live.doc && live.doc.interval) || 2)) || 2;
+const fmtMinutes = (min) => String(+min.toFixed(2));
+function xTicks() {
+  const span = LIVE_POINTS * liveSecNow() / 60;
+  return [t('axis.ago', { n: fmtMinutes(span) }), t('axis.mid', { n: fmtMinutes(span / 2) }), t('axis.now')];
+}
+const pct1 = (v) => (Number(v) || 0).toFixed(1) + '%';
+const pct0 = (v) => (Number(v) || 0).toFixed(0) + '%';
+const peakOf = (...arrays) => { let m = 0; for (const a of arrays) for (const v of a || []) if (v > m) m = v; return m; };
+const batteryTone = (pct) => pct >= 20 ? G.ok : pct >= 10 ? G.warn : G.bad;
 
-function makeSpark(box, lines) {
-  const svg = svgEl('svg', { viewBox: `0 0 ${SPARK_W} ${SPARK_H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-  svg.append(svgEl('line', { class: 's-base', x1: 0, y1: SPARK_H - 1, x2: SPARK_W, y2: SPARK_H - 1 }));
-  const parts = [];
-  for (let i = 0; i < lines; i++) {
-    const fill = svgEl('path', { class: 's-fill' + (i ? ' alt' : ''), d: '' });
-    const line = svgEl('path', { class: 's-line' + (i ? ' alt' : ''), d: '' });
-    parts.push({ fill, line });
-  }
-  for (const p of parts) svg.append(p.fill);
-  for (const p of parts) svg.append(p.line);
-  box.replaceChildren(svg);
-  return parts;
+// cpuSeries / memSeries: stacked when the engine sent the parts, else the total.
+function cpuSeries(hist) {
+  if (hist.cpuUser && hist.cpuSys) return [{ values: hist.cpuUser, color: G.g1, stack: true, label: t('legend.user') }, { values: hist.cpuSys, color: G.g2, stack: true, label: t('legend.sys') }];
+  return [{ values: hist.cpu || [], color: G.g1, label: t('mon.cpu') }];
+}
+function memSeries(hist) {
+  if (hist.memApp && hist.memWired && hist.memCompressed) return [{ values: hist.memApp, color: G.g1, stack: true, label: t('legend.app') }, { values: hist.memWired, color: G.g2, stack: true, label: t('legend.wired') }, { values: hist.memCompressed, color: G.g3, stack: true, label: t('legend.compressed') }];
+  return [{ values: hist.memory || [], color: G.g1, label: t('mon.memory') }];
 }
 
-// drawSpark writes the paths for data (oldest first; `cap` points fill the
-// width) against max; the latest point sits at the right edge.
-function drawSpark(parts, series, max, cap) {
-  const n = cap - 1;
-  const y = (v) => (SPARK_H - 1 - SPARK_PAD - (Math.max(0, Math.min(v, max)) / max) * (SPARK_H - 2 - SPARK_PAD * 2)).toFixed(1);
-  series.forEach((data, si) => {
-    const p = parts[si];
-    if (!p) return;
-    if (!data || data.length < 2) { p.fill.setAttribute('d', ''); p.line.setAttribute('d', ''); return; }
-    const pts = data.map((v, i) => `${((SPARK_W * (n - (data.length - 1) + i)) / n).toFixed(1)},${y(v)}`);
-    const x0 = pts[0].split(',')[0], x1 = pts[pts.length - 1].split(',')[0];
-    p.line.setAttribute('d', 'M' + pts.join(' L'));
-    p.fill.setAttribute('d', `M${x0},${SPARK_H - 1} L` + pts.join(' L') + ` L${x1},${SPARK_H - 1} Z`);
-  });
-}
-
-// niceMax rounds the peak of a bytes/s series up to a readable scale.
-function niceMax(...arrays) {
-  let m = 0;
-  for (const a of arrays) for (const v of a || []) if (v > m) m = v;
-  if (m <= 0) return 1;
-  const pow = Math.pow(10, Math.floor(Math.log10(m)));
-  const f = m / pow;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * pow;
-}
-
-const sparks = {};   // id → parts, built once
-function sparkParts(id, lines) {
-  if (!sparks[id]) sparks[id] = makeSpark($(id), lines);
-  return sparks[id];
+// The dashboard's two sparklines: 44px, no axis, no hover.
+function drawDashSparks() {
+  const hist = live.hist || {};
+  const cpuBox = $('dash-spark-cpu'), memBox = $('dash-spark-mem');
+  if (cpuBox) drawGraph(cpuBox, { series: cpuSeries(hist), max: 100, height: 44, cap: LIVE_POINTS, hover: false, ariaLabel: t('mon.cpuHistory') });
+  if (memBox) drawGraph(memBox, { series: memSeries(hist), max: 100, height: 44, cap: LIVE_POINTS, hover: false, ariaLabel: t('mon.memHistory') });
 }
 
 // setText writes only when the text changed, so the screen stays still.
@@ -1232,75 +1276,94 @@ function setText(id, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
 
+// miniRows fills a small name · a · b table (interfaces, disks); rows with
+// traffic first, the rest after, at most six; hidden when there are none.
+function miniRows(tableId, bodyId, items, a, b) {
+  const list = (items || []).slice().sort((x, y) => (y[a] + y[b]) - (x[a] + x[b])).slice(0, 6);
+  $(tableId).hidden = !list.length;
+  $(bodyId).replaceChildren(...list.map((it) => h('tr', {}, h('td', { title: it.name }, it.name), h('td', { class: 'num' }, fmtRate(it[a])), h('td', { class: 'num' }, fmtRate(it[b])))));
+}
+
 const BAT_STATES = ['charging', 'discharging', 'charged', 'ac', 'finishing'];
 
 function renderLive() {
   const doc = live.doc;
   const hist = live.hist || {};
-  const sec = Number(store.get('liveSec', (doc && doc.interval) || 2)) || 2;
+  const sec = liveSecNow();
   // The ring holds LIVE_POINTS samples, so the graphs span 150 × liveSec:
   // 2.5 min at 1 s, 5 min at 2 s, 25 min at 10 s.
   setText('mon-sub', t('mon.sub', { n: plural(sec, 'seconds'), span: plural(LIVE_POINTS * sec / 60, 'minutes') }));
+  drawDashSparks();
   if (!doc) return;
   const c = doc.cpu || {}, m = doc.memory || {}, n = doc.network || {}, d = doc.diskIO || {};
   const wait = !c.cores;  // the engine has no sample yet: zeros and empty lists
   $('mon-grid').dataset.wait = wait ? '1' : '0';
+  const ticks = xTicks();
+  const GH = 96;
 
-  // CPU
-  setText('mon-cpu-pct', wait ? '—' : c.pct.toFixed(1) + '%');
+  // CPU: user + system stacked, 100 % scale; load 1 / 5 / 15 under it
+  setText('mon-cpu-pct', wait ? '—' : pct1(c.pct));
   setText('mon-cpu-us', wait ? '' : t('card.userSys', { u: c.user.toFixed(1), s: c.sys.toFixed(1) }));
   setText('mon-cpu-load', wait ? '' : t('mon.load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }));
-  setText('mon-cpu-user', wait ? '—' : c.user.toFixed(1) + '%');
-  setText('mon-cpu-sys', wait ? '—' : c.sys.toFixed(1) + '%');
-  setText('mon-cpu-idle', wait ? '—' : c.idle.toFixed(1) + '%');
-  drawSpark(sparkParts('spark-cpu', 1), [hist.cpu], 100, LIVE_POINTS);
-  setText('spark-cpu-max', hist.cpu && hist.cpu.length ? t('mon.peak', { v: Math.max(...hist.cpu).toFixed(0) + '%' }) : '');
+  setText('mon-cpu-user', wait ? '—' : pct1(c.user));
+  setText('mon-cpu-sys', wait ? '—' : pct1(c.sys));
+  setText('mon-cpu-idle', wait ? '—' : pct1(c.idle));
+  setText('mon-cpu-load1', wait ? '—' : (c.load1 ?? 0).toFixed(2));
+  setText('mon-cpu-load5', wait ? '—' : (c.load5 ?? 0).toFixed(2));
+  setText('mon-cpu-load15', wait ? '—' : (c.load15 ?? 0).toFixed(2));
+  const cpuPeak = peakOf(hist.cpu);
+  drawGraph($('graph-cpu'), { series: cpuSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', peak: hist.cpu && hist.cpu.length ? t('mon.peak', { v: pct0(cpuPeak) }) : '', hover: true, format: pct1, ariaLabel: t('mon.cpuHistory') });
 
-  // Memory
+  // Memory: app + wired + compressed stacked (percent of the total), the
+  // current split as a bar, the legend in bytes
   const pText = t(m.pressure === 'critical' ? 'card.pressureBad' : m.pressure === 'warn' ? 'card.pressureWarn' : 'card.pressureOK');
   setText('mon-mem-pct', wait ? '—' : m.pct + '%');
   setText('mon-mem-of', wait ? '' : t('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }));
   setText('mon-mem-pressure', wait ? '' : pText);
   const total = m.total || 1;
-  const seg = (cls, v) => { const el = $('mon-mem-stack').querySelector('.' + cls); const w = wait ? '0%' : Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%'; if (el.style.width !== w) el.style.width = w; };
-  seg('s-app', m.app); seg('s-wired', m.wired); seg('s-comp', m.compressed);
+  const segs = $('mon-mem-stack').querySelectorAll('.seg');
+  [m.app, m.wired, m.compressed].forEach((v, i) => { const w = wait || !v ? '0%' : Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%'; if (segs[i].style.width !== w) segs[i].style.width = w; });
   setText('mon-mem-app', wait ? '—' : fmtBytes(m.app));
   setText('mon-mem-wired', wait ? '—' : fmtBytes(m.wired));
   setText('mon-mem-comp', wait ? '—' : fmtBytes(m.compressed));
   setText('mon-mem-free', wait ? '—' : fmtBytes(m.free));
   setText('mon-mem-swap', wait ? '' : t('mon.swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }));
-  drawSpark(sparkParts('spark-mem', 1), [hist.memory], 100, LIVE_POINTS);
-  setText('spark-mem-max', hist.memory && hist.memory.length ? t('mon.peak', { v: Math.max(...hist.memory).toFixed(0) + '%' }) : '');
+  const memPeak = peakOf(hist.memory);
+  drawGraph($('graph-mem'), { series: memSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: fmtBytes(m.total || 0), peak: hist.memory && hist.memory.length ? t('mon.peak', { v: pct0(memPeak) }) : '', hover: true, format: pct1, ariaLabel: t('mon.memHistory') });
 
-  // Network: two lines, download in the lighter grey
+  // Network: two lines, the scale from the window's peak
   setText('mon-net-down', wait ? '—' : fmtRate(n.down));
   setText('mon-net-up', wait ? '—' : fmtRate(n.up));
-  const netMax = niceMax(hist.down, hist.up);
-  drawSpark(sparkParts('spark-net', 2), [hist.down, hist.up], netMax, LIVE_POINTS);
-  setText('spark-net-max', hist.down && hist.down.length ? t('mon.peak', { v: fmtRate(Math.max(...hist.down, ...hist.up)) }) : '');
+  setText('mon-net-down-l', wait ? '—' : fmtRate(n.down));
+  setText('mon-net-up-l', wait ? '—' : fmtRate(n.up));
+  const netMax = GCareGraph.niceMax(hist.down, hist.up);
+  drawGraph($('graph-net'), { series: [{ values: hist.down || [], color: G.g1, label: t('legend.down') }, { values: hist.up || [], color: G.g2, label: t('legend.up') }], max: netMax, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: fmtRate(netMax), peak: hist.down && hist.down.length ? t('mon.peak', { v: fmtRate(peakOf(hist.down, hist.up)) }) : '', hover: true, format: fmtRate, ariaLabel: t('mon.netHistory') });
   setText('mon-net-session', wait ? '' : t('mon.session', { down: fmtBytes(n.totalDown), up: fmtBytes(n.totalUp) }));
-  setText('mon-net-ifaces', wait ? '' : (n.ifaces || []).filter((i) => i.down || i.up).map((i) => `${i.name} ↓${fmtRate(i.down)} ↑${fmtRate(i.up)}`).join(' · '));
+  miniRows('mon-net-ifaces', 'mon-net-iface-rows', wait ? [] : n.ifaces, 'down', 'up');
 
   // Disk I/O
   setText('mon-disk-read', wait ? '—' : fmtRate(d.read));
   setText('mon-disk-write', wait ? '—' : fmtRate(d.write));
-  const ioMax = niceMax(hist.read, hist.write);
-  drawSpark(sparkParts('spark-disk', 2), [hist.read, hist.write], ioMax, LIVE_POINTS);
-  setText('spark-disk-max', hist.read && hist.read.length ? t('mon.peak', { v: fmtRate(Math.max(...hist.read, ...hist.write)) }) : '');
-  setText('mon-disk-disks', wait ? '' : (d.disks || []).filter((x) => x.read || x.write).map((x) => `${x.name} R ${fmtRate(x.read)} W ${fmtRate(x.write)}`).join(' · '));
+  setText('mon-disk-read-l', wait ? '—' : fmtRate(d.read));
+  setText('mon-disk-write-l', wait ? '—' : fmtRate(d.write));
+  const ioMax = GCareGraph.niceMax(hist.read, hist.write);
+  drawGraph($('graph-disk'), { series: [{ values: hist.read || [], color: G.g1, label: t('legend.read') }, { values: hist.write || [], color: G.g2, label: t('legend.write') }], max: ioMax, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: fmtRate(ioMax), peak: hist.read && hist.read.length ? t('mon.peak', { v: fmtRate(peakOf(hist.read, hist.write)) }) : '', hover: true, format: fmtRate, ariaLabel: t('mon.diskHistory') });
+  miniRows('mon-disk-disks', 'mon-disk-disk-rows', wait ? [] : d.disks, 'read', 'write');
 
-  // Battery: only on a machine that has one
+  // Battery: only on a machine that has one; the level's colour follows it
   const b = doc.battery;
   $('mon-bat').hidden = !b;
   if (b) {
     setText('mon-bat-pct', b.pct + '%');
+    setText('mon-bat-level', b.pct + '%');
     setText('mon-bat-state', t('mon.bat.' + (BAT_STATES.includes(b.state) ? b.state : b.charging ? 'charging' : b.plugged ? 'ac' : 'discharging')));
     let when = '';
     if (b.state === 'discharging' || (!b.charging && !b.plugged)) when = b.timeToEmptyMin > 0 ? t('mon.timeLeft', { t: fmtMin(b.timeToEmptyMin) }) : t('mon.calculating');
     else if (b.charging) when = b.timeToFullMin > 0 ? t('mon.timeToFull', { t: fmtMin(b.timeToFullMin) }) : t('mon.calculating');
     setText('mon-bat-time', when);
-    const w = Math.max(0, Math.min(100, b.pct)) + '%';
-    if ($('mon-bat-fill').style.width !== w) $('mon-bat-fill').style.width = w;
+    const tone = batteryTone(b.pct);
+    $('mon-bat-dot').className = 'legend-dot ' + (b.pct >= 20 ? 'c-ok' : b.pct >= 10 ? 'c-warn' : 'c-bad');
+    drawGraph($('graph-bat'), { series: [{ values: hist.battery || [], color: tone, label: t('legend.level') }], max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', hover: true, format: pct0, ariaLabel: t('mon.batHistory') });
     setText('mon-bat-cycles', num(b.cycles));
     setText('mon-bat-health', b.health > 0 ? b.health + '%' : '—');
   }
@@ -1309,18 +1372,19 @@ function renderLive() {
 }
 
 // renderProcs keeps one <tr> per pid and updates its cells; rows are moved,
-// not rebuilt, when the order changes, and dropped when a pid leaves.
+// not rebuilt, when the order changes, and dropped when a pid leaves. The
+// CPU bar (--g1) is relative to the busiest process shown.
 const procRows = new Map();
 function renderProcs(procs) {
   const tbody = $('mon-proc-rows');
   const seen = new Set();
   let maxCpu = 0;
   for (const p of procs) if (p.cpu > maxCpu) maxCpu = p.cpu;
-  procs.forEach((p, i) => {
+  procs.slice(0, 12).forEach((p, i) => {
     seen.add(p.pid);
     let row = procRows.get(p.pid);
     if (!row) {
-      const bar = h('span', { class: 'pbar', 'aria-hidden': 'true' }, h('i'));
+      const bar = h('span', { class: 'pbar', 'aria-hidden': 'true' }, h('i', { class: 'bar-fill' }));
       row = {
         name: h('span', { class: 'pname' }), pid: h('span', { class: 'pid' }), cpu: h('span', {}), mem: h('td', { class: 'num p-mem' }), bar,
       };
@@ -2390,6 +2454,7 @@ applyLanguage(); // the saved language (the engine's hint on <html>) until the s
   await loadAppScan(); // the app chosen before a reload, so its removal (if running) is shown
   await pollJobs();     // a scan or cleanup already running (page reload) is picked up again
   await pollStatus();
+  if (state.screen === 'dashboard') startLive(); // the first screen: its sparklines poll /api/live too
   renderClean(true);
   renderSettings();
   if (native && native.onScanNow) native.onScanNow(() => startScan()); // the menu bar's "Scan Now"

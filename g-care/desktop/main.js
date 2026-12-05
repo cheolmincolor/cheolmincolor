@@ -16,6 +16,7 @@ const http = require('node:http');
 const { Updater } = require('./updater');
 const { Launch } = require('./launch');
 const strings = require('./strings');
+const graph = require('./graph');
 const pkg = require('./package.json');
 
 let engine = null;        // child process
@@ -47,6 +48,12 @@ let launching = true;      // the launch screen is still up
 let status = null;        // GET /api/status
 let live = null;          // GET /api/live?history=0 (null until read, or without /api/live)
 let settings = {};        // GET /api/settings
+// The last graph.MAX_SAMPLES live samples, one ring per series, for the
+// menu bar mini graphs (the v0.4 spec): fed by pollLive, cleared when the
+// interval changes (the engine forgets its history then too) or the live
+// poll stops. The storage bar needs no ring (/api/status, the fullest disk).
+const liveRings = { user: [], sys: [], memory: [], down: [], up: [], read: [], write: [] };
+let liveRingAt = null;    // the `at` of the sample last pushed (a repeated document is not pushed twice)
 let cleanRunning = false; // GET /api/clean says a cleanup is in progress
 const seenAlerts = new Set(); // alert ids already shown as a notification
 
@@ -79,10 +86,10 @@ function applyLanguage() {
   }
 }
 
-// The popover is 320 wide and, per the spec, 420–560 high as its content
+// The popover is 320 wide and, per the v0.4 spec, 420–680 high as its content
 // needs: tray.js reports the content height after each render ('tray-height')
 // and popoverH follows it within the bounds (tray.css has the same ones).
-const POPOVER_W = 320, POPOVER_MIN_H = 420, POPOVER_MAX_H = 560;
+const POPOVER_W = 320, POPOVER_MIN_H = 420, POPOVER_MAX_H = 680;
 let popoverH = POPOVER_MIN_H;
 const DEFAULT_POLL_SEC = 60, MIN_POLL_SEC = 15, CLEAN_POLL_MS = 3000;
 const LIVE_MISSING_RETRY_MS = 60000; // /api/live answered 404 (an older engine): ask again this much later
@@ -294,7 +301,8 @@ async function refreshSettings() {
     settings = s && typeof s === 'object' ? s : {};
     const n = Number(settings.sampleSec);
     pollSec = Number.isFinite(n) && n > 0 ? Math.max(MIN_POLL_SEC, Math.floor(n)) : DEFAULT_POLL_SEC;
-    liveSec = strings.liveSeconds(settings);
+    const sec = strings.liveSeconds(settings);
+    if (sec !== liveSec) { liveSec = sec; clearLiveRings(); } // a new time axis: the graphs start over, as the engine's history does
     applyLanguage();
     syncTrays();       // the menu bar items follow the menuBarItems setting
     syncLivePolling(); // and /api/live is read only while one of them needs it
@@ -342,6 +350,7 @@ async function pollLive() {
   try {
     const l = await apiGet('/api/live?history=0');
     live = l && typeof l === 'object' ? l : null;
+    if (live) pushLiveSample(live);
     liveMissingNoted = false;
   } catch (e) {
     live = null;
@@ -368,7 +377,40 @@ function syncLivePolling() {
     clearTimeout(liveTimer);
     liveTimer = null;
     live = null;
+    clearLiveRings();
   }
+}
+
+// pushLiveSample appends one live document's figures to the rings, once
+// per sample (told apart by its `at`). The document the engine serves
+// before its first sample (every figure zero, no cores, no memory total)
+// is not a sample and is left out, so a graph never starts with a false 0.
+function pushLiveSample(l) {
+  const at = l.at;
+  if (at !== undefined && at === liveRingAt) return;
+  const cpu = l.cpu && typeof l.cpu === 'object' ? l.cpu : {};
+  const mem = l.memory && typeof l.memory === 'object' ? l.memory : {};
+  if (!(Number(cpu.cores) > 0 || Number(mem.total) > 0)) return;
+  liveRingAt = at;
+  const net = l.network && typeof l.network === 'object' ? l.network : {};
+  const dio = l.diskIO && typeof l.diskIO === 'object' ? l.diskIO : {};
+  pushRing('user', cpu.user);
+  pushRing('sys', cpu.sys);
+  pushRing('memory', mem.pct);
+  pushRing('down', net.down);
+  pushRing('up', net.up);
+  pushRing('read', dio.read);
+  pushRing('write', dio.write);
+}
+function pushRing(k, v) {
+  const n = Number(v);
+  const ring = liveRings[k];
+  ring.push(Number.isFinite(n) && n > 0 ? n : 0);
+  if (ring.length > graph.MAX_SAMPLES) ring.splice(0, ring.length - graph.MAX_SAMPLES);
+}
+function clearLiveRings() {
+  for (const k of Object.keys(liveRings)) liveRings[k].length = 0;
+  liveRingAt = null;
 }
 
 // notifyAlerts shows each alert once: the engine issues a new id every time
@@ -411,6 +453,13 @@ async function pollClean() {
 }
 
 // ── menu bar ─────────────────────────────────────────────────────────────
+//
+// Each item is a Tray with an image and a title. With the menuBarGraphs
+// setting on (the default; an older engine has no such key) the image is
+// the item's mini graph from graph.js, in colour, drawn from the live
+// rings; off, it is the item's template icon. With menuBarText off the
+// title is empty (both off: the icon alone). Both are re-applied on every
+// poll, since refreshSettings runs with each one.
 
 const pct = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) + '%' : '');
 // fullestDisk is the volume the storage item stands for: the fullest of
@@ -468,6 +517,63 @@ function itemTooltip(item) {
   return item === 'storage' ? trayTooltip() : 'G-Care — ' + strings.liveTooltip(lang, item, live);
 }
 
+// The v0.4 settings behind the menu bar graphs; a missing key means on.
+const menuBarGraphsOn = () => settings.menuBarGraphs !== false;
+const menuBarTextOn = () => settings.menuBarText !== false;
+
+// itemGraphData is what graph.render draws for one item: the live rings
+// for cpu, memory, network and disk I/O; the live battery; the fullest
+// connected disk for storage, with its level from the engine's disk
+// thresholds (diskWarn / diskBad). No reading → {} (the empty graph).
+function itemGraphData(item) {
+  switch (item) {
+    case 'cpu': return { user: liveRings.user, sys: liveRings.sys };
+    case 'memory': return { pct: liveRings.memory };
+    case 'network': return { down: liveRings.down, up: liveRings.up };
+    case 'diskio': return { read: liveRings.read, write: liveRings.write };
+    case 'battery': {
+      const b = live && live.battery;
+      return b && typeof b === 'object' ? { pct: b.pct, charging: b.charging === true } : {};
+    }
+    case 'storage': {
+      const d = fullestDisk();
+      return d ? { pct: d.pct, level: strings.diskLevel(d.pct, settings, d.level) } : {};
+    }
+    default: return {};
+  }
+}
+
+// applyTrayImage sets one item's image: its graph (rendered only when the
+// values it shows have changed since the image last set, which dataKey
+// tells cheaply) or, with the graphs off, its template icon. The key of
+// the image each item has now is in trayImageKeys ('icon' for the icon).
+// A render that fails (it never should) falls back to the icon and is
+// logged once per item.
+const trayImageKeys = new Map();
+const trayGraphFailed = new Set();
+function applyTrayImage(item, t) {
+  if (!menuBarGraphsOn() || trayGraphFailed.has(item)) {
+    if (trayImageKeys.get(item) === 'icon') return;
+    t.setImage(trayIcon(item));
+    trayImageKeys.set(item, 'icon');
+    return;
+  }
+  const data = itemGraphData(item);
+  let key, png;
+  try {
+    key = graph.dataKey(item, data);
+    if (trayImageKeys.get(item) === key) return;
+    png = graph.render(item, data, { scale: 2 });
+  } catch (e) {
+    trayGraphFailed.add(item);
+    console.log('[tray] the ' + item + ' graph could not be drawn (' + e.message + '): showing its icon');
+    applyTrayImage(item, t);
+    return;
+  }
+  t.setImage(nativeImage.createFromBuffer(png, { scaleFactor: 2 })); // in colour: not a template image
+  trayImageKeys.set(item, key);
+}
+
 // Built on demand (macOS pops it up on a right click) or set again by
 // applyLanguage (Linux keeps it), so it is always in the current language.
 function trayMenu() {
@@ -517,12 +623,19 @@ function trayIconPath(item) {
   return path.join(__dirname, 'assets', 'trayTemplate.png');
 }
 
-// makeTray creates one menu bar item: a left click opens the popover under
-// it, a right click the common menu.
-function makeTray(item) {
+// trayIcon is the item's template icon as a nativeImage.
+function trayIcon(item) {
   const img = nativeImage.createFromPath(trayIconPath(item));
   img.setTemplateImage(true);
-  const t = new Tray(img);
+  return img;
+}
+
+// makeTray creates one menu bar item with its icon (updateTrays puts the
+// graph in its place right after): a left click opens the popover under
+// it, a right click the common menu.
+function makeTray(item) {
+  const t = new Tray(trayIcon(item));
+  trayImageKeys.set(item, 'icon');
   if (process.platform === 'darwin') {
     t.on('click', () => togglePopover(t));
     t.on('right-click', () => popTrayMenu(t));
@@ -545,6 +658,7 @@ let traysRetryAt = 0;
 function destroyTrays() {
   for (const t of trays.values()) { try { t.destroy(); } catch { /* already gone */ } }
   trays.clear();
+  trayImageKeys.clear();
   trayItems = [];
   tray = popoverTray = null;
 }
@@ -566,16 +680,18 @@ function syncTrays() {
   }
 }
 
-// updateTrays writes every item's title and tooltip from the latest
-// readings. Digits are monospaced so a changing figure does not make the
-// menu bar jitter.
+// updateTrays writes every item's image, title and tooltip from the
+// latest readings and the settings (menuBarGraphs, menuBarText). Digits
+// are monospaced so a changing figure does not make the menu bar jitter.
 function updateTrays() {
   if (!trays.size) { syncTrays(); return; }
+  const text = menuBarTextOn();
   for (const [item, t] of trays) {
     try {
       if (t.isDestroyed()) continue;
       t.setToolTip(itemTooltip(item));
-      if (process.platform === 'darwin') t.setTitle(itemTitle(item), { fontType: 'monospacedDigit' });
+      applyTrayImage(item, t);
+      if (process.platform === 'darwin') t.setTitle(text ? itemTitle(item) : '', { fontType: 'monospacedDigit' });
     } catch { /* no menu bar on this system */ }
   }
 }
@@ -623,7 +739,7 @@ function placePopover(t) {
 }
 
 // The popover's page says how tall its content is after each render; the
-// window follows within the spec's 420–560 and, while on screen, is placed
+// window follows within the spec's 420–680 and, while on screen, is placed
 // again so it stays under its item (or above it, on a bar at the bottom).
 ipcMain.on('tray-height', (event, h) => {
   if (!trusted(event)) return;

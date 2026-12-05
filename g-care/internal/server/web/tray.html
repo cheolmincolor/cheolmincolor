@@ -23,37 +23,69 @@
   <span class="t-health" id="t-health" data-level="wait"><svg class="ico" aria-hidden="true"><use id="t-health-icon" href="#i-clock"/></svg><span id="t-health-text" data-i18n="waiting">Waiting…</span></span>
 </header>
 
+<!-- iStat-style dropdown (v0.4): health line → CPU · Memory → Network ·
+     Disk I/O → Battery → Storage → Top processes → uptime · last cleanup →
+     buttons. The health line carries the alerts (all of them in its tooltip).
+     Section titles are 11px #8A8A8A; the graphs (56px, graph.js) carry the
+     only colour, with the legend dots and bar fills. -->
 <main class="t-body" id="t-body">
   <div class="t-pair">
-    <div class="t-stat">
-      <span class="t-label" data-i18n="cpu">CPU usage</span>
+    <section class="t-sec" aria-labelledby="t-cpu-h">
+      <span class="t-label" id="t-cpu-h" data-i18n="cpu">CPU usage</span>
       <span class="t-big" id="t-cpu">—</span>
-      <div class="t-spark" id="t-spark-cpu"></div>
+      <div class="graph t-graph" id="t-graph-cpu"></div>
+      <ul class="t-legend">
+        <li><i class="legend-dot c1"></i><span data-i18n="legend.user">User</span><b id="t-cpu-user">—</b></li>
+        <li><i class="legend-dot c2"></i><span data-i18n="legend.sys">System</span><b id="t-cpu-sys">—</b></li>
+      </ul>
       <span class="t-small" id="t-cpu-sub"></span>
-    </div>
-    <div class="t-stat">
-      <span class="t-label" id="t-mem-label" data-i18n="memory">Memory</span>
-      <span class="t-big" id="t-mem">—</span>
-      <div class="t-spark" id="t-spark-mem"></div>
+    </section>
+    <section class="t-sec" aria-labelledby="t-mem-h">
+      <span class="t-label" id="t-mem-h" data-i18n="memory">Memory</span>
+      <span class="t-big"><span id="t-mem">—</span><small id="t-mem-of"></small></span>
+      <div class="graph t-graph" id="t-graph-mem"></div>
+      <div class="t-stack" id="t-mem-stack" aria-hidden="true"><i class="seg c1"></i><i class="seg c2"></i><i class="seg c3"></i></div>
+      <ul class="t-legend">
+        <li><i class="legend-dot c1"></i><span data-i18n="legend.app">App</span><b id="t-mem-app">—</b></li>
+        <li><i class="legend-dot c2"></i><span data-i18n="legend.wired">Wired</span><b id="t-mem-wired">—</b></li>
+        <li><i class="legend-dot c3"></i><span data-i18n="legend.compressed">Compressed</span><b id="t-mem-comp">—</b></li>
+      </ul>
       <span class="t-small" id="t-mem-sub"></span>
-    </div>
+    </section>
   </div>
 
-  <div class="t-rates">
-    <div><span class="t-label" data-i18n="network">Network</span><span class="t-rate"><span class="arrow">↓</span><b id="t-net-down">—</b><span class="arrow">↑</span><b id="t-net-up">—</b></span></div>
-    <div><span class="t-label" data-i18n="diskio">Disk I/O</span><span class="t-rate"><span class="arrow">R</span><b id="t-io-read">—</b><span class="arrow">W</span><b id="t-io-write">—</b></span></div>
+  <div class="t-pair">
+    <section class="t-sec" aria-labelledby="t-net-h">
+      <span class="t-label" id="t-net-h" data-i18n="network">Network</span>
+      <span class="t-rate"><span class="arrow">↓</span><b id="t-net-down">—</b></span>
+      <span class="t-rate"><span class="arrow">↑</span><b id="t-net-up">—</b></span>
+      <div class="graph t-graph" id="t-graph-net"></div>
+      <span class="t-small" id="t-net-sub"></span>
+    </section>
+    <section class="t-sec" aria-labelledby="t-io-h">
+      <span class="t-label" id="t-io-h" data-i18n="diskio">Disk I/O</span>
+      <span class="t-rate"><span class="arrow">R</span><b id="t-io-read">—</b></span>
+      <span class="t-rate"><span class="arrow">W</span><b id="t-io-write">—</b></span>
+      <div class="graph t-graph" id="t-graph-io"></div>
+      <span class="t-small" id="t-io-sub"></span>
+    </section>
   </div>
 
-  <div class="t-battery" id="t-battery" hidden>
-    <svg class="ico" aria-hidden="true"><use href="#i-battery"/></svg>
-    <span class="t-label" data-i18n="battery">Battery</span>
-    <b id="t-bat-pct">—</b>
-    <span class="t-small" id="t-bat-sub"></span>
-  </div>
+  <section class="t-sec t-battery" id="t-battery" aria-labelledby="t-bat-h" hidden>
+    <div class="t-row"><span class="t-label" id="t-bat-h" data-i18n="battery">Battery</span><b id="t-bat-pct">—</b></div>
+    <div class="bar"><div class="bar-fill" id="t-bat-fill"></div></div>
+    <div class="t-row"><span class="t-small" id="t-bat-sub"></span><span class="t-small" id="t-bat-facts"></span></div>
+  </section>
 
-  <ul class="t-disks" id="t-disks"></ul>
+  <section class="t-sec" aria-labelledby="t-disks-h">
+    <span class="t-label" id="t-disks-h" data-i18n="storage">Storage</span>
+    <ul class="t-disks" id="t-disks"></ul>
+  </section>
 
-  <ul class="t-alerts" id="t-alerts" hidden></ul>
+  <section class="t-sec" aria-labelledby="t-procs-h">
+    <span class="t-label" id="t-procs-h" data-i18n="procs">Top processes</span>
+    <ul class="t-procs" id="t-procs"></ul>
+  </section>
 
   <dl class="t-facts">
     <div><dt data-i18n="uptime">Uptime</dt><dd id="t-uptime">—</dd></div>
@@ -70,6 +102,7 @@
   <span class="gz-mark">© GRAY ZONE</span>
 </footer>
 
+<script src="graph.js"></script>
 <script src="tray.js"></script>
 </body>
 </html>

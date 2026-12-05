@@ -75,6 +75,11 @@ func TestSettingsMigrationToRev1(t *testing.T) {
 	if st.Rev != 1 || st.MenuBarItems["cpu"] || !st.MenuBarItems["memory"] || st.MenuBarItems["battery"] || !st.MenuBarItems["storage"] || st.WatchNetwork {
 		t.Errorf("rev-1 file: %+v", st)
 	}
+	// A v0.3 file has no menuBarGraphs/menuBarText: both default to on, and
+	// that needs no revision bump or rewrite.
+	if !st.MenuBarGraphs || !st.MenuBarText {
+		t.Errorf("v0.3 file: menuBarGraphs %v menuBarText %v, want both true", st.MenuBarGraphs, st.MenuBarText)
+	}
 	if raw2, _ := os.ReadFile(filepath.Join(cfg2, "settings.json")); string(raw2) != rev1 {
 		t.Error("a current file was rewritten on load")
 	}
@@ -84,7 +89,7 @@ func TestSettingsMigrationToRev1(t *testing.T) {
 
 	// No file at all: the defaults are at rev 1 with every item on.
 	def := DefaultSettings()
-	if def.Rev != 1 || !def.WatchNetwork || len(def.MenuBarItems) != 6 {
+	if def.Rev != 1 || !def.WatchNetwork || len(def.MenuBarItems) != 6 || !def.MenuBarGraphs || !def.MenuBarText {
 		t.Errorf("defaults: %+v", def)
 	}
 	for _, k := range menuBarItemKeys {
@@ -116,6 +121,47 @@ func TestSettingsWatchNetwork(t *testing.T) {
 	}
 	if st := s.currentSettings(); st.WatchNetwork {
 		t.Error("refused request changed the settings")
+	}
+}
+
+// --- settings: v0.4 menu bar graphs -----------------------------------------
+
+func TestSettingsMenuBarGraphs(t *testing.T) {
+	s, _, c := setup(t)
+	_, out := c.do("GET", "/api/settings", nil, nil)
+	if out["menuBarGraphs"] != true || out["menuBarText"] != true || out["rev"] != 1.0 {
+		t.Errorf("defaults: menuBarGraphs %v menuBarText %v rev %v", out["menuBarGraphs"], out["menuBarText"], out["rev"])
+	}
+	// Each switches off on its own; what the request leaves out keeps its value.
+	code, out := c.do("POST", "/api/settings", map[string]any{"menuBarGraphs": false}, nil)
+	if code != 200 || out["menuBarGraphs"] != false || out["menuBarText"] != true {
+		t.Fatalf("graphs off: %d %v", code, out)
+	}
+	code, out = c.do("POST", "/api/settings", map[string]any{"menuBarText": false}, nil)
+	if code != 200 || out["menuBarGraphs"] != false || out["menuBarText"] != false || out["rev"] != 1.0 {
+		t.Fatalf("text off: %d %v", code, out)
+	}
+	if st := s.currentSettings(); st.MenuBarGraphs || st.MenuBarText {
+		t.Errorf("in force: %+v", st)
+	}
+	for _, bad := range []map[string]any{{"menuBarGraphs": "yes"}, {"menuBarText": 1}} {
+		if code, _ := c.do("POST", "/api/settings", bad, nil); code != http.StatusBadRequest {
+			t.Errorf("non-bool %v: %d", bad, code)
+		}
+	}
+	// Saved and read back by a new engine, both off.
+	again := newServer(s.configDir, &fakeSampler{}, &fakeLive{}, s.home)
+	t.Cleanup(again.CancelRunning)
+	if st := again.currentSettings(); st.MenuBarGraphs || st.MenuBarText || st.Rev != 1 {
+		t.Errorf("read back: %+v", st)
+	}
+	raw, _ := os.ReadFile(filepath.Join(s.configDir, "settings.json"))
+	if !strings.Contains(string(raw), `"menuBarGraphs": false`) || !strings.Contains(string(raw), `"menuBarText": false`) {
+		t.Errorf("saved file: %s", raw)
+	}
+	// Back on.
+	if code, out := c.do("POST", "/api/settings", map[string]any{"menuBarGraphs": true, "menuBarText": true}, nil); code != 200 || out["menuBarGraphs"] != true || out["menuBarText"] != true {
+		t.Errorf("both on: %d %v", code, out)
 	}
 }
 

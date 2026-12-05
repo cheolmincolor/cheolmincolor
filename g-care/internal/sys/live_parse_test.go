@@ -332,10 +332,17 @@ func TestHistoryRing(t *testing.T) {
 	if snap := h.Snapshot(); len(snap.CPU) != 0 || snap.CPU == nil {
 		t.Fatalf("empty snapshot should be empty non-nil slices: %+v", snap)
 	}
+	for _, s := range historySeriesOf(h.Snapshot()) {
+		if s == nil {
+			t.Fatalf("empty snapshot has a nil series: %+v", h.Snapshot())
+		}
+	}
 	for i := 1; i <= 3; i++ {
-		h.Append(Live{CPU: LiveCPU{Pct: float64(i)}, Memory: LiveMemory{Pct: 10 * i},
+		h.Append(Live{CPU: LiveCPU{Pct: float64(i), User: 0.5 * float64(i), Sys: 0.25 * float64(i)},
+			Memory:  LiveMemory{Pct: 10 * i, Total: 16 << 30, App: uint64(i) << 30, Wired: 2 << 30, Compressed: 1 << 29},
 			Network: LiveNetwork{Down: uint64(100 * i), Up: uint64(200 * i)},
-			DiskIO:  LiveDiskIO{Read: uint64(300 * i), Write: uint64(400 * i)}})
+			DiskIO:  LiveDiskIO{Read: uint64(300 * i), Write: uint64(400 * i)},
+			Battery: &Battery{Pct: 80 + i}})
 	}
 	snap := h.Snapshot()
 	if h.Len() != 3 || len(snap.CPU) != 3 || len(snap.Write) != 3 {
@@ -343,6 +350,32 @@ func TestHistoryRing(t *testing.T) {
 	}
 	if snap.CPU[0] != 1 || snap.CPU[2] != 3 || snap.Memory[1] != 20 || snap.Down[2] != 300 || snap.Up[0] != 200 || snap.Read[1] != 600 || snap.Write[2] != 1200 {
 		t.Fatalf("order/values wrong: %+v", snap)
+	}
+	// v0.4 series: CPU user/system as given, the memory parts as a
+	// percentage of the total to one decimal, the battery level.
+	if snap.CPUUser[1] != 1 || snap.CPUSys[2] != 0.75 {
+		t.Fatalf("cpu user/sys: %+v", snap)
+	}
+	if snap.MemApp[0] != 6.3 || snap.MemApp[2] != 18.8 || snap.MemWired[1] != 12.5 || snap.MemCompressed[0] != 3.1 {
+		t.Fatalf("memory parts (6.25→6.3, 18.75→18.8, 12.5, 3.125→3.1): app %v wired %v compressed %v", snap.MemApp, snap.MemWired, snap.MemCompressed)
+	}
+	if snap.Battery[0] != 81 || snap.Battery[2] != 83 {
+		t.Fatalf("battery: %v", snap.Battery)
+	}
+	// Every one of the twelve series has the same length.
+	for i, s := range historySeriesOf(snap) {
+		if len(s) != 3 {
+			t.Fatalf("series %d has %d points, want 3", i, len(s))
+		}
+	}
+	// No battery and no memory total: 0, not a panic or NaN.
+	h.Append(Live{Memory: LiveMemory{App: 5}})
+	snap = h.Snapshot()
+	if snap.Battery[3] != 0 || snap.MemApp[3] != 0 || snap.MemWired[3] != 0 {
+		t.Fatalf("no battery / no total: battery %v app %v wired %v", snap.Battery, snap.MemApp, snap.MemWired)
+	}
+	if pctOf(1, 3) != 33.3 || pctOf(2, 3) != 66.7 || pctOf(3, 3) != 100 || pctOf(0, 3) != 0 {
+		t.Fatalf("pctOf: %v %v %v %v", pctOf(1, 3), pctOf(2, 3), pctOf(3, 3), pctOf(0, 3))
 	}
 
 	// Fill well past the capacity: only the last 150 remain, oldest first.
@@ -360,13 +393,31 @@ func TestHistoryRing(t *testing.T) {
 			t.Fatalf("snap.CPU[%d] = %v, want %v", i, v, first+float64(i))
 		}
 	}
-	// JSON shape matches the spec's history object.
+	// JSON shape matches the spec's history object: the six v0.2 keys first,
+	// in their order, then the six v0.4 keys.
 	b, _ := json.Marshal(snap)
-	for _, k := range []string{`"cpu":[`, `"memory":[`, `"down":[`, `"up":[`, `"read":[`, `"write":[`} {
-		if !strings.Contains(string(b), k) {
+	keys := []string{`"cpu":[`, `"memory":[`, `"down":[`, `"up":[`, `"read":[`, `"write":[`,
+		`"cpuUser":[`, `"cpuSys":[`, `"memApp":[`, `"memWired":[`, `"memCompressed":[`, `"battery":[`}
+	pos := -1
+	for _, k := range keys {
+		at := strings.Index(string(b), k)
+		if at < 0 {
 			t.Fatalf("json missing %s: %s", k, b[:80])
 		}
+		if at < pos {
+			t.Fatalf("json key %s out of order: %s", k, b[:200])
+		}
+		pos = at
 	}
+	var m map[string][]float32
+	if err := json.Unmarshal(b, &m); err != nil || len(m) != HistorySeries {
+		t.Fatalf("json has %d keys, want %d (%v): %s", len(m), HistorySeries, err, b[:80])
+	}
+}
+
+// historySeriesOf lists a snapshot's series in ring order.
+func historySeriesOf(s HistorySnapshot) [][]float32 {
+	return [][]float32{s.CPU, s.CPUUser, s.CPUSys, s.Memory, s.MemApp, s.MemWired, s.MemCompressed, s.Down, s.Up, s.Read, s.Write, s.Battery}
 }
 
 func TestHistoryConcurrent(t *testing.T) {
