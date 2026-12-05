@@ -539,6 +539,89 @@ func TestQuitOnlyHelpersLeftCountsAsQuit(t *testing.T) {
 	}
 }
 
+// Only helpers of the bundle run (a nested app without its outer app,
+// a login item without its main app): the quit, addressed to the app,
+// is a no-op, so the helpers left at the end do not mean it quit.
+func TestQuitHelpersOnlyFromTheStartIsNotQuit(t *testing.T) {
+	r := newQuitRig(t, func(context.Context, string) error { return nil })
+	r.ps.set(without(chromeExe))
+	list, _, _ := r.e.Apps()
+	if list[0].Path != chrome || list[0].main || !list[0].Quittable {
+		t.Fatalf("listed %+v", list[0])
+	}
+	if _, err := r.e.StartQuit(chrome); err != nil {
+		t.Fatal(err)
+	}
+	final, took := runUntilDone(t, r.e, r.clock)
+	if final.Status != StatusStillRunning || final.FreedApp != 0 || final.FreedSystem != 0 || took != QuitWindow {
+		t.Errorf("final %+v after %v", final, took)
+	}
+	// The helpers go away by themselves within the window: then it is gone.
+	r.e.Dismiss()
+	if _, err := r.e.StartQuit(chrome); err != nil {
+		t.Fatal(err)
+	}
+	<-r.scripts
+	<-r.scripts
+	waitPending(t, r.clock)
+	r.ps.set(without(chrome))
+	if final, _ := runUntilDone(t, r.e, r.clock); final.Status != StatusQuit {
+		t.Errorf("helpers gone: %+v", final)
+	}
+}
+
+// The quit goes by bundle id; with another copy of the app running (the
+// same id under another path, in any case) it could reach the copy the
+// user did not choose, so it is refused before osascript runs.
+func TestQuitRefusesWhenAnotherCopySharesTheID(t *testing.T) {
+	const a = "/Users/me/dev/a/node_modules/electron/dist/Electron.app"
+	const b = "/Users/me/dev/b/node_modules/electron/dist/Electron.app"
+	r := newQuitRig(t, func(context.Context, string) error { return nil })
+	r.ps.set(psText + "\n 700 204800 " + a + "/Contents/MacOS/Electron\n 701 102400 " + b + "/Contents/MacOS/Electron\n")
+	infos[a] = [2]string{"Electron", "com.github.Electron"}
+	infos[b] = [2]string{"Electron", "COM.GITHUB.ELECTRON "}
+	t.Cleanup(func() { delete(infos, a); delete(infos, b) })
+	for _, p := range []string{a, b} {
+		if _, err := r.e.StartQuit(p); !errors.Is(err, ErrSameID) {
+			t.Errorf("%s: %v, want ErrSameID", p, err)
+		}
+	}
+	select {
+	case s := <-r.scripts:
+		t.Errorf("osascript ran: %s", s)
+	default:
+	}
+	if st := r.e.Quit(); st.Status != StatusIdle {
+		t.Errorf("state %+v", st)
+	}
+	if _, err := r.e.StartQuit(slack); err != nil {
+		t.Errorf("an app alone of its id: %v", err)
+	}
+}
+
+// Only the TopN apps GET /api/memory/apps lists may be quit.
+func TestQuitOnlyTheListedTopN(t *testing.T) {
+	clock := newClock()
+	e, err := New(Options{PS: (&psFake{out: manyApps(10)}).ps, Clock: clock,
+		Info: func(b string) (string, string) {
+			return "", "com.example." + strings.TrimSuffix(filepath.Base(b), ".app")
+		},
+		Run: func(context.Context, string) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	// App 00 and App 01 are ninth and tenth: not listed.
+	for _, p := range []string{"/Applications/App 00.app", "/Applications/App 01.app"} {
+		if _, err := e.StartQuit(p); !errors.Is(err, ErrNotListed) {
+			t.Errorf("%s: %v, want ErrNotListed", p, err)
+		}
+	}
+	if _, err := e.StartQuit("/Applications/App 02.app"); err != nil {
+		t.Errorf("eighth: %v", err)
+	}
+}
+
 func TestQuitDenied(t *testing.T) {
 	r := newQuitRig(t, func(context.Context, string) error {
 		return errors.New("36:73: execution error: Not authorized to send Apple events to Slack. (-1743)")

@@ -1,7 +1,7 @@
 // Package memapps ranks the running apps by the memory they use and
 // quits one the user chose, gracefully.
 //
-// On a Mac the process list comes from `ps -axo pid=,rss=,comm=`. Every
+// On a Mac the process list comes from `ps -ww -axo pid=,rss=,comm=`. Every
 // process whose executable lies inside an .app bundle is added to the
 // outermost bundle on its path, so an app's helper processes (renderers,
 // GPU helpers, extensions, themselves small .app bundles nested in the
@@ -117,7 +117,7 @@ func (realClock) After(d time.Duration) <-chan time.Time { return time.After(d) 
 // Options are the engine's hooks; every nil field takes the platform's
 // default.
 type Options struct {
-	// PS returns the output of `ps -axo pid=,rss=,comm=`. When set, the
+	// PS returns the output of `ps -ww -axo pid=,rss=,comm=`. When set, the
 	// Mac grouping is used whatever the platform (tests); nil means the
 	// real ps on a Mac and the /proc twin elsewhere.
 	PS func() (string, error)
@@ -324,7 +324,7 @@ func (e *Engine) group(procs []Proc) []App {
 	return Group(procs, info, e.selfID)
 }
 
-// ParsePS reads `ps -axo pid=,rss=,comm=` output: a pid, the resident
+// ParsePS reads `ps -ww -axo pid=,rss=,comm=` output: a pid, the resident
 // size in kilobytes, then the executable's path, which may contain
 // spaces. Lines that do not parse are skipped.
 func ParsePS(out string) []Proc {
@@ -496,6 +496,11 @@ var ErrNotListed = errors.New("the app is not in the list")
 
 // ErrBusy means another app is being quit.
 var ErrBusy = errors.New("an app is already being quit")
+
+// ErrSameID means another running copy of the app (another bundle path
+// with the same bundle id) is listed too: the quit, addressed by id,
+// could reach either, so it is not sent.
+var ErrSameID = errors.New("another copy of this app is running")
 
 // NotQuittableError says why an app in the list may not be quit.
 type NotQuittableError struct {

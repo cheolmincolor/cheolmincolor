@@ -97,9 +97,10 @@ func (e *Engine) StartQuit(path string) (QuitState, error) {
 	if err != nil {
 		return QuitState{}, err
 	}
+	// Only an app GET /api/memory/apps lists: the TopN.
 	var app App
 	found := false
-	for _, a := range all {
+	for _, a := range all[:min(len(all), TopN)] {
 		if a.Path == path {
 			app, found = copyApp(a), true
 			break
@@ -111,6 +112,14 @@ func (e *Engine) StartQuit(path string) (QuitState, error) {
 	// Decided again here rather than trusted from the list.
 	if why := e.reason(app); why != "" {
 		return QuitState{}, &NotQuittableError{Name: app.Name, Reason: why}
+	}
+	// The quit is addressed by bundle id: with another copy of the app
+	// running (another path, the same id) it could reach the copy the
+	// user did not choose.
+	for _, a := range all {
+		if a.Path != app.Path && strings.EqualFold(strings.TrimSpace(a.ID), app.ID) {
+			return QuitState{}, ErrSameID
+		}
 	}
 
 	var usedBefore uint64
@@ -193,6 +202,11 @@ func (e *Engine) runQuit(app App, usedBefore uint64, haveBefore bool) QuitState 
 	var scriptErr error
 	deadline := e.clock.Now().Add(QuitWindow)
 	var left Remaining
+	// sawMain: the app's own executable ran (as listed, or on a later
+	// look). Only then do helpers left at the end mean the app quit; an
+	// app of helpers alone (a nested app running without its outer one)
+	// got no quit at all.
+	sawMain := app.main
 	for {
 		select {
 		case <-e.ctx.Done():
@@ -217,12 +231,13 @@ func (e *Engine) runQuit(app App, usedBefore uint64, haveBefore bool) QuitState 
 		r, err := e.alive(app.Path)
 		if err == nil {
 			left = r
+			sawMain = sawMain || r.Main
 			if r.Procs == 0 {
 				break
 			}
 		}
 		if !e.clock.Now().Before(deadline) {
-			if err == nil && !r.Main {
+			if err == nil && !r.Main && sawMain {
 				break // the app quit; helpers it left behind are counted out
 			}
 			if scriptErr != nil {

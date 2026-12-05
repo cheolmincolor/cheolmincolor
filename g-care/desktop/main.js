@@ -433,9 +433,18 @@ function notifyAlerts(alerts, disks) {
     const body = strings.alertText(lang, a, disks).slice(0, 300);
     if (!body) continue;
     const n = new Notification({ title: 'G-Care', body });
-    n.on('click', showWindow);
+    // A memory alert names the apps using the most memory (v0.5): its
+    // click opens the window at the Monitor's apps card, where they can be quit.
+    n.on('click', a.kind === 'memory' ? showMemoryApps : showWindow);
     n.show();
   }
+}
+
+// showMemoryApps opens the window and asks the page to show the apps
+// using the most memory.
+function showMemoryApps() {
+  showWindow();
+  if (win && !win.isDestroyed() && !launching) win.webContents.send('show-memory-apps');
 }
 
 // pollClean follows a cleanup so that quitting in the middle of one can
@@ -900,6 +909,16 @@ ipcMain.on('notify', (event, title, body) => {
 ipcMain.handle('open-privacy-settings', async (event) => {
   if (!trusted(event) || process.platform !== 'darwin') return false;
   await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles');
+  return true;
+});
+
+// System Settings > Privacy & Security > Automation (macOS only): where
+// a refused quit is allowed (v0.5). The page passes nothing; this one
+// fixed address is all the handler ever opens.
+const AUTOMATION_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation';
+ipcMain.handle('open-automation-settings', async (event) => {
+  if (!trusted(event) || process.platform !== 'darwin') return false;
+  await shell.openExternal(AUTOMATION_SETTINGS_URL);
   return true;
 });
 

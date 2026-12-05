@@ -32,6 +32,15 @@ contextBridge.exposeInMainWorld('gcareNative', {
   // Opens System Settings at Privacy & Security > Full Disk Access.
   openPrivacySettings: () => ipcRenderer.invoke('open-privacy-settings'),
 
+  // Opens System Settings at Privacy & Security > Automation (v0.5: a quit
+  // the user asked for was refused there). No arguments: the shell opens
+  // that one fixed place and nothing else.
+  openAutomationSettings: () => ipcRenderer.invoke('open-automation-settings'),
+
+  // A memory alert's notification was clicked: the page shows the apps
+  // using the most memory (the Monitor's apps card).
+  onShowMemoryApps: (fn) => { ipcRenderer.on('show-memory-apps', () => fn()); },
+
   // The menu bar's "Scan Now" (and the popover's button): the page starts a scan.
   onScanNow: (fn) => { ipcRenderer.on('scan-now', () => fn()); },
 

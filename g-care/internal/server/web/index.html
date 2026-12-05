@@ -123,6 +123,23 @@
           <div class="card-sub mon-sub"><span id="mon-mem-swap"></span></div>
         </section>
 
+        <!-- v0.5: the apps using the most memory (helper processes added to
+             their app), read every liveSec while the Monitor is on view.
+             Rows: grey app glyph · name / process count · bar (--g1, relative
+             to the first) · "~3.2 GB" · a grey Quit button or the reason. -->
+        <section class="card mon wide" id="mon-apps" aria-labelledby="mon-apps-h">
+          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-apps"/></svg><span class="card-name" id="mon-apps-h" data-i18n="mem.apps">Apps using the most memory</span></div>
+          <ul class="mapps" id="mon-apps-list"></ul>
+          <p class="mapps-empty" id="mon-apps-empty" data-i18n="mem.loading">Listing the running apps…</p>
+          <div class="mq" id="mon-apps-status" role="status" aria-live="polite" hidden>
+            <svg class="ico" aria-hidden="true"><use id="mon-apps-status-icon" href="#i-clock"/></svg>
+            <span class="mq-text"><span id="mon-apps-status-text"></span><span class="mq-how" id="mon-apps-how" hidden> · <span data-i18n="mem.deniedHow">Allow G-Care in System Settings › Privacy &amp; Security › Automation.</span></span></span>
+            <button class="btn small" id="mon-apps-settings" type="button" data-i18n="mem.openSettings" hidden>Open Settings</button>
+            <button class="iconbtn" id="mon-apps-status-close" type="button" aria-label="Close" data-i18n-aria="dlg.close"><svg class="ico"><use href="#i-x"/></svg></button>
+          </div>
+          <p class="mapps-note" data-i18n="mem.note">Each figure adds up all of an app’s processes. Memory they share can be counted twice, so Activity Monitor may show less.</p>
+        </section>
+
         <section class="card mon" id="mon-net" aria-labelledby="mon-net-h">
           <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-net"/></svg><span class="card-name" id="mon-net-h" data-i18n="mon.network">Network</span></div>
           <div class="rates">
@@ -496,6 +513,24 @@
     <span class="grow"></span>
     <button class="btn ghost" data-close type="button" data-i18n="dlg.cancel">Cancel</button>
     <button class="btn primary" id="ad-go" type="button" data-i18n="apps.uninstall">Uninstall</button>
+  </div>
+</dialog>
+
+<dialog id="quit-dlg" aria-labelledby="qd-title">
+  <div class="dlg-head">
+    <h3 id="qd-title" data-i18n="mem.confirmTitle">Quit the app?</h3>
+    <button class="iconbtn" data-close type="button" aria-label="Close" data-i18n-aria="dlg.close"><svg class="ico"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="cf-body">
+    <p class="cf-sum" id="qd-sum"></p>
+    <ul class="cf-list" id="qd-list"></ul>
+    <p class="cf-note" id="qd-note" data-i18n="mem.confirmNote">If it has unsaved documents, the app asks you first.</p>
+    <p class="formerr" id="qd-err" role="alert" hidden></p>
+  </div>
+  <div class="dlg-foot">
+    <span class="grow"></span>
+    <button class="btn ghost" data-close type="button" autofocus data-i18n="dlg.cancel">Cancel</button>
+    <button class="btn primary" id="qd-go" type="button" data-i18n="mem.quit">Quit</button>
   </div>
 </dialog>
 

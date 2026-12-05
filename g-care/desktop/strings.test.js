@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, fmtMemGB, memoryAppsText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
 } = require('./strings');
 
@@ -307,4 +307,70 @@ test('liveSeconds: 1–10, default 2', () => {
   assert.equal(liveSeconds({}), 2);
   assert.equal(liveSeconds(undefined), 2);
   assert.equal(liveSeconds({ liveSec: 'x' }), 2);
+});
+
+// ── v0.5: the memory alert names the apps using the most memory ───────────
+
+// The engine's alert as /api/status serves it (fixture run of the v0.5 gate).
+const MEM_ALERT = {
+  id: 'memory:warn:1796474529:2', level: 'warn', text: 'Memory pressure is high', kind: 'memory', name: '', pct: 0, since: '2026-12-05T12:42:09.76Z',
+  apps: [{ name: 'Google Chrome', bytes: 3435973837 }, { name: 'Slack', bytes: 1181116006 }, { name: 'Figma', bytes: 966367642 }],
+};
+
+test('fmtMemGB: binary units, one decimal, as the spec writes it', () => {
+  assert.equal(fmtMemGB(3435973837), '3.2 GB');
+  assert.equal(fmtMemGB(2254857830), '2.1 GB');
+  assert.equal(fmtMemGB(1181116006), '1.1 GB');
+  assert.equal(fmtMemGB(966367642), '0.9 GB');
+  assert.equal(fmtMemGB(161061274), '0.2 GB'); // 0.150000…: rounds up
+  assert.equal(fmtMemGB(107374182), '0.1 GB');
+  assert.equal(fmtMemGB(89128960), '85 MB');
+  assert.equal(fmtMemGB(0), '0 MB');
+  assert.equal(fmtMemGB('1181116006'), '1.1 GB');
+  assert.equal(fmtMemGB(-1), '');
+  assert.equal(fmtMemGB(undefined), '');
+  assert.equal(fmtMemGB('x'), '');
+});
+
+test('memoryAppsText: at most three, names cleaned, junk skipped', () => {
+  assert.equal(memoryAppsText(MEM_ALERT.apps), 'Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB');
+  assert.equal(memoryAppsText([...MEM_ALERT.apps, { name: 'Xcode', bytes: 2e9 }]), 'Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB');
+  assert.equal(memoryAppsText([{ name: 'Slack', bytes: 1181116006 }]), 'Slack 1.1 GB');
+  assert.equal(memoryAppsText([{ name: '  Legacy\n Scanner ', bytes: 161061274 }]), 'Legacy Scanner 0.2 GB');
+  assert.equal(memoryAppsText([{ name: 'NoSize' }, { name: '', bytes: 5 }, null, 3, { bytes: 9 }, { name: 'B', bytes: 1073741824 }]), 'NoSize, B 1.0 GB');
+  assert.equal(memoryAppsText([{ name: 'x'.repeat(200), bytes: 1073741824 }]).length, 60 + ' 1.0 GB'.length);
+  assert.equal(memoryAppsText([]), '');
+  assert.equal(memoryAppsText(undefined), '');
+  assert.equal(memoryAppsText('Chrome'), '');
+});
+
+test('alertText: a memory alert with apps names them, per the spec wording', () => {
+  assert.equal(alertText('en', MEM_ALERT), 'Memory pressure is high · Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB');
+  assert.equal(alertText('ko', MEM_ALERT), '메모리 압박 주의 · Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB');
+  const bad = { ...MEM_ALERT, level: 'bad', text: 'Memory pressure is critical' };
+  assert.equal(alertText('en', bad), 'Memory pressure is critical · Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB');
+  assert.equal(alertText('ko', bad), '메모리 압박 위험 · Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB');
+  assert.equal(alertText('ko', { ...bad, level: 'critical' }), '메모리 압박 위험 · Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB');
+  // without apps (an older engine, or none could be read): the v0.4 wording
+  assert.equal(alertText('en', { ...MEM_ALERT, apps: undefined }), 'Memory pressure is high');
+  assert.equal(alertText('ko', { ...MEM_ALERT, apps: [] }), '메모리 압박이 높습니다');
+  assert.equal(alertText('ko', { ...bad, apps: [{ name: '' }] }), '메모리 압박이 위험 수준입니다');
+  // a name that looks like a placeholder stays as it is
+  assert.equal(alertText('en', { ...MEM_ALERT, apps: [{ name: '{apps}', bytes: 1073741824 }] }), 'Memory pressure is high · {apps} 1.0 GB');
+  // a disk alert never carries apps
+  assert.equal(alertText('en', { kind: 'disk', level: 'bad', name: 'Macintosh HD', pct: 91, apps: MEM_ALERT.apps }), 'Macintosh HD is 91% full');
+});
+
+test('main.js: the Automation settings bridge opens one fixed URL, for trusted pages only', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const preload = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const m = main.match(/ipcMain\.handle\('open-automation-settings', async \((\w+)\) => \{([\s\S]*?)\n\}\);/);
+  assert.ok(m, 'the handler exists and takes the event only');
+  assert.equal(m[1], 'event');
+  assert.match(m[2], /if \(!trusted\(event\) \|\| process\.platform !== 'darwin'\) return false;/);
+  assert.match(m[2], /shell\.openExternal\(AUTOMATION_SETTINGS_URL\)/);
+  assert.match(main, /const AUTOMATION_SETTINGS_URL = 'x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_Automation';/);
+  assert.match(preload, /openAutomationSettings: \(\) => ipcRenderer\.invoke\('open-automation-settings'\)/);
 });

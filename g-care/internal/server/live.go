@@ -151,6 +151,9 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		// document stamped now, so a client can show dashes and poll on.
 		l.At = s.now()
 	}
+	if m, ok := s.memApps().Memory(); ok {
+		l.Memory = fixtureLiveMemory(l.Memory, m)
+	}
 	if l.Processes == nil {
 		l.Processes = []sys.Proc{}
 	}

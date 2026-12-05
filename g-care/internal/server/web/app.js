@@ -207,6 +207,7 @@ const STRINGS = {
     'mem.failed': "'{name}' could not be quit: {error}",
     'mem.notListed': 'The app is no longer in the list. The list has been read again.',
     'mem.busy': 'Another app is being quit.',
+    'mem.otherCopy': "Another copy of '{name}' is running, so G-Care cannot tell which one to quit. Quit it from the app itself.",
     'mem.cannot': 'This app cannot be quit: {reason}',
     'dash.memApps': '{name} {bytes} and {n} more',
     'dash.memApp': '{name} {bytes}',
@@ -600,7 +601,7 @@ const STRINGS = {
     'mem.reason.self': 'G-Care',
     'mem.reason.noid': '번들 ID 없음',
     'mem.reason.unsupported': 'macOS에서만 가능',
-    'mem.note': '앱의 모든 프로세스를 더한 값입니다. 함께 쓰는 메모리가 두 번 셀 수 있어 활동 상태 보기보다 크게 나올 수 있습니다.',
+    'mem.note': '앱의 모든 프로세스를 더한 값입니다. 함께 쓰는 메모리가 두 번 세어질 수 있어 활동 상태 보기보다 크게 나올 수 있습니다.',
     'mem.loading': '실행 중인 앱 목록을 만드는 중…',
     'mem.none': '앱을 찾지 못했습니다',
     'mem.confirmTitle': '앱을 종료하시겠습니까?',
@@ -618,6 +619,7 @@ const STRINGS = {
     'mem.failed': "'{name}' 종료 실패: {error}",
     'mem.notListed': '앱이 목록에 없습니다. 목록을 다시 읽었습니다.',
     'mem.busy': '다른 앱을 종료하는 중입니다.',
+    'mem.otherCopy': "'{name}' 앱이 두 개 이상 실행 중이어서 어느 쪽을 종료할지 구분할 수 없습니다. 앱에서 직접 종료해야 합니다.",
     'mem.cannot': '이 앱은 종료할 수 없습니다: {reason}',
     'dash.memApps': '{name} {bytes} 외 {n}개',
     'dash.memApp': '{name} {bytes}',
@@ -1097,6 +1099,7 @@ function showScreen(name) {
   if (name === 'settings') renderSettings();
   if (name === 'dashboard') pollStatus();
   if (name === 'monitor' || name === 'dashboard') startLive(); else stopLive(); // both draw from /api/live
+  if (name === 'monitor') startMemApps(); else stopMemApps(); // the apps list is read only while it is on view
   window.scrollTo(0, 0);
 }
 for (const b of document.querySelectorAll('.nav')) b.addEventListener('click', () => showScreen(b.dataset.screen));
@@ -1540,6 +1543,223 @@ function renderProcs(procs) {
   });
   for (const [pid, row] of procRows) if (!seen.has(pid)) { row.tr.remove(); procRows.delete(pid); }
 }
+
+// ── memory apps: the Monitor's "Apps using the most memory" card (v0.5) ─
+//
+// GET /api/memory/apps every liveSec while the Monitor is on view: the
+// top eight apps (helper processes added to their app), largest first.
+// One row per app, kept by its path, so a Quit button keeps its focus
+// across refreshes; the bar (--g1) is relative to the first app. Quit
+// asks first (the quit dialog), then POST /api/memory/quit {path} — the
+// path of the row clicked, nothing else — and GET /api/memory/quit every
+// second while the engine says "waiting" (up to 15 s, then 5 s to measure
+// the memory); the result stays as one line under the list. The engine
+// asks the app to quit the way ⌘Q does: nothing is ever killed.
+
+const MEM_REASONS = ['system', 'self', 'noid', 'unsupported'];
+const memReason = (r) => MEM_REASONS.includes(r) ? t('mem.reason.' + r) : String(r || '');
+
+const mem = {
+  doc: null,     // the last /api/memory/apps
+  err: '',
+  on: false,     // the Monitor is on view: the list is read every liveSec
+  timer: 0,
+  rows: new Map(), // path → row nodes
+  job: null,     // the quit being followed while it waits ({status, name, path, freedApp, freedSystem, error})
+  owner: false,  // this page started it, so this page dismisses it when it ends
+  shown: null,   // the finished quit whose result line is on view
+  jobTimer: 0,
+  ask: null,     // the app the quit dialog asks about
+};
+const quitBusy = () => !!mem.job && mem.job.status === 'waiting';
+
+function startMemApps() { mem.on = true; pollMemApps(); }
+function stopMemApps() { mem.on = false; clearTimeout(mem.timer); }
+
+async function pollMemApps() {
+  clearTimeout(mem.timer);
+  if (!mem.on) return;
+  if (document.visibilityState === 'visible') await loadMemApps();
+  if (!mem.on) return;
+  clearTimeout(mem.timer); // a second poll (back on screen) may have run meanwhile: one timer only
+  mem.timer = setTimeout(pollMemApps, liveSecNow() * 1000);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && mem.on) pollMemApps(); });
+
+async function loadMemApps() {
+  try { mem.doc = await api('/api/memory/apps'); mem.err = ''; } catch (e) { mem.err = e.message; }
+  renderMemApps();
+}
+
+function renderMemApps() {
+  const list = $('mon-apps-list');
+  const apps = (mem.doc && mem.doc.apps) || [];
+  const top = apps.reduce((mx, a) => Math.max(mx, Number(a.bytes) || 0), 0);
+  const empty = $('mon-apps-empty');
+  empty.hidden = apps.length > 0;
+  setText(empty, mem.err && !apps.length ? mem.err : mem.doc ? t('mem.none') : t('mem.loading'));
+  const seen = new Set();
+  apps.forEach((a, i) => {
+    seen.add(a.path);
+    let r = mem.rows.get(a.path);
+    if (!r) {
+      r = { name: h('span', { class: 'mapp-name' }), procs: h('span', { class: 'mapp-procs' }), fill: h('i', { class: 'bar-fill' }), size: h('span', { class: 'mapp-size' }), act: h('div', { class: 'mapp-act' }) };
+      r.li = h('li', { class: 'mapp' }, icon('apps', 'mapp-ico'), h('div', { class: 'mapp-text' }, r.name, r.procs), h('span', { class: 'mapp-bar', 'aria-hidden': 'true' }, r.fill), r.size, r.act);
+      mem.rows.set(a.path, r);
+    }
+    r.app = a;
+    setText(r.name, a.name || '');
+    r.name.title = a.path && a.path.startsWith('/') ? a.name + '\n' + a.path : a.name || '';
+    setText(r.procs, plural(a.procs, 'procs'));
+    setText(r.size, t('mem.about', { bytes: fmtMem(a.bytes) }));
+    const w = (top > 0 ? Math.max(1, Math.round((Number(a.bytes) || 0) / top * 100)) : 0) + '%';
+    if (r.fill.style.width !== w) r.fill.style.width = w;
+    renderMemAction(r);
+    if (list.children[i] !== r.li) list.insertBefore(r.li, list.children[i] || null);
+  });
+  for (const [p, r] of mem.rows) if (!seen.has(p)) { r.li.remove(); mem.rows.delete(p); }
+}
+
+// renderMemAction: a grey Quit button, or the reason the app may not be
+// quit (system app, G-Care itself, no bundle id, not macOS). The button
+// is made again only when that changes (or the language), so its focus
+// survives the refresh; one quit at a time, so it waits while one runs.
+function renderMemAction(r) {
+  const a = r.app;
+  const key = (a.quittable ? 'quit' : 'r:' + a.reason) + ':' + LANG;
+  if (r.actKey !== key) {
+    r.actKey = key;
+    r.btn = a.quittable ? h('button', { class: 'btn small', type: 'button', onclick: () => askQuit(r.app) }, t('mem.quit')) : null;
+    r.act.replaceChildren(r.btn || h('span', { class: 'mapp-reason', title: memReason(a.reason) }, memReason(a.reason)));
+  }
+  if (r.btn) {
+    r.btn.disabled = quitBusy();
+    r.btn.setAttribute('aria-label', t('mem.quitAria', { name: a.name }));
+  }
+  r.li.classList.toggle('blocked', !a.quittable);
+}
+
+function askQuit(a) {
+  if (!a || !a.quittable || quitBusy()) return;
+  mem.ask = a;
+  renderQuitDialog();
+  $('qd-err').hidden = true;
+  $('qd-go').disabled = false;
+  if (!$('quit-dlg').open) $('quit-dlg').showModal();
+}
+
+function renderQuitDialog() {
+  const a = mem.ask;
+  if (!a) return;
+  $('qd-sum').textContent = t('mem.confirmQ', { name: a.name });
+  $('qd-list').replaceChildren(
+    h('li', {}, h('span', {}, t('mem.confirmMem')), h('b', {}, t('mem.about', { bytes: fmtMem(a.bytes) }))),
+    h('li', {}, h('span', {}, t('mem.confirmProcs')), h('b', {}, num(a.procs))));
+}
+
+async function startQuit() {
+  const a = mem.ask;
+  if (!a) return;
+  $('qd-go').disabled = true;
+  try {
+    const st = await api('/api/memory/quit', { path: a.path });
+    $('quit-dlg').close();
+    followQuit(st, true);
+  } catch (e) {
+    const d = e.data || {};
+    let msg = e.message;
+    if (e.status === 400) { msg = t('mem.notListed'); loadMemApps(); }
+    else if (e.status === 403 && d.reason) { msg = t('mem.cannot', { reason: memReason(d.reason) }); loadMemApps(); }
+    else if (e.status === 409 && /another app/i.test(d.error || '')) { msg = t('mem.busy'); pollQuit(); }
+    else if (e.status === 409 && /another copy/i.test(d.error || '')) msg = t('mem.otherCopy', { name: a.name });
+    $('qd-err').textContent = msg;
+    $('qd-err').hidden = false;
+    $('qd-go').disabled = [400, 403, 409].includes(e.status);
+  }
+}
+
+// followQuit follows a quit that waits: this page's own (owner), or one
+// the popover started (picked up when the page loads or on a 409).
+function followQuit(st, owner) {
+  mem.job = st;
+  mem.owner = owner;
+  mem.shown = null;
+  clearTimeout(mem.jobTimer);
+  if (st.status === 'waiting') mem.jobTimer = setTimeout(pollQuit, 1000);
+  else { finishQuit(); return; }
+  renderQuitStatus();
+  renderMemApps();
+}
+
+async function pollQuit() {
+  clearTimeout(mem.jobTimer);
+  let st;
+  try { st = await api('/api/memory/quit'); } catch { mem.jobTimer = setTimeout(pollQuit, 2000); return; }
+  if (st.status === 'waiting') {
+    if (!mem.job) mem.owner = false; // a quit started elsewhere
+    mem.job = st;
+    renderQuitStatus();
+    renderMemApps();
+    mem.jobTimer = setTimeout(pollQuit, 1000);
+    return;
+  }
+  if (st.status === 'idle') { // its owner (the popover) showed it and put it away
+    mem.job = null;
+    renderQuitStatus();
+    loadMemApps();
+    return;
+  }
+  mem.job = st;
+  finishQuit();
+}
+
+// finishQuit shows the result line, puts the job away in the engine (when
+// this page started it) and reads the list again: the app has left it.
+function finishQuit() {
+  mem.shown = mem.job;
+  mem.job = null;
+  if (mem.owner) api('/api/memory/quit/dismiss', {}).catch(() => {});
+  mem.owner = false;
+  renderQuitStatus();
+  loadMemApps();
+}
+
+function quitView(st) {
+  const name = st.name || '';
+  switch (st.status) {
+    case 'waiting': return { icon: 'clock', tone: 'wait', text: t('mem.quitting', { name }) };
+    case 'quit': {
+      const b = Number(st.freedSystem) > 0 ? st.freedSystem : st.freedApp;
+      return { icon: 'check', tone: 'ok', text: Number(b) > 0 ? t('mem.freed', { name, bytes: fmtMem(b) }) : t('mem.freedNone', { name }) };
+    }
+    case 'still-running': return { icon: 'alert', tone: 'warn', text: t('mem.stillRunning', { name }) };
+    case 'denied': return { icon: 'lock', tone: 'warn', text: t('mem.denied'), denied: true };
+    default: return { icon: 'alert', tone: 'bad', text: t('mem.failed', { name, error: st.error || t('applied.unknownError') }) };
+  }
+}
+
+// The progress and result line under the list. Automation refused: the
+// desktop app opens System Settings at Privacy & Security > Automation;
+// a browser (or an older shell) gets the way there in words.
+function renderQuitStatus() {
+  const st = mem.job || mem.shown;
+  const box = $('mon-apps-status');
+  box.hidden = !st;
+  if (!st) return;
+  const v = quitView(st);
+  box.dataset.tone = v.tone;
+  $('mon-apps-status-icon').setAttribute('href', '#i-' + v.icon);
+  setText('mon-apps-status-text', v.text);
+  $('mon-apps-status-text').title = st.error ? v.text + '\n' + st.error : v.text;
+  const canOpen = !!v.denied && !!native && typeof native.openAutomationSettings === 'function';
+  $('mon-apps-settings').hidden = !canOpen;
+  $('mon-apps-how').hidden = !(v.denied && !canOpen);
+  $('mon-apps-status-close').hidden = st.status === 'waiting';
+}
+
+$('qd-go').addEventListener('click', startQuit);
+$('mon-apps-settings').addEventListener('click', () => native && native.openAutomationSettings && native.openAutomationSettings());
+$('mon-apps-status-close').addEventListener('click', () => { mem.shown = null; renderQuitStatus(); });
 
 // ── modules (the left column of Clean) ──────────────────────────────────
 
@@ -2414,11 +2634,14 @@ function applyLanguage() {
   renderAppList();
   renderSettings();
   renderLive();
+  renderMemApps();
+  renderQuitStatus();
   if (state.screen === 'history') loadHistory();
   if (updates.state) renderUpdatePill(updates.state);
   if ($('update-dlg').open) renderUpdateDialog();
   if ($('confirm-dlg').open) askApply();
   if ($('app-dlg').open) askAppRemove();
+  if ($('quit-dlg').open) renderQuitDialog();
 }
 
 // ── dialogs: close buttons, click outside ───────────────────────────────
@@ -2598,8 +2821,10 @@ applyLanguage(); // the saved language (the engine's hint on <html>) until the s
   await pollJobs();     // a scan or cleanup already running (page reload) is picked up again
   await pollStatus();
   if (state.screen === 'dashboard') startLive(); // the first screen: its sparklines poll /api/live too
+  try { const q = await api('/api/memory/quit'); if (q.status === 'waiting') followQuit(q, false); } catch { /* shown by api() */ } // a quit still waiting (page reload, or the popover's)
   renderClean(true);
   renderSettings();
   if (native && native.onScanNow) native.onScanNow(() => startScan()); // the menu bar's "Scan Now"
+  if (native && native.onShowMemoryApps) native.onShowMemoryApps(openMemApps); // a memory alert's notification was clicked
   maybeShowUpdate();
 })();

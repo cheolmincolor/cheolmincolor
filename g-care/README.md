@@ -162,7 +162,7 @@ GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o dist/gcare-mac-arm64 .
 | `internal/sys` | 디스크·메모리·CPU·가동 시간 읽기(macOS는 sysctl·statfs·vm_stat, Linux는 /proc), 임계값 감시와 알림. `live*.go`는 실시간 지표: macOS는 상주 `top`·`iostat`·`vm_stat` 스트림과 `pmset`·`ioreg`(30초마다), 네트워크는 순수 Go로 `NET_RT_IFLIST2` sysctl; Linux는 /proc. 엔진이 끝나면 자식 명령도 함께 끝납니다 |
 | `internal/clean` | 정리 모듈, 스캔, 보호 목록, 휴지통 이동, 적용, 작업 기록 |
 | `internal/apps` | 앱 목록(`Info.plist` 읽기, XML·바이너리), 관련 파일 찾기, 실행 중 검사, 삭제 준비(정리 엔진의 적용·휴지통·기록을 그대로 재사용) |
-| `internal/memapps` | 메모리를 많이 쓰는 앱: `ps -axo pid=,rss=,comm=`의 프로세스를 경로의 가장 바깥 `.app` 번들별로 합산해 상위 8개(2초 캐시), 그리고 AppleScript 일반 종료(`tell application id "…" to quit`, ⌘Q와 같음 — 강제 종료·시그널은 쓰지 않음)와 15초 확인. G-Care 자신·시스템 앱(Finder, Dock 등과 `/System/Library` 아래)·번들 ID 없는 앱은 종료하지 않습니다. 메모리는 프로세스별 RSS의 합이라 공유 메모리가 중복으로 셀 수 있어 "약"으로 표시하며, 활동 상태 보기의 "메모리" 값과 다를 수 있습니다. Linux에서는 이름별 합산만 하고 종료하지 않습니다 |
+| `internal/memapps` | 메모리를 많이 쓰는 앱: `ps -ww -axo pid=,rss=,comm=`의 프로세스를 경로의 가장 바깥 `.app` 번들별로 합산해 상위 8개(2초 캐시), 그리고 AppleScript 일반 종료(`tell application id "…" to quit`, ⌘Q와 같음 — 강제 종료·시그널은 쓰지 않음)와 15초 확인. G-Care 자신·시스템 앱(Finder, Dock 등과 `/System/Library` 아래)·번들 ID 없는 앱은 종료하지 않으며, 같은 번들 ID의 다른 사본(다른 경로)이 함께 실행 중이면 어느 쪽에 갈지 모르므로 종료 요청을 보내지 않습니다(409). 앱 본체 실행 파일 없이 헬퍼만 실행 중인 번들은 15초 뒤 `still-running`입니다. 메모리는 프로세스별 RSS의 합이라 공유 메모리가 중복으로 세어질 수 있어 "약"으로 표시하며, 활동 상태 보기의 "메모리" 값과 다를 수 있습니다. Linux에서는 이름별 합산만 하고 종료하지 않습니다 |
 | `internal/server` | 로컬 API(`/api/status`, `/api/live`, `/api/apps`, `/api/memory/apps`·`/api/memory/quit`, 스캔·정리·기록·설정·볼륨), 설정, 기록, 기억한 네트워크 볼륨(`volumes.json`) |
 | `internal/server/web` | 화면 (HTML · CSS · JS, 빌드 단계 없음). `tray.html`은 메뉴 막대 팝오버 |
 | `desktop` | 앱 창 (Electron). 엔진을 실행하고, 메뉴 막대 아이콘·팝오버·알림을 맡습니다 |

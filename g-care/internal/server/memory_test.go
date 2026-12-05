@@ -88,6 +88,7 @@ const (
 	memFinder = "/System/Library/CoreServices/Finder.app"
 	memSelf   = "/Applications/G-Care.app"
 	memNoID   = "/Applications/Old Tool (x86).app"
+	memSlack2 = "/Users/me/Downloads/Slack.app" // a second copy: the same bundle id
 )
 
 var memPSLines = []string{
@@ -108,6 +109,8 @@ func memInfo(bundle string) (string, string) {
 		return "Google Chrome", "com.google.Chrome"
 	case memSlack:
 		return "Slack", "com.tinyspeck.slackmacgap"
+	case memSlack2:
+		return "Slack", "COM.tinyspeck.slackmacgap"
 	case memFigma:
 		return "Figma", "com.figma.Desktop"
 	case memFinder:
@@ -323,6 +326,32 @@ func TestMemoryQuitDenied(t *testing.T) {
 	}
 }
 
+// Two copies of an app (two paths, one bundle id): the quit, addressed
+// by id, could reach the copy not chosen, so neither is asked.
+func TestMemoryQuitRefusesWithAnotherCopy(t *testing.T) {
+	s, _, c := setup(t)
+	_, ps, scripts := memRig(t, s, func(context.Context, string) error { return nil })
+	ps.set(strings.Join(append(append([]string(nil), memPSLines...), "210 51200 "+memSlack2+"/Contents/MacOS/Slack"), "\n"))
+	for _, path := range []string{memSlack, memSlack2} {
+		code, out := c.do("POST", "/api/memory/quit", map[string]any{"path": path}, nil)
+		if code != http.StatusConflict || !strings.Contains(out["error"].(string), "Another copy") {
+			t.Errorf("%s: %d %v", path, code, out)
+		}
+	}
+	select {
+	case sc := <-scripts:
+		t.Errorf("osascript ran: %s", sc)
+	default:
+	}
+	if st := s.memApps().Quit(); st.Status != memapps.StatusIdle {
+		t.Errorf("a refused request started a quit: %+v", st)
+	}
+	// Chrome, alone of its id, may still be quit.
+	if code, out := c.do("POST", "/api/memory/quit", map[string]any{"path": memChrome}, nil); code != 200 {
+		t.Errorf("chrome: %d %v", code, out)
+	}
+}
+
 func TestMemoryAlertCarriesApps(t *testing.T) {
 	s, _, c := setup(t)
 	memRig(t, s, func(context.Context, string) error { return nil })
@@ -376,6 +405,12 @@ func TestMemoryFixtureMode(t *testing.T) {
 	if m := out["memory"].(map[string]any); m["pressure"] != "warn" || m["total"] != 17179869184.0 {
 		t.Errorf("status memory %v", m)
 	}
+	// So do the live document's memory figures (fixture mode only).
+	_, out = c.do("GET", "/api/live?history=0", nil, nil)
+	if m := out["memory"].(map[string]any); m["pressure"] != "warn" || m["total"] != 17179869184.0 || m["used"] != 15032385536.0 || m["pct"] != 87.0 || m["free"] != 2147483648.0 {
+		t.Errorf("live memory %v", m)
+	}
+	_, out = c.do("GET", "/api/status", nil, nil)
 	var memAlert map[string]any
 	for _, a := range out["alerts"].([]any) {
 		if a.(map[string]any)["kind"] == "memory" {

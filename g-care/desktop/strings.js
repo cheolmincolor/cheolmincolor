@@ -18,6 +18,9 @@ const STR = {
     alertNas: "NAS '{name}' is {pct}% full",
     alertMemoryWarning: 'Memory pressure is high',
     alertMemoryCritical: 'Memory pressure is critical',
+    // v0.5: the memory alert names the apps using the most memory
+    alertMemoryWarningApps: 'Memory pressure is high · {apps}',
+    alertMemoryCriticalApps: 'Memory pressure is critical · {apps}',
 
     // menu bar icon
     menuOpen: 'Open G-Care',
@@ -79,6 +82,8 @@ const STR = {
     alertNas: "NAS '{name}' {pct}% 사용 중",
     alertMemoryWarning: '메모리 압박이 높습니다',
     alertMemoryCritical: '메모리 압박이 위험 수준입니다',
+    alertMemoryWarningApps: '메모리 압박 주의 · {apps}',
+    alertMemoryCriticalApps: '메모리 압박 위험 · {apps}',
 
     menuOpen: 'G-Care 열기',
     menuScan: '지금 스캔',
@@ -233,9 +238,44 @@ function alertText(lang, a, disks) {
   }
   if (a.kind === 'memory') {
     const lvl = String(a.level).toLowerCase();
-    return tr(lang, lvl === 'bad' || lvl === 'critical' ? 'alertMemoryCritical' : 'alertMemoryWarning');
+    const bad = lvl === 'bad' || lvl === 'critical';
+    const apps = memoryAppsText(a.apps);
+    if (apps) return tr(lang, bad ? 'alertMemoryCriticalApps' : 'alertMemoryWarningApps', { apps });
+    return tr(lang, bad ? 'alertMemoryCritical' : 'alertMemoryWarning');
   }
   return String(a.text || '');
+}
+
+// fmtMemGB words an app's memory the way the v0.5 spec (and Activity
+// Monitor) does: binary units, one decimal — 3435973837 → "3.2 GB",
+// 966367642 → "0.9 GB"; under 0.1 GB in whole MB ("85 MB"). Not a
+// non-negative number → "".
+function fmtMemGB(v) {
+  const n = num(v);
+  if (!Number.isFinite(n) || n < 0) return '';
+  const gb = n / 1073741824;
+  if (gb >= 0.095) return gb.toFixed(1) + ' GB';
+  return Math.round(n / 1048576) + ' MB';
+}
+
+// memoryAppsText lists the apps a memory alert names (the engine's
+// `apps`: [{name, bytes}], the top three when the alert fired) as
+// "Google Chrome 3.2 GB, Slack 1.1 GB, Figma 0.9 GB": at most three,
+// entries without a name left out, a missing size left off. Nothing
+// usable (an older engine, a disk alert) → "".
+const ALERT_APPS = 3;
+function memoryAppsText(apps) {
+  if (!Array.isArray(apps)) return '';
+  const out = [];
+  for (const x of apps) {
+    if (out.length >= ALERT_APPS) break;
+    if (!x || typeof x !== 'object' || typeof x.name !== 'string') continue;
+    const name = x.name.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!name) continue;
+    const size = fmtMemGB(x.bytes);
+    out.push(size ? name + ' ' + size : name);
+  }
+  return out.join(', ');
 }
 
 // pressureText words a memory pressure level as the engine reports it
@@ -398,6 +438,6 @@ function liveSeconds(settings) {
 }
 
 module.exports = {
-  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
+  STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, fmtMemGB, memoryAppsText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
 };

@@ -64,6 +64,7 @@ const STRINGS = {
     'pressureWarn': 'pressure raised',
     'pressureOK': 'normal',
     'ofTotal': '{used} of {total}',
+    'ofTotalShort': '{used} / {total}',
     'free': '{n} free',
     'nas': 'NAS',
     'notConnected': 'Not connected · last seen {ago}',
@@ -99,6 +100,29 @@ const STRINGS = {
     'legend.read': 'Read',
     'legend.write': 'Write',
     'legend.level': 'Level',
+    'memApps': 'Apps using the most memory',
+    'mem.about': '~{bytes}',
+    'mem.quit': 'Quit',
+    'mem.quitAria': 'Quit {name}',
+    'mem.confirm': 'Confirm',
+    'mem.confirmAria': 'Press again to quit {name}',
+    'mem.reason.system': 'System app',
+    'mem.reason.self': 'G-Care',
+    'mem.reason.noid': 'No bundle ID',
+    'mem.reason.unsupported': 'macOS only',
+    'mem.quitting': "Quitting '{name}'…",
+    'mem.freed': "'{name}' quit · freed about {bytes}",
+    'mem.freedNone': "'{name}' quit",
+    'mem.stillRunning': "'{name}' is still running — check the app’s save dialog",
+    'mem.denied': 'Automation permission is needed',
+    'mem.deniedHow': 'Allow G-Care in System Settings › Privacy & Security › Automation.',
+    'mem.openSettings': 'Open Settings',
+    'mem.failed': "'{name}' could not be quit: {error}",
+    'mem.notListed': 'The app is no longer in the list.',
+    'mem.busy': 'Another app is being quit.',
+    'mem.otherCopy': "Another copy of '{name}' is running. Quit it from the app itself.",
+    'mem.cannot': 'This app cannot be quit: {reason}',
+    'mem.unknownError': 'Unknown error',
   },
   ko: {
     'waiting': '대기 중…',
@@ -127,6 +151,7 @@ const STRINGS = {
     'pressureWarn': '주의',
     'pressureOK': '정상',
     'ofTotal': '{total} 중 {used}',
+    'ofTotalShort': '{used} / {total}',
     'free': '{n} 남음',
     'nas': 'NAS',
     'notConnected': '연결 안 됨 · 마지막 확인 {ago}',
@@ -162,6 +187,29 @@ const STRINGS = {
     'legend.read': '읽기',
     'legend.write': '쓰기',
     'legend.level': '수준',
+    'memApps': '메모리를 많이 쓰는 앱',
+    'mem.about': '약 {bytes}',
+    'mem.quit': '종료',
+    'mem.quitAria': '{name} 종료',
+    'mem.confirm': '확인',
+    'mem.confirmAria': '한 번 더 누르면 {name} 앱을 종료합니다',
+    'mem.reason.system': '시스템 앱',
+    'mem.reason.self': 'G-Care',
+    'mem.reason.noid': '번들 ID 없음',
+    'mem.reason.unsupported': 'macOS에서만 가능',
+    'mem.quitting': "'{name}' 종료 중…",
+    'mem.freed': "'{name}' 종료 · 약 {bytes} 확보",
+    'mem.freedNone': "'{name}' 종료됨",
+    'mem.stillRunning': "'{name}' 아직 실행 중 — 앱의 저장 확인 창을 확인하십시오",
+    'mem.denied': '자동화 권한이 필요합니다',
+    'mem.deniedHow': '시스템 설정 › 개인정보 보호 및 보안 › 자동화에서 G-Care를 허용해야 합니다.',
+    'mem.openSettings': '설정 열기',
+    'mem.failed': "'{name}' 종료 실패: {error}",
+    'mem.notListed': '앱이 목록에 없습니다.',
+    'mem.busy': '다른 앱을 종료하는 중입니다.',
+    'mem.otherCopy': "'{name}' 앱이 두 개 이상 실행 중입니다. 앱에서 직접 종료해야 합니다.",
+    'mem.cannot': '이 앱은 종료할 수 없습니다: {reason}',
+    'mem.unknownError': '알 수 없는 오류',
   },
 };
 
@@ -200,6 +248,15 @@ function fmtBytes(n) {
 }
 
 const fmtRate = (n) => fmtBytes(n) + '/s';
+
+// An app's memory as the Monitor writes it (binary units, one decimal):
+// 3435973837 → "3.2 GB"; under 0.1 GB in whole MB.
+function fmtMem(n) {
+  n = Number(n) || 0;
+  const gb = n / 1073741824;
+  if (gb >= 0.095) return gb.toFixed(1) + ' GB';
+  return Math.max(0, Math.round(n / 1048576)) + ' MB';
+}
 function fmtMin(min) {
   min = Math.max(0, Math.round(min));
   return min >= 60 ? t('uptime.hm', { h: Math.floor(min / 60), m: min % 60 }) : t('uptime.m', { m: min });
@@ -255,7 +312,7 @@ function render(st) {
   const pText = t(m.pressure === 'critical' ? 'pressureBad' : m.pressure === 'warn' ? 'pressureWarn' : 'pressureOK');
   if (!liveDoc) {
     $('t-mem-h').textContent = first ? t('memory') : t('memoryWith', { p: pText });
-    $('t-mem-of').textContent = first ? '' : t('ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) });
+    if (first) $('t-mem-of').textContent = ''; else setMemOf(m.used, m.total);
   }
 
   // Storage: one row per volume, NAS included; the bar is blue, orange at
@@ -279,6 +336,7 @@ function render(st) {
   const lc = st.lastClean;
   $('t-last').replaceChildren(...(lc ? [fmtBytes(lc.bytes), h('small', {}, df.format(new Date(lc.at)))] : [t('noneYet')]));
   $('t-last').title = lc ? fmtBytes(lc.bytes) + ' · ' + df.format(new Date(lc.at)) : t('nothingCleaned'); // the date may be cut off on the one line
+  renderMemApps();
   reportHeight();
 }
 
@@ -326,6 +384,22 @@ const pct1 = (v) => (Number(v) || 0).toFixed(1) + '%';
 const pct0 = (v) => (Number(v) || 0).toFixed(0) + '%';
 
 const setText = (id, s) => { const el = $(id); if (el.textContent !== s) el.textContent = s; };
+
+// setMemOf writes the memory figures beside the percentage: "13.6 GB of
+// 17.2 GB", or, when the half-width column is too narrow for that (ko
+// under pressure), the short "13.6 / 17.2 GB"; the full text stays in the
+// tooltip.
+function setMemOf(used, total) {
+  const el = $('t-mem-of');
+  const u = fmtBytes(used), tt = fmtBytes(total);
+  const full = t('ofTotal', { used: u, total: tt });
+  el.title = full;
+  if (el.textContent !== full) el.textContent = full;
+  if (el.scrollWidth > el.clientWidth) {
+    const [un, uu] = u.split(' '), tu = tt.split(' ')[1];
+    el.textContent = t('ofTotalShort', { used: uu === tu ? un : u, total: tt });
+  }
+}
 const BAT_STATES = ['charging', 'discharging', 'charged', 'ac', 'finishing'];
 
 // cpuSeries / memSeries: stacked when the engine sent the parts (v0.4),
@@ -360,7 +434,7 @@ function renderLive() {
   const segs = $('t-mem-stack').querySelectorAll('.seg');
   [m.app, m.wired, m.compressed].forEach((v, i) => { const w = v ? Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%' : '0%'; if (segs[i].style.width !== w) segs[i].style.width = w; });
   setText('t-mem-app', fmtBytes(m.app)); setText('t-mem-wired', fmtBytes(m.wired)); setText('t-mem-comp', fmtBytes(m.compressed));
-  setText('t-mem-of', t('ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }));
+  setMemOf(m.used, m.total);
   setText('t-mem-sub', t('swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }));
   drawGraph($('t-graph-mem'), { series: memSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, hover: true, format: pct1, ariaLabel: t('memory') });
 
@@ -438,16 +512,189 @@ async function poll() {
         liveMs = liveSeconds(s.liveSec) * 1000;
         if (resolveLang(s.language) !== LANG) { applyLanguage(s.language); if (last) render(last); renderLive(); }
       }
-      if (res.ok) { last = await res.json(); render(last); }
-      else if (res.status === 401) $('t-health-text').textContent = t('expired');
+      if (res.ok) {
+        last = await res.json();
+        if (memPressure()) await loadMemApps(); else memDoc = null;
+        render(last);
+      } else if (res.status === 401) $('t-health-text').textContent = t('expired');
     } catch { /* the engine is away; try again next time */ }
   }
   timer = setTimeout(poll, 5000);
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { poll(); pollLive(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { poll(); pollLive(); return; }
+  // hidden: a finished quit's line and a pending "Confirm" are put away
+  resetConfirm();
+  if (!quitWaiting()) { memShown = null; renderMemApps(); }
+});
 window.addEventListener('focus', () => { poll(); pollLive(); });
 
+// ── memory apps (v0.5) ──────────────────────────────────────────────────
+//
+// Under memory pressure — the engine says warn or critical, or 80 % or
+// more is used — the popover lists the three apps using the most memory
+// (GET /api/memory/apps, read with the status every 5 s and only then).
+// Each has a small Quit that must be pressed twice: the first press turns
+// it into "Confirm" for 3 s. The second asks the engine to quit that app
+// (POST /api/memory/quit {path}: a graceful quit, as ⌘Q); the popover
+// follows it every second and shows the outcome as one status line.
+
+const MEM_REASONS = ['system', 'self', 'noid', 'unsupported'];
+const CONFIRM_MS = 3000;
+let memDoc = null;        // the last /api/memory/apps (null: not under pressure)
+let memJob = null;        // a quit that waits
+let memOwner = false;     // this popover started it (and puts it away when it ends)
+let memShown = null;      // a finished quit whose line is on view, or {status:'error', text}
+let memJobTimer = 0;
+let confirmPath = '', confirmTimer = 0;
+const quitWaiting = () => !!memJob && memJob.status === 'waiting';
+
+function memPressure() {
+  const ms = (last && last.memory) || {}, ml = (liveDoc && liveDoc.memory) || {};
+  const p = (x) => x === 'warn' || x === 'critical';
+  return p(ms.pressure) || p(ml.pressure) || Number(ms.pct) >= 80 || Number(ml.pct) >= 80;
+}
+
+async function memApi(path, body) {
+  const opt = body === undefined ? { credentials: 'same-origin' } : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const res = await fetch(path, opt);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || String(res.status)), { status: res.status, data });
+  return data;
+}
+
+async function loadMemApps() {
+  try { memDoc = await memApi('/api/memory/apps'); } catch { /* keep the last list */ }
+  if (!memJob) { // a quit the main window started is shown here too
+    try { const q = await memApi('/api/memory/quit'); if (q.status === 'waiting') followQuit(q, false); } catch { /* the engine is away */ }
+  }
+}
+
+function resetConfirm() {
+  clearTimeout(confirmTimer);
+  if (!confirmPath) return;
+  confirmPath = '';
+  renderMemApps();
+}
+
+// pressQuit: the first press arms the button ("Confirm" for 3 s), the
+// second within that time starts the quit of that row's app.
+function pressQuit(a) {
+  if (!a || !a.quittable || quitWaiting()) return;
+  if (confirmPath !== a.path) {
+    clearTimeout(confirmTimer);
+    confirmPath = a.path;
+    confirmTimer = setTimeout(resetConfirm, CONFIRM_MS);
+    renderMemApps();
+    return;
+  }
+  clearTimeout(confirmTimer);
+  confirmPath = '';
+  startQuit(a);
+}
+
+async function startQuit(a) {
+  memShown = null;
+  try {
+    followQuit(await memApi('/api/memory/quit', { path: a.path }), true);
+  } catch (e) {
+    const d = e.data || {};
+    let text = e.message;
+    if (e.status === 400) text = t('mem.notListed');
+    else if (e.status === 403 && d.reason) text = t('mem.cannot', { reason: memReason(d.reason) });
+    else if (e.status === 409 && /another app/i.test(d.error || '')) text = t('mem.busy');
+    else if (e.status === 409 && /another copy/i.test(d.error || '')) text = t('mem.otherCopy', { name: a.name });
+    memShown = { status: 'error', text };
+    await loadMemApps();
+    renderMemApps();
+    reportHeight();
+  }
+}
+
+function followQuit(st, owner) {
+  memJob = st;
+  memOwner = owner;
+  memShown = null;
+  clearTimeout(memJobTimer);
+  if (st.status !== 'waiting') { finishQuit(); return; }
+  memJobTimer = setTimeout(pollQuit, 1000);
+  renderMemApps();
+  reportHeight();
+}
+
+async function pollQuit() {
+  clearTimeout(memJobTimer);
+  let st;
+  try { st = await memApi('/api/memory/quit'); } catch { memJobTimer = setTimeout(pollQuit, 2000); return; }
+  if (st.status === 'waiting') { memJob = st; renderMemApps(); memJobTimer = setTimeout(pollQuit, 1000); return; }
+  if (st.status === 'idle') { memJob = null; await loadMemApps(); renderMemApps(); reportHeight(); return; } // put away by the window that started it
+  memJob = st;
+  finishQuit();
+}
+
+async function finishQuit() {
+  memShown = memJob;
+  memJob = null;
+  if (memOwner) memApi('/api/memory/quit/dismiss', {}).catch(() => {});
+  memOwner = false;
+  await loadMemApps(); // the app has left the list
+  renderMemApps();
+  reportHeight();
+}
+
+const memReason = (r) => MEM_REASONS.includes(r) ? t('mem.reason.' + r) : String(r || '');
+
+function quitLine(st) {
+  const name = st.name || '';
+  switch (st.status) {
+    case 'error': return { icon: 'alert', tone: 'warn', text: st.text };
+    case 'waiting': return { icon: 'clock', tone: 'wait', text: t('mem.quitting', { name }) };
+    case 'quit': {
+      const b = Number(st.freedSystem) > 0 ? st.freedSystem : st.freedApp;
+      return { icon: 'check', tone: 'ok', text: Number(b) > 0 ? t('mem.freed', { name, bytes: fmtMem(b) }) : t('mem.freedNone', { name }) };
+    }
+    case 'still-running': return { icon: 'alert', tone: 'warn', text: t('mem.stillRunning', { name }) };
+    case 'denied': return { icon: 'lock', tone: 'warn', text: t('mem.denied'), denied: true };
+    default: return { icon: 'alert', tone: 'bad', text: t('mem.failed', { name, error: st.error || t('mem.unknownError') }) };
+  }
+}
+
+// renderMemApps shows or hides the section and writes its rows (rebuilt:
+// three short rows) and the status line. While it shows, the process
+// list makes way (body.mem-tight) so the popover stays within 680 px.
+function renderMemApps() {
+  const apps = memDoc && memPressure() ? (memDoc.apps || []).slice(0, 3) : [];
+  const line = memJob || memShown;
+  const on = apps.length > 0 || !!line;
+  $('t-memapps').hidden = !on;
+  document.body.classList.toggle('mem-tight', on);
+  if (!on) return;
+  const busy = quitWaiting();
+  $('t-mapps').replaceChildren(...apps.map((a) => {
+    const armed = confirmPath === a.path;
+    const act = a.quittable
+      ? h('button', { class: 'btn mini' + (armed ? ' confirm' : ''), type: 'button', disabled: busy, 'aria-label': t(armed ? 'mem.confirmAria' : 'mem.quitAria', { name: a.name }), onclick: () => pressQuit(a) }, t(armed ? 'mem.confirm' : 'mem.quit'))
+      : h('span', { class: 'm-reason', title: memReason(a.reason) }, memReason(a.reason));
+    return h('li', { class: a.quittable ? null : 'blocked' }, h('span', { class: 'm-name', title: a.name }, a.name), h('span', { class: 'm-size' }, t('mem.about', { bytes: fmtMem(a.bytes) })), act);
+  }));
+  // keep the keyboard focus on an armed button across the rebuild
+  if (confirmPath) { const b = $('t-mapps').querySelector('.btn.confirm'); if (b) b.focus(); }
+  const mq = $('t-mq');
+  mq.hidden = !line;
+  if (line) {
+    const v = quitLine(line);
+    mq.dataset.tone = v.tone;
+    $('t-mq-icon').setAttribute('href', '#i-' + v.icon);
+    const canOpen = !!v.denied && !!native && typeof native.openAutomationSettings === 'function';
+    const text = v.denied && !canOpen ? v.text + ' · ' + t('mem.deniedHow') : v.text;
+    $('t-mq-text').textContent = text;
+    $('t-mq-text').title = line.error ? text + '\n' + line.error : text;
+    $('t-mq-settings').hidden = !canOpen;
+  }
+}
+
 if (native) {
+  $('t-mq-settings').addEventListener('click', () => native.openAutomationSettings && native.openAutomationSettings());
   $('t-scan').addEventListener('click', () => native.trayAction('scan'));
   $('t-open').addEventListener('click', () => native.trayAction('open'));
   $('t-quit').addEventListener('click', () => native.trayAction('quit'));

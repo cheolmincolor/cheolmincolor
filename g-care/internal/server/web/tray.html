@@ -14,6 +14,7 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.4"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5.2M12 16.6v.1"/><path d="M10.3 4.4 2.9 17.5a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/></symbol>
   <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M19 10.5h1.5v3H19"/><path d="M6 10.5v3M9 10.5v3"/></symbol>
 </svg>
 
@@ -54,6 +55,16 @@
     </section>
   </div>
 
+  <!-- v0.5: under memory pressure (warn / critical, or 80 % used) the three
+       apps using the most memory, each with a small Quit that asks for a
+       second press ("Confirm", 3 s); the result is one status line. While
+       it shows, the process list makes way so the popover keeps within 680. -->
+  <section class="t-sec t-memapps" id="t-memapps" aria-labelledby="t-memapps-h" hidden>
+    <span class="t-label" id="t-memapps-h" data-i18n="memApps">Apps using the most memory</span>
+    <ul class="t-mapps" id="t-mapps"></ul>
+    <div class="t-mq" id="t-mq" role="status" aria-live="polite" hidden><svg class="ico" aria-hidden="true"><use id="t-mq-icon" href="#i-clock"/></svg><span id="t-mq-text"></span><button class="t-link" id="t-mq-settings" type="button" data-i18n="mem.openSettings" hidden>Open Settings</button></div>
+  </section>
+
   <div class="t-pair">
     <section class="t-sec" aria-labelledby="t-net-h">
       <span class="t-label" id="t-net-h" data-i18n="network">Network</span>
@@ -82,7 +93,7 @@
     <ul class="t-disks" id="t-disks"></ul>
   </section>
 
-  <section class="t-sec" aria-labelledby="t-procs-h">
+  <section class="t-sec" id="t-procs-sec" aria-labelledby="t-procs-h">
     <span class="t-label" id="t-procs-h" data-i18n="procs">Top processes</span>
     <ul class="t-procs" id="t-procs"></ul>
   </section>

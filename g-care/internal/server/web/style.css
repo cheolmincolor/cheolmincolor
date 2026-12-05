@@ -239,6 +239,38 @@ main { min-width: 0; padding: 22px 28px 40px; }
 .p-empty { color: var(--faint); font-size: 12.5px; padding: 4px 8px 2px; }
 .mon-grid[data-wait="1"] .ptable { display: none; }
 .mon-grid:not([data-wait="1"]) .p-empty { display: none; }
+/* v0.5: the apps using the most memory. One grid row per app: grey glyph ·
+   name over its process count · bar (--g1, the only colour) · "~3.2 GB" ·
+   a grey Quit button or the reason it cannot be quit. */
+#mon-apps { scroll-margin-top: calc(var(--top) + 12px); }
+.mapps { display: flex; flex-direction: column; }
+.mapps-empty { color: var(--faint); font-size: 12.5px; padding: 4px 8px 2px; } /* its own class: the process table's .p-empty rule hides that one once data arrives */
+.mapp { display: grid; grid-template-columns: 18px minmax(0, 1.4fr) minmax(48px, 1fr) 72px 104px; gap: 0 12px; align-items: center; min-height: 40px; padding: 4px 8px; border-top: 1px solid var(--line-soft); }
+.mapp:first-child { border-top: 0; }
+.mapp:hover { background: var(--surface-2); }
+.mapp .mapp-ico { width: 16px; height: 16px; color: var(--faint); }
+.mapp-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mapp-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mapp-procs { color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mapp-bar { display: block; height: 6px; border-radius: 3px; background: #303030; overflow: hidden; }
+.mapp-bar .bar-fill { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--g1); transition: width .35s linear; }
+.mapp-size { text-align: right; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mapp-act { display: flex; justify-content: flex-end; min-width: 0; }
+.mapp-reason { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mapp.blocked .mapp-name { font-weight: 500; color: var(--muted); }
+.mq { display: flex; align-items: center; gap: 9px; padding: 7px 8px 7px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 12.5px; }
+.mq > .ico { width: 15px; height: 15px; stroke-width: 2.2; color: var(--muted); } /* the status colour: on the icon only */
+.mq[data-tone="ok"] > .ico { color: var(--ok); }
+.mq[data-tone="warn"] > .ico { color: var(--warn); }
+.mq[data-tone="bad"] > .ico { color: var(--bad); }
+.mq[data-tone="bad"] { border-color: #5E5E5E; }
+.mq-text { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; } /* Korean breaks between words, not syllables */
+.mq-how { color: var(--muted); }
+.mq .btn, .mq .iconbtn { flex: none; }
+.mq .iconbtn { width: 24px; height: 24px; }
+.mq .iconbtn .ico { width: 14px; height: 14px; }
+.mapps-note { color: var(--faint); font-size: 11.5px; line-height: 1.45; word-break: keep-all; }
+.mem-apps-line > span { min-width: 0; overflow-wrap: anywhere; }
 /* the dashboard's small colour sparklines in the CPU and Memory cards */
 .card .spark44 { height: 46px; }
 .card .spark44 .graph-svg { height: 44px; }
@@ -496,6 +528,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
    columns, so it falls to one. */
 @media (max-width: 1000px) and (min-width: 821px) {
   .legend:not(.two) { grid-template-columns: minmax(0, 1fr); }
+}
+/* the apps card at the narrowest window (860): a shorter bar, the same columns */
+@media (max-width: 1000px) {
+  .mapp { grid-template-columns: 18px minmax(0, 1.6fr) minmax(40px, 1fr) 64px 96px; gap: 0 10px; }
 }
 @media (max-width: 820px) {
   :root { --side: 56px; }

@@ -16,7 +16,8 @@ import (
 //	GET  /api/memory/apps          {at, total, used, pressure, apps:[{name,id,path,bytes,procs,quittable,reason}]}
 //	                               the TopN apps, largest first; listed at most every memapps.CacheTTL
 //	POST /api/memory/quit {path}   starts quitting a listed, quittable app: the job as it starts
-//	                               (400 not listed, 403 {error, reason} not quittable, 409 one already waiting)
+//	                               (400 not listed, 403 {error, reason} not quittable, 409 one already waiting
+//	                               or another copy of the app — same bundle id, another path — is running)
 //	GET  /api/memory/quit          {status, name, path, freedApp, freedSystem, error}; status "idle" when none
 //	POST /api/memory/quit/dismiss  {ok:true}; 409 while the quit is still waiting
 //
@@ -95,6 +96,24 @@ func (f fixtureMemorySampler) Sample() (sys.Sample, error) {
 	return smp, err
 }
 
+// fixtureLiveMemory puts a fixture's memory reading into the /api/live
+// document, so the Monitor's memory card and the popover agree with the
+// fixture's apps list and alert. Fixture mode only; the history keeps the
+// real samples.
+func fixtureLiveMemory(lm sys.LiveMemory, m memapps.Memory) sys.LiveMemory {
+	free := uint64(0)
+	if m.Total > m.Used {
+		free = m.Total - m.Used
+	}
+	pct := 0
+	if m.Total > 0 {
+		pct = int(m.Used * 100 / m.Total)
+	}
+	lm.Total, lm.Used, lm.Free, lm.Pct, lm.Pressure = m.Total, m.Used, free, pct, m.Pressure
+	lm.App, lm.Wired, lm.Compressed = m.Used, 0, 0
+	return lm
+}
+
 // memoryNow is the memory header of /api/memory/apps: the fixture's when
 // it has one, else the live monitor's latest sample, else the monitor's.
 func (s *Server) memoryNow() (total, used uint64, pressure string) {
@@ -154,6 +173,8 @@ func (s *Server) handleMemoryQuitStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "The app cannot be quit", "reason": nq.Reason})
 	case errors.Is(err, memapps.ErrBusy):
 		writeErr(w, http.StatusConflict, "Another app is being quit")
+	case errors.Is(err, memapps.ErrSameID):
+		writeErr(w, http.StatusConflict, "Another copy of this app is running; quit it from the app itself")
 	case errors.Is(err, context.Canceled):
 		writeErr(w, http.StatusConflict, "G-Care is quitting")
 	default:
