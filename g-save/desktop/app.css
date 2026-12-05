@@ -13,6 +13,9 @@
 }
 * { box-sizing: border-box; }
 ::selection { background: #5E5E5E; color: #FFFFFF; }
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-thumb { background: #303030; border-radius: 5px; border: 2px solid #121212; }
+::-webkit-scrollbar-thumb:hover { background: #474747; }
 html, body { margin: 0; height: 100%; background: var(--bg); }
 body {
   font: 400 13px/1.4 Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif;
@@ -89,7 +92,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .choice:hover { border-color: var(--z7); }
 .choice[aria-checked="true"] { background: var(--z2); border-color: var(--text); font-weight: 600; }
 .save-row { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
-.folder { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.save-row .path { flex: 1; }
+.folder-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.folder-row .path { flex: 1; font-size: 13px; color: var(--text); }
+.folder-icon { flex: none; color: var(--text-2); }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); cursor: pointer; align-self: flex-start; }
+.check input { margin: 0; width: 14px; height: 14px; }
 .path { min-width: 0; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* the list */

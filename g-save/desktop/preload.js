@@ -8,11 +8,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('gsave', {
   info: () => ipcRenderer.invoke('info'),
   probe: (url) => ipcRenderer.invoke('probe', url),             // → { title, channel, duration, heights } or { error }
-  add: (req) => ipcRenderer.invoke('add', req),                 // { url, title, channel, height } → job id
+  add: (req) => ipcRenderer.invoke('add', req),                 // { url, title, channel, height } → { id, folder } | { cancelled } | { error }
   job: (id, action) => ipcRenderer.invoke('job', id, action),   // cancel | retry | remove | reveal
   clearFinished: () => ipcRenderer.invoke('clear-finished'),
   pickFolder: () => ipcRenderer.invoke('pick-folder'),          // → new folder or null
   openFolder: () => ipcRenderer.invoke('open-folder'),
+  setAskEachTime: (on) => ipcRenderer.invoke('ask-each-time', !!on),
   onJobs: (fn) => { ipcRenderer.on('jobs', (_e, list) => fn(list)); },
 
   // updates: the state, check now, download (when automatic updates are

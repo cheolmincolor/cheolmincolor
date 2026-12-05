@@ -27,7 +27,7 @@ let awake = -1;
 // ── settings ─────────────────────────────────────────────────────────────
 
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
-let settings = { folder: '', quality: 1080 };
+let settings = { folder: '', quality: 1080, askEachTime: false };
 
 function loadSettings() {
   try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))); } catch { /* first start */ }
@@ -226,7 +226,7 @@ function trusted(event) {
 
 ipcMain.handle('info', (event) => {
   if (!trusted(event)) return null;
-  return { version: app.getVersion(), folder: settings.folder, quality: settings.quality, hasFfmpeg, platform: process.platform };
+  return { version: app.getVersion(), folder: settings.folder, quality: settings.quality, askEachTime: !!settings.askEachTime, hasFfmpeg, platform: process.platform };
 });
 
 ipcMain.handle('probe', async (event, url) => {
@@ -238,19 +238,42 @@ ipcMain.handle('probe', async (event, url) => {
   }
 });
 
-ipcMain.handle('add', (event, req) => {
-  if (!trusted(event) || !req || !dl.isVideoUrl(req.url)) return null;
+// chooseFolder: the system folder dialog; the new folder, or null.
+async function chooseFolder(title) {
+  const res = await dialog.showOpenDialog(win, {
+    title, buttonLabel: '여기에 저장', defaultPath: settings.folder,
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  return res.canceled || !res.filePaths.length ? null : res.filePaths[0];
+}
+
+ipcMain.handle('add', async (event, req) => {
+  if (!trusted(event) || !req || !dl.isVideoUrl(req.url)) return { error: '영상 주소가 아닙니다.' };
+  let folder = settings.folder;
+  if (settings.askEachTime) {
+    folder = await chooseFolder('이 영상을 저장할 폴더');
+    if (!folder) return { cancelled: true };
+    settings.folder = folder; // the next dialog starts here
+  }
+  const problem = dl.folderProblem(folder);
+  if (problem) return { error: problem };
   const height = Number(req.height) > 0 ? Math.floor(Number(req.height)) : null;
   const job = {
     id: nextId++, url: String(req.url), title: String(req.title || ''), channel: String(req.channel || ''),
-    height, folder: settings.folder, state: 'waiting', fraction: 0, stage: '', file: '', error: '', speed: 0,
+    height, folder, state: 'waiting', fraction: 0, stage: '', file: '', error: '', speed: 0,
   };
   jobs.push(job);
   settings.quality = height || 0;
   saveSettings();
   sendJobs();
   pump();
-  return job.id;
+  return { id: job.id, folder };
+});
+
+ipcMain.handle('ask-each-time', (event, on) => {
+  if (!trusted(event)) return;
+  settings.askEachTime = !!on;
+  saveSettings();
 });
 
 ipcMain.handle('job', (event, id, action) => {
@@ -279,14 +302,11 @@ ipcMain.handle('clear-finished', (event) => {
 
 ipcMain.handle('pick-folder', async (event) => {
   if (!trusted(event)) return null;
-  const res = await dialog.showOpenDialog(win, {
-    title: '저장 폴더 고르기', buttonLabel: '고르기', defaultPath: settings.folder,
-    properties: ['openDirectory', 'createDirectory'],
-  });
-  if (res.canceled || !res.filePaths.length) return null;
-  settings.folder = res.filePaths[0];
+  const folder = await chooseFolder('저장 폴더 고르기');
+  if (!folder) return null;
+  settings.folder = folder;
   saveSettings();
-  return settings.folder;
+  return folder;
 });
 
 ipcMain.handle('open-folder', (event) => {

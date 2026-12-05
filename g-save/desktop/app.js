@@ -52,7 +52,7 @@ function speedText(bps) {
 
 // ── state ────────────────────────────────────────────────────────────────
 
-let info = { folder: '', quality: 1080, hasFfmpeg: true };
+let info = { folder: '', quality: 1080, hasFfmpeg: true, askEachTime: false };
 let video = null;     // what the last link holds
 let chosen = BEST;
 let jobs = [];
@@ -133,7 +133,16 @@ $('url').addEventListener('paste', () => setTimeout(() => { if (!probing && /^ht
 
 $('save').addEventListener('click', async () => {
   if (!video) return;
-  await api.add({ url: video.url, title: video.title, channel: video.channel, height: chosen });
+  const res = await api.add({ url: video.url, title: video.title, channel: video.channel, height: chosen });
+  if (res && res.cancelled) return; // closed the folder dialog: nothing saved, the video stays
+  if (res && res.error) {
+    $('probe-error-text').textContent = res.error;
+    $('probe-error').hidden = false;
+    setStatus('저장 폴더를 쓸 수 없습니다.', '‘바꾸기’를 눌러 다른 폴더를 고르세요.');
+    return;
+  }
+  $('probe-error').hidden = true;
+  if (res && res.folder) { info.folder = res.folder; showFolder(); }
   info.quality = chosen;
   $('video').hidden = true;
   $('url').value = '';
@@ -143,12 +152,19 @@ $('save').addEventListener('click', async () => {
 
 $('pick-folder').addEventListener('click', async () => {
   const f = await api.pickFolder();
-  if (f) { info.folder = f; showFolder(); }
+  if (f) { info.folder = f; showFolder(); $('probe-error').hidden = true; }
 });
 $('open-folder').addEventListener('click', () => api.openFolder());
+$('ask-each').addEventListener('change', (e) => { info.askEachTime = e.target.checked; api.setAskEachTime(e.target.checked); showFolder(); });
 $('clear').addEventListener('click', () => api.clearFinished());
 
-function showFolder() { $('folder').textContent = info.folder; $('folder').title = info.folder; }
+function showFolder() {
+  $('folder').textContent = info.folder;
+  $('folder').title = info.folder;
+  $('ask-each').checked = !!info.askEachTime;
+  $('save-to').textContent = info.askEachTime ? '저장을 누르면 폴더를 고릅니다.' : '저장 위치: ' + info.folder;
+  $('save-to').title = info.askEachTime ? '' : info.folder;
+}
 
 // ── 2. the list ──────────────────────────────────────────────────────────
 

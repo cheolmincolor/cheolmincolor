@@ -59,3 +59,16 @@ test('isVideoUrl', () => {
   assert.ok(!d.isVideoUrl('hello'));
   assert.ok(!d.isVideoUrl('file:///etc/passwd'));
 });
+
+test('folderProblem: missing, not a folder, read-only, fine', (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsave-'));
+  t.after(() => { fs.chmodSync(path.join(dir, 'ro'), 0o755); fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.strictEqual(d.folderProblem(dir), '');
+  assert.match(d.folderProblem(''), /정해지지/);
+  assert.match(d.folderProblem(path.join(dir, 'gone')), /없습니다/);
+  fs.writeFileSync(path.join(dir, 'file'), 'x');
+  assert.match(d.folderProblem(path.join(dir, 'file')), /폴더가 아닙니다/);
+  fs.mkdirSync(path.join(dir, 'ro'), { mode: 0o555 });
+  if (process.getuid && process.getuid() !== 0) assert.match(d.folderProblem(path.join(dir, 'ro')), /권한/); // root may write anywhere
+});

@@ -108,6 +108,20 @@ function isVideoUrl(text) {
   } catch { return false; }
 }
 
+// folderProblem: why videos cannot be saved in a folder, or '' if they can.
+function folderProblem(folder) {
+  if (!folder) return '저장 폴더가 정해지지 않았습니다. ‘바꾸기’를 눌러 고르세요.';
+  try {
+    if (!fs.statSync(folder).isDirectory()) return '저장 폴더가 폴더가 아닙니다. ‘바꾸기’를 눌러 다시 고르세요.';
+  } catch {
+    return '저장 폴더가 없습니다. 외장 디스크가 빠졌다면 다시 연결하거나 ‘바꾸기’를 눌러 다른 폴더를 고르세요.';
+  }
+  try { fs.accessSync(folder, fs.constants.W_OK); } catch {
+    return '저장 폴더에 쓸 권한이 없습니다. ‘바꾸기’를 눌러 다른 폴더를 고르세요.';
+  }
+  return '';
+}
+
 // ── tools ────────────────────────────────────────────────────────────────
 
 // findTools: where yt-dlp and ffmpeg are. The app carries its own copies
@@ -244,4 +258,4 @@ function download(tools, { url, height, folder }, onEvent = () => {}) {
   };
 }
 
-module.exports = { listHeights, buildFormat, parseLine, Progress, errorText, isVideoUrl, findTools, version, probe, download, PROGRESS_TEMPLATE };
+module.exports = { folderProblem, listHeights, buildFormat, parseLine, Progress, errorText, isVideoUrl, findTools, version, probe, download, PROGRESS_TEMPLATE };
