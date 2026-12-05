@@ -50,8 +50,8 @@ let live = null;          // GET /api/live?history=0 (null until read, or withou
 let settings = {};        // GET /api/settings
 // The last graph.MAX_SAMPLES live samples, one ring per series, for the
 // menu bar mini graphs (the v0.4 spec): fed by pollLive, cleared when the
-// interval changes (the engine forgets its history then too) or the live
-// poll stops. The storage bar needs no ring (/api/status, the fullest disk).
+// interval changes (the engine forgets its history then too), when a live
+// poll fails, or when the live poll stops. The storage bar needs no ring (/api/status, the fullest disk).
 const liveRings = { user: [], sys: [], memory: [], down: [], up: [], read: [], write: [] };
 let liveRingAt = null;    // the `at` of the sample last pushed (a repeated document is not pushed twice)
 let cleanRunning = false; // GET /api/clean says a cleanup is in progress
@@ -335,7 +335,8 @@ async function pollStatus() {
 // than storage. It runs only while one of them is enabled (syncLivePolling)
 // — with the storage item alone the shell polls /api/status only, as in
 // v0.1. An engine without /api/live (404) leaves `live` null, so the items
-// show "—", and is asked again only once a minute.
+// show "—", and is asked again only once a minute. A failed poll empties
+// the graph rings too, so the graphs agree with the "—".
 let liveSec = 2;
 let liveTimer = null;
 let livePolling = false;
@@ -353,7 +354,11 @@ async function pollLive() {
     if (live) pushLiveSample(live);
     liveMissingNoted = false;
   } catch (e) {
+    // No reading: the titles say "—", and the graphs start over empty
+    // rather than keep showing the last samples as if they were live (and
+    // the next sample is not joined to the old ones across the gap).
     live = null;
+    clearLiveRings();
     if (/answered 404/.test(e.message)) {
       wait = LIVE_MISSING_RETRY_MS;
       if (!liveMissingNoted) { liveMissingNoted = true; console.log('[live] the engine has no /api/live: the live menu bar items show —'); }

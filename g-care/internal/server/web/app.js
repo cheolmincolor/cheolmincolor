@@ -177,7 +177,7 @@ const STRINGS = {
     'legend.write': 'Write',
     'legend.level': 'Level',
     'axis.ago': '{n} min ago',
-    'axis.mid': '{n} min',
+    'axis.mid': '{n} min ago',
     'axis.now': 'now',
 
     'mod.caches': 'App caches',
@@ -351,7 +351,11 @@ const STRINGS = {
     'settings.liveSec': 'Refresh interval',
     'settings.liveSecWhy': 'How often the Monitor, the popover and the menu bar figures update. 1 second costs the most CPU.',
     'settings.menuBarItems': 'Menu bar items',
-    'settings.menuBarItemsWhy': 'Each item switched on shows its own figure in the menu bar.',
+    'settings.menuBarItemsWhy': 'Each item switched on gets its own place in the menu bar: a mini graph, its figure, or both, as set below.',
+    'settings.menuBarGraphs': 'Mini graphs',
+    'settings.menuBarGraphsWhy': 'Each item shows a small colour graph of its recent readings in place of its icon.',
+    'settings.menuBarText': 'Figures next to the graph',
+    'settings.menuBarTextWhy': 'The figure, such as 23% or ↓1.2M ↑80K, next to each item. With both off, the menu bar shows the icons only.',
     'mbi.storage': 'Storage',
     'mbi.cpu': 'CPU',
     'mbi.memory': 'Memory',
@@ -359,7 +363,7 @@ const STRINGS = {
     'mbi.diskio': 'Disk I/O',
     'mbi.battery': 'Battery',
     'settings.menuBar': 'Storage item shows',
-    'settings.menuBarWhy': 'The figure the storage item shows next to the icon.',
+    'settings.menuBarWhy': 'The figure the storage item shows in the menu bar.',
     'menuBar.disk': 'Disk used (fullest volume)',
     'menuBar.cpu': 'CPU usage',
     'menuBar.memory': 'Memory used',
@@ -726,7 +730,11 @@ const STRINGS = {
     'settings.liveSec': '갱신 주기(초)',
     'settings.liveSecWhy': '모니터, 팝오버, 메뉴 막대 수치를 갱신하는 주기입니다. 1초는 CPU를 가장 많이 씁니다.',
     'settings.menuBarItems': '메뉴 막대 항목',
-    'settings.menuBarItemsWhy': '켠 항목마다 메뉴 막대에 수치가 하나씩 표시됩니다.',
+    'settings.menuBarItemsWhy': '켠 항목마다 메뉴 막대에 자리가 하나씩 생깁니다. 아래 설정에 따라 미니 그래프, 수치 또는 둘 다 표시됩니다.',
+    'settings.menuBarGraphs': '미니 그래프',
+    'settings.menuBarGraphsWhy': '각 항목의 아이콘 자리에 최근 측정값을 작은 컬러 그래프로 표시합니다.',
+    'settings.menuBarText': '그래프 옆 수치',
+    'settings.menuBarTextWhy': '각 항목 옆에 23%, ↓1.2M ↑80K 같은 수치를 표시합니다. 둘 다 끄면 메뉴 막대에는 아이콘만 표시됩니다.',
     'mbi.storage': '저장 공간',
     'mbi.cpu': 'CPU',
     'mbi.memory': '메모리',
@@ -734,7 +742,7 @@ const STRINGS = {
     'mbi.diskio': '디스크 I/O',
     'mbi.battery': '배터리',
     'settings.menuBar': '저장 공간 항목이 보여 주는 값',
-    'settings.menuBarWhy': '저장 공간 항목이 아이콘 옆에 보여 주는 수치입니다.',
+    'settings.menuBarWhy': '저장 공간 항목이 메뉴 막대에 보여 주는 수치입니다.',
     'menuBar.disk': '디스크 사용량 (가장 찬 볼륨)',
     'menuBar.cpu': 'CPU 사용률',
     'menuBar.memory': '메모리 사용량',
@@ -1205,12 +1213,25 @@ function stopLive() {
 // of the total, one decimal.
 const pctOf = (part, total) => total > 0 ? Math.round((Number(part) || 0) / total * 1000) / 10 : 0;
 
+// gapTooLong says the sample at `at` is not the one right after `prev`:
+// more than 1.5 intervals lie between them (the window was hidden, a poll
+// failed or came late), so appending it would close a gap in the graph.
+function gapTooLong(prev, at, sec) {
+  const a = Date.parse(prev), b = Date.parse(at);
+  return Number.isFinite(a) && Number.isFinite(b) && b - a > 1.5 * sec * 1000;
+}
+
 async function pollLive() {
   clearTimeout(live.timer);
   if (!live.on) return;
   if (document.visibilityState === 'visible') {
     try {
-      const doc = await api(live.hist ? '/api/live?history=0' : '/api/live');
+      let doc = await api(live.hist ? '/api/live?history=0' : '/api/live');
+      if (!doc.history && live.hist && doc.at !== live.lastAt && gapTooLong(live.lastAt, doc.at, Number(doc.interval) || liveSecNow())) {
+        // Samples were missed: the engine's history has them, the local ring does not.
+        live.reset();
+        doc = await api('/api/live');
+      }
       live.doc = doc;
       if (doc.history) {
         live.hist = {};
@@ -1229,15 +1250,20 @@ async function pollLive() {
       renderLive();
     } catch { /* shown by api() */ }
   }
+  if (!live.on) return; // stopped while the request was out
   const sec = Number(store.get('liveSec', 2)) || 2;
+  clearTimeout(live.timer); // a second poll (back on screen) may have run meanwhile: one timer only
   live.timer = setTimeout(pollLive, sec * 1000);
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live.on) pollLive(); });
+// Back on screen (in the desktop app: the window shown again from the menu
+// bar): the ring missed every sample taken while hidden, so the engine's
+// full history is read again rather than the gap closed (as stopLive does).
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && live.on) { live.reset(); pollLive(); } });
 
 // ── graphs ──────────────────────────────────────────────────────────────
 //
 // drawGraph (graph.js) draws into a .graph box. The series colours are the
-// :root tokens; the x axis reads "5 min ago · 2.5 min · now" from liveSec ×
+// :root tokens; the x axis reads "5 min ago · 2.5 min ago · now" from liveSec ×
 // 150 points; the y label is the scale's maximum.
 
 const G = { g1: 'var(--g1)', g2: 'var(--g2)', g3: 'var(--g3)', ok: 'var(--g-ok)', warn: 'var(--g-warn)', bad: 'var(--g-bad)' };
@@ -1329,7 +1355,7 @@ function renderLive() {
   setText('mon-mem-free', wait ? '—' : fmtBytes(m.free));
   setText('mon-mem-swap', wait ? '' : t('mon.swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }));
   const memPeak = peakOf(hist.memory);
-  drawGraph($('graph-mem'), { series: memSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: fmtBytes(m.total || 0), peak: hist.memory && hist.memory.length ? t('mon.peak', { v: pct0(memPeak) }) : '', hover: true, format: pct1, ariaLabel: t('mon.memHistory') });
+  drawGraph($('graph-mem'), { series: memSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', peak: hist.memory && hist.memory.length ? t('mon.peak', { v: pct0(memPeak) }) : '', hover: true, format: pct1, ariaLabel: t('mon.memHistory') });
 
   // Network: two lines, the scale from the window's peak
   setText('mon-net-down', wait ? '—' : fmtRate(n.down));
@@ -1363,7 +1389,11 @@ function renderLive() {
     setText('mon-bat-time', when);
     const tone = batteryTone(b.pct);
     $('mon-bat-dot').className = 'legend-dot ' + (b.pct >= 20 ? 'c-ok' : b.pct >= 10 ? 'c-warn' : 'c-bad');
-    drawGraph($('graph-bat'), { series: [{ values: hist.battery || [], color: tone, label: t('legend.level') }], max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', hover: true, format: pct0, ariaLabel: t('mon.batHistory') });
+    // An older engine keeps no battery history: the card then shows the
+    // current level (legend, figures) without a graph that would stay empty.
+    const hasBatHist = Array.isArray(hist.battery);
+    $('graph-bat').hidden = !hasBatHist;
+    if (hasBatHist) drawGraph($('graph-bat'), { series: [{ values: hist.battery, color: tone, label: t('legend.level') }], max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', hover: true, format: pct0, ariaLabel: t('mon.batHistory') });
     setText('mon-bat-cycles', num(b.cycles));
     setText('mon-bat-health', b.health > 0 ? b.health + '%' : '—');
   }
@@ -2195,6 +2225,9 @@ function renderSettings() {
   }
   $('set-memoryAlerts').checked = d.memoryAlerts !== false;
   $('set-watchNetwork').checked = d.watchNetwork !== false;
+  // v0.4: the menu bar graphs and the figures beside them (a missing key means on, as in the shell)
+  $('set-menuBarGraphs').checked = d.menuBarGraphs !== false;
+  $('set-menuBarText').checked = d.menuBarText !== false;
   const mbi = d.menuBarItems || {};
   for (const cb of document.querySelectorAll('#mbi-list input[data-mbi]')) cb.checked = !!(mbi[cb.dataset.mbi] ?? (cb.dataset.mbi === 'storage'));
   const perm = d.permanent || {};
@@ -2239,6 +2272,8 @@ for (const key of SETTING_SELECTS) {
 }
 $('set-memoryAlerts').addEventListener('change', (e) => saveSetting({ memoryAlerts: e.target.checked }));
 $('set-watchNetwork').addEventListener('change', (e) => saveSetting({ watchNetwork: e.target.checked }));
+$('set-menuBarGraphs').addEventListener('change', (e) => saveSetting({ menuBarGraphs: e.target.checked }));
+$('set-menuBarText').addEventListener('change', (e) => saveSetting({ menuBarText: e.target.checked }));
 for (const cb of document.querySelectorAll('#mbi-list input[data-mbi]')) cb.addEventListener('change', (e) => saveSetting({ menuBarItems: { [cb.dataset.mbi]: e.target.checked } }));
 $('set-login').addEventListener('change', (e) => native && native.setLoginItem(e.target.checked));
 $('set-autoUpdate').addEventListener('change', (e) => native && native.setAutoUpdate && native.setAutoUpdate(e.target.checked));

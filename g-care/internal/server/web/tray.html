@@ -71,9 +71,9 @@
     </section>
   </div>
 
+  <!-- two rows: "Battery ▬▬▬▬ 87%", then state · time and cycles · health -->
   <section class="t-sec t-battery" id="t-battery" aria-labelledby="t-bat-h" hidden>
-    <div class="t-row"><span class="t-label" id="t-bat-h" data-i18n="battery">Battery</span><b id="t-bat-pct">—</b></div>
-    <div class="bar"><div class="bar-fill" id="t-bat-fill"></div></div>
+    <div class="t-row t-bat-row"><span class="t-label" id="t-bat-h" data-i18n="battery">Battery</span><div class="bar"><div class="bar-fill" id="t-bat-fill"></div></div><b id="t-bat-pct">—</b></div>
     <div class="t-row"><span class="t-small" id="t-bat-sub"></span><span class="t-small" id="t-bat-facts"></span></div>
   </section>
 
@@ -87,6 +87,7 @@
     <ul class="t-procs" id="t-procs"></ul>
   </section>
 
+  <!-- one line: "Uptime 3 h 12 m · Last cleanup 1.2 GB Dec 4" -->
   <dl class="t-facts">
     <div><dt data-i18n="uptime">Uptime</dt><dd id="t-uptime">—</dd></div>
     <div><dt data-i18n="lastClean">Last cleanup</dt><dd id="t-last">—</dd></div>

@@ -1,4 +1,4 @@
-- Apps: a new screen that uninstalls an app together with what it left in ~/Library (support files, caches, preferences, containers, logs, saved state, login items), matched exactly by bundle id or name, previewed first and moved to the Trash. Running apps, macOS apps, G-Care itself and apps on external volumes are refused.
-- NAS: network volumes mounted under /Volumes (SMB, NFS, AFP, WebDAV) are shown on the dashboard and in the popover with a "NAS" tag and get the same alerts; a disconnected share stays as a dimmed card with its last reading until you forget it. Settings > Watch network volumes.
-- Menu bar: all six items are on by default (existing settings are migrated once); each item has its own icon.
-- New app icon (a gauge) and menu bar icons.
+- Graphs in colour, laid out like iStat Menus: each menu bar item now shows a small live graph next to its figure (CPU user/system stacked, memory, network and disk I/O as two lines, battery and storage as level bars). Settings can turn the graphs or the figures off.
+- Popover: one section per reading, each with its own graph and legend (CPU, memory, network, disk I/O, battery, storage incl. NAS), the top 5 processes, uptime and the last cleanup; it grows to 680 px before it scrolls.
+- Monitor: larger graphs with time ticks, legends and a hover read-out; memory is stacked by app, wired and compressed. The dashboard's CPU and memory cards get small graphs too.
+- Graph colours are the only chromatic colour besides the status icons; text, buttons and borders stay grey.

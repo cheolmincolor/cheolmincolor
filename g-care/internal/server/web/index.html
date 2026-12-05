@@ -407,7 +407,7 @@
           <select id="set-liveSec" aria-label="Refresh interval" data-i18n-aria="settings.liveSec"></select>
         </div>
         <div class="row row-head">
-          <div class="row-text"><span class="row-label" data-i18n="settings.menuBarItems">Menu bar items</span><span class="row-why" data-i18n="settings.menuBarItemsWhy">Each item switched on shows its own figure in the menu bar.</span></div>
+          <div class="row-text"><span class="row-label" data-i18n="settings.menuBarItems">Menu bar items</span><span class="row-why" data-i18n="settings.menuBarItemsWhy">Each item switched on gets its own place in the menu bar: a mini graph, its figure, or both, as set below.</span></div>
         </div>
         <div class="row sub mbi" id="mbi-list">
           <label class="check"><input type="checkbox" data-mbi="storage"><span data-i18n="mbi.storage">Storage</span></label>
@@ -417,8 +417,16 @@
           <label class="check"><input type="checkbox" data-mbi="diskio"><span data-i18n="mbi.diskio">Disk I/O</span></label>
           <label class="check"><input type="checkbox" data-mbi="battery"><span data-i18n="mbi.battery">Battery</span></label>
         </div>
+        <div class="row sub">
+          <div class="row-text"><span class="row-label" data-i18n="settings.menuBarGraphs">Mini graphs</span><span class="row-why" data-i18n="settings.menuBarGraphsWhy">Each item shows a small colour graph of its recent readings in place of its icon.</span></div>
+          <label class="switch"><input type="checkbox" id="set-menuBarGraphs" aria-label="Mini graphs" data-i18n-aria="settings.menuBarGraphs"><span></span></label>
+        </div>
+        <div class="row sub">
+          <div class="row-text"><span class="row-label" data-i18n="settings.menuBarText">Figures next to the graph</span><span class="row-why" data-i18n="settings.menuBarTextWhy">The figure, such as 23% or ↓1.2M ↑80K, next to each item. With both off, the menu bar shows the icons only.</span></div>
+          <label class="switch"><input type="checkbox" id="set-menuBarText" aria-label="Figures next to the graph" data-i18n-aria="settings.menuBarText"><span></span></label>
+        </div>
         <div class="row">
-          <div class="row-text"><span class="row-label" data-i18n="settings.menuBar">Storage item shows</span><span class="row-why" data-i18n="settings.menuBarWhy">The figure the storage item shows next to the icon.</span></div>
+          <div class="row-text"><span class="row-label" data-i18n="settings.menuBar">Storage item shows</span><span class="row-why" data-i18n="settings.menuBarWhy">The figure the storage item shows in the menu bar.</span></div>
           <select id="set-menuBar" aria-label="Storage item shows" data-i18n-aria="settings.menuBar"></select>
         </div>
         <div class="row native-only">

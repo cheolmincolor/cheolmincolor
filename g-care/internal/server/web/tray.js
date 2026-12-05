@@ -278,18 +278,32 @@ function render(st) {
   $('t-uptime').textContent = first ? '—' : fmtUptime(st.uptimeSec);
   const lc = st.lastClean;
   $('t-last').replaceChildren(...(lc ? [fmtBytes(lc.bytes), h('small', {}, df.format(new Date(lc.at)))] : [t('noneYet')]));
-  $('t-last').title = lc ? '' : t('nothingCleaned');
+  $('t-last').title = lc ? fmtBytes(lc.bytes) + ' · ' + df.format(new Date(lc.at)) : t('nothingCleaned'); // the date may be cut off on the one line
   reportHeight();
 }
 
 // reportHeight tells the shell how tall the content is (header + the
-// body's full content + footer), so the window can grow to it: with the
-// four graphs, the volumes and the process list the body no longer fits
-// in 420 px. The shell clamps it to 420–680 (POPOVER_MIN_H / POPOVER_MAX_H).
+// body's content + footer), so the window can grow to it: with the four
+// graphs, the volumes and the process list the body no longer fits in
+// 420 px. The shell clamps it to 420–680 (POPOVER_MIN_H / POPOVER_MAX_H).
+// The body is measured by its children, not by its scrollHeight: the body
+// fills the window (flex: 1), so its scrollHeight is never less than the
+// window's height, and the window could grow but never shrink again (the
+// battery section hidden, a NAS unmounted, fewer processes).
 let reportedH = 0;
+function contentHeight(el) {
+  const cs = getComputedStyle(el);
+  let hh = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+  for (const kid of el.children) {
+    if (kid.hidden || getComputedStyle(kid).display === 'none') continue;
+    const k = getComputedStyle(kid);
+    hh += kid.getBoundingClientRect().height + (parseFloat(k.marginTop) || 0) + (parseFloat(k.marginBottom) || 0);
+  }
+  return hh;
+}
 function reportHeight() {
   if (!native || !native.trayHeight) return;
-  const hh = Math.ceil($('t-body').scrollHeight + document.querySelector('.t-head').offsetHeight + document.querySelector('.t-foot').offsetHeight);
+  const hh = Math.ceil(contentHeight($('t-body')) + document.querySelector('.t-head').offsetHeight + document.querySelector('.t-foot').offsetHeight);
   if (hh > 0 && hh !== reportedH) { reportedH = hh; native.trayHeight(hh); }
 }
 

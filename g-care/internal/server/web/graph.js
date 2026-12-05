@@ -10,7 +10,7 @@
 //     max:     'auto' | number,     // 'auto' rounds the peak up to a readable scale (niceMax)
 //     height:  96,                  // the plot's height in px; the x-axis band (14px) is added below it
 //     cap:     150,                 // how many samples fill the width; the latest sits at the right edge
-//     xTicks:  ['5 min ago', '2.5 min', 'now'],  // optional: left · middle · right labels
+//     xTicks:  ['5 min ago', '2.5 min ago', 'now'],  // optional: left · middle · right labels
 //     yLabel:  '100%',              // optional: the y maximum, top right
 //     peak:    'peak 42%',          // optional: a label for the peak, top left (the marker is always drawn)
 //     hover:   true,                // vertical line + a tooltip with every series' value at the pointer's sample
@@ -64,8 +64,12 @@
     const lines = svgEl('g', { class: 'graph-lines' });
     const peak = svgEl('circle', { class: 'graph-peak', r: 2.5, stroke: COLORS.surface, 'stroke-width': 2 });
     const hoverLine = svgEl('line', { class: 'graph-hover', stroke: '#8A8A8A', 'stroke-width': 1, visibility: 'hidden' });
-    const yText = svgEl('text', { class: 'graph-ylabel', 'text-anchor': 'end', fill: COLORS.axis, 'font-size': 10 });
-    const peakText = svgEl('text', { class: 'graph-peaklabel', 'text-anchor': 'start', fill: COLORS.axis, 'font-size': 10 });
+    // The corner labels sit over the plot: a halo in the graph's background
+    // (stroke painted under the fill) keeps them readable where a line or a
+    // spike runs through them.
+    const HALO = { stroke: COLORS.surface, 'stroke-width': 3, 'stroke-linejoin': 'round', 'paint-order': 'stroke' };
+    const yText = svgEl('text', { class: 'graph-ylabel', 'text-anchor': 'end', fill: COLORS.axis, 'font-size': 10, ...HALO });
+    const peakText = svgEl('text', { class: 'graph-peaklabel', 'text-anchor': 'start', fill: COLORS.axis, 'font-size': 10, ...HALO });
     const ticks = svgEl('g', { class: 'graph-ticks' });
     const tick = ['start', 'middle', 'end'].map((anchor) => svgEl('text', { class: 'graph-tick', 'text-anchor': anchor, fill: COLORS.axis, 'font-size': 10 }));
     ticks.append(...tick);

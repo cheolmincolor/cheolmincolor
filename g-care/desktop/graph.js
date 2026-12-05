@@ -30,9 +30,9 @@ const PALETTE = Object.freeze({
   ok: '#42D392',    // battery ≥ 20
   warn: '#F2B84B',  // battery 10–19, storage at the warn threshold
   bad: '#FF6B6B',   // battery < 10, storage at the bad threshold
-  empty: '#303030', // no data: the baseline, the empty bar
-  grid: '#333333',  // the baseline under a graph
-  label: '#8A8A8A', // the bar outlines (the greys the design rules allow)
+  empty: '#303030', // no data: the empty bar's track
+  grid: '#333333',  // the baseline under a graph that has something to show
+  label: '#8A8A8A', // the bar outlines, and the baseline of a graph with nothing to show (the greys the design rules allow)
 });
 
 // MAX_SAMPLES is how many live samples a graph shows: 40 (≈ 80 s at the
@@ -317,35 +317,45 @@ function drawBaseline(c, geo, rgb) {
 
 // drawCPU: user (g1) stacked under system (g2) on a 100 % scale, each band
 // with a 1-px edge line in its colour so the bands read on any menu bar.
+// The user edge is drawn last, over the system edge: at low load the two
+// edges lie almost on top of each other, and the g1 blue reads on a light
+// menu bar where the g2 orange alone is faint (about 1.5:1 on #ECECEC).
 function drawCPU(c, geo, s, [user, sys]) {
   const u = user.map((v) => Math.min(100, v) / 100);
   const t = user.map((v, i) => Math.min(100, v + sys[i]) / 100);
   const cu = curveOf(u, geo), ct = curveOf(t, geo);
   c.fillShape(0, c.w, band(cu, geo.baseY), RGB.g1, STACK_ALPHA);
   c.fillShape(0, c.w, band(ct, cu), RGB.g2, STACK_ALPHA);
-  c.fillShape(0, c.w, stroke(cu, s, c.h), RGB.g1, 1);
   c.fillShape(0, c.w, stroke(ct, s, c.h), RGB.g2, 1);
+  c.fillShape(0, c.w, stroke(cu, s, c.h), RGB.g1, 1);
 }
 
 // drawLines: one or two series on the window's own scale (the maximum
-// over every value shown), each an area at FILL_ALPHA under a 1-px line.
-// For memory the scale is 100 %. A window that is all zero is the floor
-// line alone: two flat lines on the baseline would show one colour only.
+// over every value shown), each an area at FILL_ALPHA under a 1-px line;
+// the lines last to first, so the g1 line lies on top where they meet (it
+// reads on a light menu bar, the g2 orange hardly does). For memory the
+// scale is 100 %.
 function drawLines(c, geo, s, list, colours, max) {
-  if (!(max > 0)) return;
   const curves = list.map((a) => curveOf(a.map((v) => Math.min(1, v / max)), geo));
   curves.forEach((cv, i) => c.fillShape(0, c.w, band(cv, geo.baseY), colours[i], FILL_ALPHA));
-  curves.forEach((cv, i) => c.fillShape(0, c.w, stroke(cv, s, c.h), colours[i], 1));
+  for (let i = curves.length - 1; i >= 0; i--) c.fillShape(0, c.w, stroke(curves[i], s, c.h), colours[i], 1);
 }
 
+// drawSeries: a graph with nothing to show — no samples yet (right after
+// launch, a failed poll) or a window that is all zero (an idle network or
+// disk) — is its baseline alone, in the label grey: #8A8A8A reads on a
+// light and on a dark menu bar (about 2.9:1 and 4.9:1), where the #303030
+// / #333333 of the app's own graphs would vanish on a dark one (≈1.3:1) and
+// leave the item a blank gap. Under a graph that shows something the
+// baseline is the quiet grid grey.
 function drawSeries(c, kind, list, s) {
   const geo = plotGeometry(c.w, c.h, s);
   const n = Math.max(0, ...list.map((a) => a.length));
-  if (n === 0) { drawBaseline(c, geo, RGB.empty); return; }
+  const max = kind === 'memory' ? 100 : Math.max(0, ...list.map((a) => Math.max(0, ...a)));
+  if (n === 0 || !(max > 0)) { drawBaseline(c, geo, RGB.label); return; }
   drawBaseline(c, geo, RGB.grid);
   if (kind === 'cpu') drawCPU(c, geo, s, list);
-  else if (kind === 'memory') drawLines(c, geo, s, list, [RGB.g1], 100);
-  else drawLines(c, geo, s, list, [RGB.g1, RGB.g2], Math.max(0, ...list.map((a) => Math.max(0, ...a))));
+  else drawLines(c, geo, s, list, kind === 'memory' ? [RGB.g1] : [RGB.g1, RGB.g2], max);
 }
 
 // batteryLevel is the colour of a battery at pct: ok ≥ 20, warn 10–19, bad < 10.

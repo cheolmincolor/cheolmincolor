@@ -2,7 +2,8 @@
    high. tray.js measures its content after each render and the shell
    (desktop/main.js, POPOVER_MIN_H / POPOVER_MAX_H) sizes the window to it
    within those bounds; the body fills the window and scrolls only if the
-   content is taller than 680. The same greys as the main window; colour
+   content is taller than 680 (the spacing is set so that a MacBook with a
+   battery and three volumes still fits). The same greys as the main window; colour
    only in the graphs (graph.js), legend dots and bar fills. */
 
 :root {
@@ -59,10 +60,10 @@ body:not(.native) .native-only { display: none !important; }
 
 /* sections, separated by hairlines */
 .t-body { flex: 1; min-height: 0; overflow: auto; padding: 2px 14px; display: flex; flex-direction: column; }
-.t-sec { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 4px 0; border-top: 1px solid var(--line); }
+.t-sec { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 3px 0; border-top: 1px solid var(--line); }
 .t-body > .t-pair:first-child .t-sec { border-top: 0; }
 .t-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
-.t-label { color: var(--faint); font-size: 11px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-label { color: var(--faint); font-size: 11px; line-height: 14px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-big { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
 .t-big small { font-size: 11px; font-weight: 450; color: var(--muted); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .t-small { color: var(--muted); font-size: 11px; line-height: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 14px; }
@@ -95,8 +96,11 @@ body:not(.native) .native-only { display: none !important; }
 .t-rate b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .t-rate .arrow { display: inline-grid; place-items: center; width: 15px; height: 15px; flex: none; border-radius: 4px; background: var(--surface-3); color: var(--muted); font-size: 10px; font-weight: 600; }
 
-/* battery: a level bar whose fill wears the level colour */
-.t-battery .bar { margin-top: 2px; }
+/* battery: one row "Battery ▬▬▬ 87%" (the bar between the label and the
+   figure), the fill in the level colour; the state and facts under it */
+.t-bat-row { align-items: center; }
+.t-bat-row .t-label { flex: none; }
+.t-bat-row .bar { flex: 1; min-width: 0; }
 .bar { height: 6px; border-radius: 3px; background: #303030; overflow: hidden; }
 .bar-fill { height: 100%; width: 0; background: var(--g1); border-radius: 3px; transition: width .35s linear; }
 .t-battery .bar-fill { background: var(--g-ok); }
@@ -105,7 +109,7 @@ body:not(.native) .native-only { display: none !important; }
 
 /* storage: one row per volume, the bar blue, orange at the warning level, red at the critical one */
 .t-disks { display: flex; flex-direction: column; gap: 3px; }
-.t-disks li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 8px; align-items: baseline; }
+.t-disks li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 8px; align-items: center; line-height: 15px; } /* centre: the name row starts with an icon, which has no text baseline */
 .t-disks .d-name { font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .t-disks .d-name .ico { width: 12px; height: 12px; }
 .t-disks li[data-level="warn"] .d-name .ico { color: var(--warn); }
@@ -125,15 +129,15 @@ body:not(.native) .native-only { display: none !important; }
 .t-empty { color: var(--faint); font-size: 12px; }
 
 /* top processes: name · a small CPU bar · % */
-.t-procs { display: flex; flex-direction: column; gap: 0; font-size: 11px; line-height: 14.5px; }
+.t-procs { display: flex; flex-direction: column; gap: 0; font-size: 11px; line-height: 14px; }
 .t-procs li { display: grid; grid-template-columns: minmax(0, 1fr) 44px 46px; gap: 8px; align-items: center; min-width: 0; }
 .t-procs .p-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-procs .bar { height: 4px; }
 .t-procs .p-cpu { text-align: right; font-weight: 600; }
 
-.t-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding-top: 5px; border-top: 1px solid var(--line); }
-.t-facts > div { min-width: 0; }
-.t-facts dt { color: var(--faint); font-size: 11px; line-height: 14px; }
+.t-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding: 3px 0; border-top: 1px solid var(--line); }
+.t-facts > div { min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.t-facts dt { flex: none; color: var(--faint); font-size: 11px; line-height: 15px; }
 .t-facts dd { font-weight: 600; font-size: 12px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .t-facts dd small { font-weight: 450; color: var(--muted); font-size: 11px; margin-left: 4px; }
 

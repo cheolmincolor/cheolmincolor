@@ -187,11 +187,11 @@ test('network and diskio: two lines, --g1 down/read and --g2 up/write, on the wi
     for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) if (img.pixel(x, y)[3] > 0 && y < topY) topY = y;
     assert.ok(topY <= 2, kind + ' peak touches the top: ' + topY);
   }
-  // a window that is all zero is the floor line alone
+  // a window that is all zero is the floor line alone, in the label grey (it must show on a dark menu bar)
   const idle = decode(render('network', { down: seq(40, () => 0), up: seq(40, () => 0) }));
   const set = colours(idle);
-  assert.deepEqual([...set], [PALETTE.grid]);
-  assert.ok(sameRGB(idle.pixel(10, idle.h - 1), PALETTE.grid));
+  assert.deepEqual([...set], [PALETTE.label]);
+  assert.ok(sameRGB(idle.pixel(10, idle.h - 1), PALETTE.label));
   assert.equal(idle.pixel(10, idle.h - 4)[3], 0);
 });
 
@@ -246,15 +246,54 @@ test('empty or missing data draws the grey baseline or the empty bar only', () =
       const set = colours(img, 1);
       assert.ok(set.size > 0, kind + ' draws something for ' + JSON.stringify(data));
       for (const c of set) assert.ok(grey(c), kind + ' with ' + JSON.stringify(data) + ' draws only grey, not ' + c);
-      assert.ok(set.has(PALETTE.empty), kind + ' shows the empty grey');
+      assert.ok(set.has(PALETTE.label), kind + ' shows the label grey (a baseline or an outline that a dark menu bar does not swallow)');
+      if (kind === 'battery' || kind === 'storage') assert.ok(set.has(PALETTE.empty), kind + ' shows the empty track');
     }
   }
-  // a graph with no samples: the bottom 1x px (2 rows) is the empty grey, the rest clear
+  // a graph with no samples: the bottom 1x px (2 rows) is the label grey, the rest clear
   const img = decode(render('cpu', {}));
   for (let x = 0; x < img.w; x++) {
-    assert.ok(sameRGB(img.pixel(x, img.h - 1), PALETTE.empty) && img.pixel(x, img.h - 1)[3] === 255);
+    assert.ok(sameRGB(img.pixel(x, img.h - 1), PALETTE.label) && img.pixel(x, img.h - 1)[3] === 255);
     assert.equal(img.pixel(x, img.h - 3)[3], 0);
   }
+});
+
+// WCAG contrast of an opaque RGB triple against a hex background.
+function contrast(rgb, bgHex) {
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const L = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const a = L(rgb), b = L(rgbOf(bgHex));
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+const MENU_BARS = { dark: ['#1C1C1C', '#2A2A2A'], light: ['#ECECEC', '#F6F6F6'] };
+
+test('a graph with nothing to show stays visible on a dark and on a light menu bar', () => {
+  const cases = [
+    ['cpu', {}], ['memory', {}], ['network', {}], ['diskio', {}],
+    ['network', { down: seq(40, () => 0), up: seq(40, () => 0) }], ['diskio', { read: seq(40, () => 0), write: seq(40, () => 0) }],
+  ];
+  for (const [kind, data] of cases) {
+    const img = decode(render(kind, data));
+    const px = img.pixel(10, img.h - 1);
+    assert.equal(px[3], 255, kind + ' baseline is opaque');
+    for (const bg of [...MENU_BARS.dark, ...MENU_BARS.light]) {
+      const r = contrast(px.slice(0, 3), bg);
+      assert.ok(r >= 2.5, kind + ' ' + JSON.stringify(data).slice(0, 20) + ' baseline on ' + bg + ' is ' + r.toFixed(2) + ':1');
+    }
+  }
+});
+
+test('cpu at low load: the --g1 user edge is drawn over the --g2 system edge', () => {
+  // 4 % user + 2 % system: the edges nearly coincide; the blue one must stay visible
+  const img = decode(render('cpu', { user: seq(40, () => 4), sys: seq(40, () => 2) }));
+  const x = img.w - 10;
+  const col = seq(img.h, (y) => img.pixel(x, y));
+  assert.ok(col.some((p) => sameRGB(p, PALETTE.g1) && p[3] === 255), 'a solid g1 pixel in the column: ' + col.map((p) => p.join(',')).join(' / '));
+  // and the lines of network / disk I/O: g1 lies on top where both are flat at the same level
+  const flat = decode(render('network', { down: seq(40, () => 5), up: seq(40, () => 5) }));
+  const fcol = seq(flat.h, (y) => flat.pixel(flat.w - 10, y));
+  assert.ok(fcol.some((p) => sameRGB(p, PALETTE.g1) && p[3] === 255), 'network: g1 on top: ' + fcol.map((p) => p.join(',')).join(' / '));
+  assert.ok(!fcol.some((p) => sameRGB(p, PALETTE.g2) && p[3] === 255), 'network: no solid g2 over it');
 });
 
 test('more than 40 samples: the last 40 are drawn', () => {
