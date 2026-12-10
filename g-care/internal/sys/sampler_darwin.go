@@ -4,6 +4,7 @@ package sys
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -290,6 +291,21 @@ func platformProbe(w io.Writer) error {
 		for _, dev := range sortedKeys(labels) {
 			fmt.Fprintf(w, "  port %-10s %-28q ipv4=%q keep=%v\n", dev, labels[dev], addrs[dev], KeepIface(dev))
 		}
+	}
+	// v0.6: GPU usage, the raw ioreg output (its start) and what it parses to.
+	ctx, cancel = context.WithTimeout(context.Background(), gpuTimeout)
+	gpuText, err := runIoregGPU(ctx)
+	cancel()
+	pr("ioreg -r -d 1 -w 0 -c IOAccelerator (bytes)", len(gpuText), err)
+	if err == nil {
+		head := gpuText
+		if len(head) > 4000 {
+			head = head[:4000] + "\n  … (cut)"
+		}
+		fmt.Fprintln(w, head)
+		gpus := ParseIoregGPU(gpuText)
+		b, _ := json.Marshal(gpus)
+		pr("GPU parsed", fmt.Sprintf("%d GPU(s) %s", len(gpus), b), nil)
 	}
 	if err := probeLive(w); err != nil {
 		pr("live source", nil, err)

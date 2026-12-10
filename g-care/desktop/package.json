@@ -1,7 +1,7 @@
 {
   "name": "gcare-desktop",
   "productName": "G-Care",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Watches your Mac from the menu bar and cleans the junk it finds",
   "private": true,
   "main": "main.js",

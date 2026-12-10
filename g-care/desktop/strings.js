@@ -48,6 +48,10 @@ const STR = {
     tipBatteryToFull: 'full in {t}',
     tipBatteryCycles: '{n} cycles',
     tipBatteryHealth: 'health {pct}',
+    tipGpu: 'GPU {pct}',
+    tipGpuNone: 'GPU · none',
+    tipGpuRenderer: 'renderer {pct}',
+    tipGpuTiler: 'tiler {pct}',
     timeHM: '{h} h {m} m',
     timeM: '{m} m',
 
@@ -109,6 +113,10 @@ const STR = {
     tipBatteryToFull: '완충까지 {t}',
     tipBatteryCycles: '사이클 {n}회',
     tipBatteryHealth: '건강 {pct}',
+    tipGpu: 'GPU 사용률 {pct}',
+    tipGpuNone: 'GPU · 없음',
+    tipGpuRenderer: '렌더러 {pct}',
+    tipGpuTiler: '타일러 {pct}',
     timeHM: '{h}시간 {m}분',
     timeM: '{m}분',
 
@@ -297,8 +305,9 @@ function pressureText(lang, word) {
 // function takes whatever it is given: a missing document or field shows
 // as "—" (an older engine has no /api/live at all) and never throws.
 
-// The items in the order they stand in the menu bar.
-const MENU_BAR_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
+// The items in the order they stand in the menu bar. gpu (v0.6) shows
+// only while the engine reads a GPU (enabledMenuBarItems).
+const MENU_BAR_ITEMS = ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery'];
 
 const DASH = '—';
 const num = (v) => { if (v === null || v === undefined || v === '') return NaN; const n = Number(v); return Number.isFinite(n) ? n : NaN; };
@@ -351,14 +360,44 @@ function batteryTitle(b) {
   return (field(b, 'charging') === true ? '⚡' : '') + p;
 }
 
+// gpuList is the live document's gpu entries that are objects: the
+// engine sends "gpu": null when it reads no GPU (Linux, a virtual Mac,
+// ioreg failing) and an older engine has no key at all; both give [].
+function gpuList(live) {
+  const g = live && typeof live === 'object' ? live.gpu : undefined;
+  return Array.isArray(g) ? g.filter((x) => x && typeof x === 'object') : [];
+}
+
+// hasGpu: the live document carries at least one GPU.
+function hasGpu(live) {
+  return gpuList(live).length > 0;
+}
+
+// liveGpuPct is the highest pct among the GPUs (an Intel MacBook Pro has
+// two), clamped to 0–100; NaN without one.
+function liveGpuPct(live) {
+  let best = NaN;
+  for (const x of gpuList(live)) {
+    const n = num(x.pct);
+    if (Number.isFinite(n) && !(n <= best)) best = n;
+  }
+  return Number.isFinite(best) ? Math.max(0, Math.min(100, best)) : NaN;
+}
+
+// gpuName is an engine-given GPU name made safe for a tooltip.
+function gpuName(x) {
+  return typeof x.name === 'string' ? x.name.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+}
+
 // liveTitle is the text next to the icon for one item of the live
-// document: cpu "23%", memory "63%", network "↓1.2M ↑80K", diskio
+// document: cpu "23%", gpu "37%" (the busiest GPU), memory "63%", network "↓1.2M ↑80K", diskio
 // "R 2.1M W 0", battery "87%". The storage item is worded by the shell from
 // /api/status (its v0.1 logic) and is not handled here.
 function liveTitle(item, live) {
   const doc = live && typeof live === 'object' ? live : null;
   switch (item) {
     case 'cpu': return fmtPct(field(doc && doc.cpu, 'pct'));
+    case 'gpu': return fmtPct(liveGpuPct(doc));
     case 'memory': return fmtPct(field(doc && doc.memory, 'pct'));
     case 'network': {
       const n = doc && doc.network;
@@ -375,6 +414,9 @@ function liveTitle(item, live) {
 
 // liveTooltip words one item's tooltip in the given language, e.g.
 // "CPU 23% · user 10% · sys 13%". Without a live document it says so.
+// gpu: "GPU 37% · Apple M2 · renderer 35% · tiler 12%" for one GPU (a
+// figure the engine could not read is null and left out, never "0%"),
+// "GPU 70% · Intel Graphics 20% · AMD Radeon 70%" for several.
 function liveTooltip(lang, item, live) {
   const doc = live && typeof live === 'object' ? live : null;
   if (!doc) return tr(lang, 'tipNoLive');
@@ -382,6 +424,26 @@ function liveTooltip(lang, item, live) {
     case 'cpu': {
       const c = doc.cpu;
       return tr(lang, 'tipCpu', { pct: fmtPct(field(c, 'pct')), user: fmtPct(field(c, 'user')), sys: fmtPct(field(c, 'sys')) });
+    }
+    case 'gpu': {
+      const list = gpuList(doc);
+      const p = fmtPct(liveGpuPct(doc));
+      if (!list.length || p === DASH) return tr(lang, 'tipGpuNone');
+      const parts = [tr(lang, 'tipGpu', { pct: p })];
+      if (list.length === 1) {
+        const g = list[0];
+        const name = gpuName(g);
+        if (name) parts.push(name);
+        const rend = fmtPct(g.renderer), tiler = fmtPct(g.tiler);
+        if (rend !== DASH) parts.push(tr(lang, 'tipGpuRenderer', { pct: rend }));
+        if (tiler !== DASH) parts.push(tr(lang, 'tipGpuTiler', { pct: tiler }));
+      } else {
+        for (const g of list) {
+          const gp = fmtPct(g.pct);
+          parts.push([gpuName(g) || 'GPU', gp === DASH ? '' : gp].filter(Boolean).join(' '));
+        }
+      }
+      return parts.join(' · ');
     }
     case 'memory': {
       const m = doc.memory;
@@ -421,13 +483,28 @@ function liveTooltip(lang, item, live) {
   }
 }
 
-// enabledMenuBarItems reads the menuBarItems setting into the ordered list
-// of items to show. Without the setting (an older engine) it is the v0.1
+// menuBarItemsOn reads the menuBarItems setting into the ordered list of
+// items switched on. Without the setting (an older engine) it is the v0.1
 // menu bar: the storage item alone.
-function enabledMenuBarItems(settings) {
+function menuBarItemsOn(settings) {
   const m = settings && typeof settings === 'object' ? settings.menuBarItems : undefined;
   if (!m || typeof m !== 'object') return ['storage'];
   return MENU_BAR_ITEMS.filter((k) => m[k] === true);
+}
+
+// enabledMenuBarItems is the list of items to show: those switched on,
+// less gpu unless `live` (the latest live document) carries a GPU — no
+// reading yet, "gpu": null (no GPU on this Mac, Linux) or an engine older
+// than v0.6 (no gpu key) all hide it, as the spec says, rather than show
+// an item stuck at "—". When gpu is the only item switched on, hiding it
+// would leave the app with no menu bar item at all (no way to its popover
+// or menu), so storage — the item before v0.3, always readable — stands in
+// until a GPU is read. Every item switched off stays no item (v0.5).
+function enabledMenuBarItems(settings, live) {
+  const on = menuBarItemsOn(settings);
+  if (hasGpu(live)) return on;
+  const items = on.filter((k) => k !== 'gpu');
+  return items.length || !on.length ? items : ['storage'];
 }
 
 // liveSeconds clamps the liveSec setting to 1–10 s (default 2).
@@ -440,4 +517,5 @@ function liveSeconds(settings) {
 module.exports = {
   STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, fmtMemGB, memoryAppsText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
+  menuBarItemsOn, hasGpu, liveGpuPct,
 };

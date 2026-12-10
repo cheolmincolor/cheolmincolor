@@ -3,6 +3,7 @@
 package sys
 
 import (
+	"encoding/json"
 	"runtime"
 	"strings"
 	"testing"
@@ -329,4 +330,36 @@ func TestLinuxLiveStartStop(t *testing.T) {
 	if n := runtime.NumGoroutine(); n > before {
 		t.Fatalf("goroutines: %d before, %d after Stop", before, n)
 	}
+}
+
+// Review focus 1: Linux has no GPU reading; the sample says so with null,
+// never a 0 % GPU.
+func TestLiveGPUNullOnLinux(t *testing.T) {
+	s := newFakeLive(&fakeProc{})
+	prev := s.snapshot()
+	prev.at = prev.at.Add(-time.Second)
+	var td, tu uint64
+	l := s.compute(prev, s.snapshot(), &td, &tu)
+	if l.GPU != nil {
+		t.Fatalf("compute: GPU %+v, want nil", l.GPU)
+	}
+	b, err := json.Marshal(l)
+	if err != nil || !strings.Contains(string(b), `"gpu":null`) {
+		t.Fatalf("JSON: %s %v", b, err)
+	}
+	// The running source too.
+	src := NewLiveSource()
+	src.Start(time.Second)
+	defer src.Stop()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		if l, ok := src.Latest(); ok {
+			if l.GPU != nil {
+				t.Fatalf("running source: GPU %+v", l.GPU)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("no sample after 4 s")
 }

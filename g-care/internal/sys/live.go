@@ -29,6 +29,7 @@ type Live struct {
 	Network   LiveNetwork `json:"network"`
 	DiskIO    LiveDiskIO  `json:"diskIO"`
 	Battery   *Battery    `json:"battery"` // nil when the machine has no battery
+	GPU       []GPU       `json:"gpu"`     // v0.6; nil (null) when no GPU could be read
 	Processes []Proc      `json:"processes"`
 }
 
@@ -193,7 +194,7 @@ func (b *latestBox) clear() {
 const HistoryPoints = 150
 
 // HistorySeries is the number of series History keeps.
-const HistorySeries = 12
+const HistorySeries = 13
 
 // Series indexes into the History ring, in the order HistorySnapshot
 // lists them.
@@ -210,13 +211,15 @@ const (
 	seriesRead
 	seriesWrite
 	seriesBattery
+	seriesGPU
 )
 
-// History is a fixed-size ring of the last HistoryPoints samples of twelve
-// series: CPU % (total, user, system), memory % (used, app, wired,
-// compressed — the last three as a percentage of the total, one decimal),
-// network down/up and disk read/write (bytes/s), and the battery level in
-// percent (0 on a machine without one). It is safe for concurrent use:
+// History is a fixed-size ring of the last HistoryPoints samples of
+// thirteen series: CPU % (total, user, system), memory % (used, app,
+// wired, compressed — the last three as a percentage of the total, one
+// decimal), network down/up and disk read/write (bytes/s), the battery
+// level in percent (0 on a machine without one) and the GPU utilisation
+// in percent (the busiest GPU's; 0 without one). It is safe for concurrent use:
 // the sampler loop appends while the HTTP handler snapshots.
 type History struct {
 	mu    sync.Mutex
@@ -227,7 +230,7 @@ type History struct {
 
 // HistorySnapshot is the history in the shape /api/live serves, every
 // series oldest first and all the same length. The first six keys are
-// the v0.2 ones, unchanged; v0.4 added the rest.
+// the v0.2 ones, unchanged; v0.4 added the next six and v0.6 gpu.
 type HistorySnapshot struct {
 	CPU           []float32 `json:"cpu"`
 	Memory        []float32 `json:"memory"`
@@ -241,9 +244,10 @@ type HistorySnapshot struct {
 	MemWired      []float32 `json:"memWired"`
 	MemCompressed []float32 `json:"memCompressed"`
 	Battery       []float32 `json:"battery"`
+	GPU           []float32 `json:"gpu"`
 }
 
-// Append records one sample's twelve values.
+// Append records one sample's thirteen values.
 func (h *History) Append(l Live) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -263,10 +267,21 @@ func (h *History) Append(l Live) {
 		bat = float32(l.Battery.Pct)
 	}
 	h.ring[seriesBattery][h.next] = bat
+	h.ring[seriesGPU][h.next] = float32(maxGPUPct(l.GPU))
 	h.next = (h.next + 1) % HistoryPoints
 	if h.count < HistoryPoints {
 		h.count++
 	}
+}
+
+// maxGPUPct is the busiest GPU's utilisation, 0 without a GPU (a Mac with
+// an integrated and a discrete GPU is as busy as the busier of the two).
+func maxGPUPct(gpus []GPU) float64 {
+	m := 0.0
+	for _, g := range gpus {
+		m = math.Max(m, g.Pct)
+	}
+	return m
 }
 
 // pctOf is part as a percentage of total, rounded to one decimal; 0 when
@@ -302,7 +317,7 @@ func (h *History) Snapshot() HistorySnapshot {
 		Down: out[seriesDown], Up: out[seriesUp], Read: out[seriesRead], Write: out[seriesWrite],
 		CPUUser: out[seriesCPUUser], CPUSys: out[seriesCPUSys],
 		MemApp: out[seriesMemApp], MemWired: out[seriesMemWired], MemCompressed: out[seriesMemCompressed],
-		Battery: out[seriesBattery],
+		Battery: out[seriesBattery], GPU: out[seriesGPU],
 	}
 }
 

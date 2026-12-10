@@ -22,6 +22,8 @@
   <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="2"/><path d="M7.5 10v4M11 10v4M14.5 10v4M18 10v4"/></symbol>
   <symbol id="i-net" viewBox="0 0 24 24"><path d="M8 4.5v15M8 19.5l-3.5-3.5M8 19.5l3.5-3.5"/><path d="M16 19.5v-15M16 4.5l-3.5 3.5M16 4.5l3.5 3.5"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 15.5a8 8 0 1 1 16 0"/><path d="m12 15.5 4-5"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></symbol>
+  <!-- v0.6: a chip with three pins a side and a 2×2 grid of cores (the CPU icon has one core) -->
+  <symbol id="i-gpu" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/><path d="M9 9h6v6H9zM12 9v6M9 12h6"/><path d="M8.5 2.5v3M12 2.5v3M15.5 2.5v3M8.5 18.5v3M12 18.5v3M15.5 18.5v3M2.5 8.5h3M2.5 12h3M2.5 15.5h3M18.5 8.5h3M18.5 12h3M18.5 15.5h3"/></symbol>
 </svg>
 
 <!-- "all" (the popoverMode setting: no ?item= in the address): the v0.4
@@ -41,16 +43,27 @@
      only colour, with the legend dots and bar fills. -->
 <main class="t-body" id="t-body">
   <div class="t-pair">
-    <section class="t-sec" aria-labelledby="t-cpu-h">
-      <span class="t-label" id="t-cpu-h" data-i18n="cpu">CPU usage</span>
-      <span class="t-big" id="t-cpu">—</span>
-      <div class="graph t-graph" id="t-graph-cpu"></div>
-      <ul class="t-legend">
-        <li><i class="legend-dot c1"></i><span data-i18n="legend.user">User</span><b id="t-cpu-user">—</b></li>
-        <li><i class="legend-dot c2"></i><span data-i18n="legend.sys">System</span><b id="t-cpu-sys">—</b></li>
-      </ul>
-      <span class="t-small" id="t-cpu-sub"></span>
-    </section>
+    <div class="t-col">
+      <section class="t-sec" aria-labelledby="t-cpu-h">
+        <span class="t-label" id="t-cpu-h" data-i18n="cpu">CPU usage</span>
+        <span class="t-big" id="t-cpu">—</span>
+        <div class="graph t-graph" id="t-graph-cpu"></div>
+        <ul class="t-legend">
+          <li><i class="legend-dot c1"></i><span data-i18n="legend.user">User</span><b id="t-cpu-user">—</b></li>
+          <li><i class="legend-dot c2"></i><span data-i18n="legend.sys">System</span><b id="t-cpu-sys">—</b></li>
+        </ul>
+        <span class="t-small" id="t-cpu-sub"></span>
+      </section>
+      <!-- v0.6: the GPU, when the engine reads one (hidden on a Mac it cannot
+           read, and on Linux): one line "GPU ▁▂▅▃ 37%" under the CPU, in the
+           room the memory column's third legend row leaves there, so the
+           popover is no taller than v0.5's (a MacBook with a battery and
+           three volumes still fits in 680). The name, renderer and tiler (or
+           each GPU's name and %) are in its tooltip and the GPU popover. -->
+      <section class="t-sec t-gpu" id="t-gpu" aria-labelledby="t-gpu-h" hidden>
+        <div class="t-row t-gpu-row"><span class="t-label" id="t-gpu-h" data-i18n="gpu.title">GPU</span><div class="graph t-gspark" id="t-graph-gpu"></div><b id="t-gpu-pct">—</b></div>
+      </section>
+    </div>
     <section class="t-sec" aria-labelledby="t-mem-h">
       <span class="t-label" id="t-mem-h" data-i18n="memory">Memory</span>
       <span class="t-big"><span id="t-mem">—</span><small id="t-mem-of"></small></span>
@@ -140,6 +153,27 @@
     <section class="t-sec" aria-labelledby="c-procs-h">
       <span class="t-label" id="c-procs-h" data-i18n="procs">Top processes</span>
       <ul class="t-procs i-procs" id="c-procs"></ul>
+    </section>
+  </div>
+
+  <!-- gpu (v0.6): renderer · tiler · GPU memory (each only when the engine
+       read it), the usage history; with two or more GPUs one row each (name,
+       a % bar, its figures). "No GPU readings" when there is none. -->
+  <div class="i-mode" data-mode="gpu" hidden>
+    <section class="t-sec" id="g-sec">
+      <dl class="i-facts i-facts3" id="g-facts">
+        <div id="g-renderer-f"><dt data-i18n="gpu.renderer">Renderer</dt><dd id="g-renderer">—</dd></div>
+        <div id="g-tiler-f"><dt data-i18n="gpu.tiler">Tiler</dt><dd id="g-tiler">—</dd></div>
+        <div id="g-mem-f"><dt data-i18n="gpu.memory">GPU memory</dt><dd id="g-mem">—</dd></div>
+      </dl>
+      <div class="graph i-graph" id="g-graph"></div>
+    </section>
+    <section class="t-sec" id="g-list-sec" aria-labelledby="g-list-h" hidden>
+      <span class="t-label" id="g-list-h" data-i18n="gpu.each">Each GPU</span>
+      <ul class="g-list" id="g-list"></ul>
+    </section>
+    <section class="t-sec" id="g-none" hidden>
+      <p class="i-none"><svg class="ico" aria-hidden="true"><use href="#i-gpu"/></svg><span data-i18n="gpu.none">No GPU readings</span></p>
     </section>
   </div>
 

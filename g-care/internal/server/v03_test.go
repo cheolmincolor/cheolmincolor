@@ -89,7 +89,7 @@ func TestSettingsMigrationToRev1(t *testing.T) {
 
 	// No file at all: the defaults are at rev 1 with every item on.
 	def := DefaultSettings()
-	if def.Rev != 1 || !def.WatchNetwork || len(def.MenuBarItems) != 6 || !def.MenuBarGraphs || !def.MenuBarText {
+	if def.Rev != 1 || !def.WatchNetwork || len(def.MenuBarItems) != len(menuBarItemKeys) || !def.MenuBarGraphs || !def.MenuBarText {
 		t.Errorf("defaults: %+v", def)
 	}
 	for _, k := range menuBarItemKeys {

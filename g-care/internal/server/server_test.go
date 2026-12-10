@@ -151,10 +151,15 @@ func liveFixture(at time.Time) sys.Live {
 				{Name: "en7", Label: "iPhone USB", Addr: "", Down: 3, Up: 4}}},
 		DiskIO: sys.LiveDiskIO{Read: 3221225472, Write: 2147483648,
 			Disks: []sys.DiskRate{{Name: "disk0", Read: 3221225472, Write: 2147483648}, {Name: "disk4", Read: 0, Write: 0}, {Name: "disk6", Read: 1, Write: 2}}},
-		Battery:   &sys.Battery{Pct: 87, Charging: true, Plugged: true, TimeToFullMin: 42, Cycles: 312, Health: 91, State: sys.BatteryCharging},
+		Battery: &sys.Battery{Pct: 87, Charging: true, Plugged: true, TimeToFullMin: 42, Cycles: 312, Health: 91, State: sys.BatteryCharging},
+		// v0.6: one GPU, as long as one gets: a two-word model, a decimal
+		// figure, 10-digit memory figures and a null (renderer unknown).
+		GPU:       []sys.GPU{{Name: "Apple M3 Max", Cores: 40, Pct: 37.5, Tiler: ptr(12.5), MemUsed: ptr(uint64(1288490188)), MemTotal: ptr(uint64(8589934592))}},
 		Processes: procs,
 	}
 }
+
+func ptr[T any](v T) *T { return &v }
 
 func setupHome(t *testing.T, home string) (*Server, *httptest.Server, *client) {
 	t.Helper()
@@ -1072,8 +1077,8 @@ func TestLiveShape(t *testing.T) {
 }
 
 // historyKeys are the /api/live history keys: the six v0.2 keys in their
-// order, then the six v0.4 ones.
-var historyKeys = []string{"cpu", "memory", "down", "up", "read", "write", "cpuUser", "cpuSys", "memApp", "memWired", "memCompressed", "battery"}
+// order, then the six v0.4 ones, then v0.6's gpu.
+var historyKeys = []string{"cpu", "memory", "down", "up", "read", "write", "cpuUser", "cpuSys", "memApp", "memWired", "memCompressed", "battery", "gpu"}
 
 // The history is oldest first, capped at HistoryPoints, and the whole
 // document with a full ring of twelve series stays under 16 KB.
@@ -1170,8 +1175,8 @@ func TestLiveSettings(t *testing.T) {
 		t.Errorf("liveSec default: %v", out["liveSec"])
 	}
 	items, _ := out["menuBarItems"].(map[string]any)
-	if len(items) != 6 || items["storage"] != true || items["cpu"] != true || items["memory"] != true || items["network"] != true || items["diskio"] != true || items["battery"] != true {
-		t.Errorf("menuBarItems default (v0.3: all on): %v", items)
+	if len(items) != 7 || items["storage"] != true || items["cpu"] != true || items["gpu"] != true || items["memory"] != true || items["network"] != true || items["diskio"] != true || items["battery"] != true {
+		t.Errorf("menuBarItems default (v0.3: all on; v0.6: gpu too): %v", items)
 	}
 
 	// Partial items: the rest keep their value, unknown keys go.
@@ -1180,7 +1185,7 @@ func TestLiveSettings(t *testing.T) {
 		t.Fatalf("items: %d %v", code, out)
 	}
 	items = out["menuBarItems"].(map[string]any)
-	if len(items) != 6 || items["storage"] != true || items["cpu"] != true || items["battery"] != true || items["memory"] != false {
+	if len(items) != 7 || items["storage"] != true || items["cpu"] != true || items["gpu"] != true || items["battery"] != true || items["memory"] != false {
 		t.Errorf("menuBarItems after save: %v", items)
 	}
 	if _, ok := items["bogus"]; ok {
@@ -1248,7 +1253,7 @@ func TestLiveSettings(t *testing.T) {
 	}
 	v01 := newServer(old, &fakeSampler{}, &fakeLive{}, s.home)
 	t.Cleanup(v01.CancelRunning)
-	if st := v01.currentSettings(); st.LiveSec != 2 || len(st.MenuBarItems) != 6 || !st.MenuBarItems["storage"] || !st.MenuBarItems["cpu"] || st.DiskWarn != 75 || st.MenuBar != "cpu" || st.Rev != 1 {
+	if st := v01.currentSettings(); st.LiveSec != 2 || len(st.MenuBarItems) != 7 || !st.MenuBarItems["gpu"] || !st.MenuBarItems["storage"] || !st.MenuBarItems["cpu"] || st.DiskWarn != 75 || st.MenuBar != "cpu" || st.Rev != 1 {
 		t.Errorf("v0.1 settings file (v0.3 migrates it to every menu bar item on): %+v", st)
 	}
 

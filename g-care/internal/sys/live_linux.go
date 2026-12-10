@@ -18,7 +18,8 @@ import (
 // linuxLive is the Linux twin of the darwin live source, read from /proc
 // and /sys so the monitor works while developing and in CI. It cannot
 // give wired/compressed memory or memory pressure (left 0 / "normal"),
-// and an interface's label is its device name.
+// an interface's label is its device name, and it reads no GPU (v0.6:
+// Live.GPU stays nil, served as null).
 type linuxLive struct {
 	readFile func(string) ([]byte, error)   // injectable for tests
 	readDir  func(string) ([]string, error) // names only

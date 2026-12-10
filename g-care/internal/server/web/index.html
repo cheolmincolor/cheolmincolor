@@ -27,6 +27,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
   <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="2"/><path d="M7.5 10v4M11 10v4M14.5 10v4M18 10v4"/></symbol>
   <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-gpu" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/><path d="M9 9h6v6H9zM12 9v6M9 12h6"/><path d="M8.5 2.5v3M12 2.5v3M15.5 2.5v3M8.5 18.5v3M12 18.5v3M15.5 18.5v3M2.5 8.5h3M2.5 12h3M2.5 15.5h3M18.5 8.5h3M18.5 12h3M18.5 15.5h3"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6.5 5.5 5.5L9 17.5"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 13.5h4l2.5-6 4 10 2.5-6.5 1.5 2.5H21"/></symbol>
@@ -107,6 +108,29 @@
             <li><i class="legend-dot off"></i><span data-i18n="legend.idle">Idle</span><b id="mon-cpu-idle">—</b></li>
           </ul>
           <div class="card-sub mon-sub"><span><span data-i18n="mon.load1">1 min</span> <b id="mon-cpu-load1">—</b></span><span><span data-i18n="mon.load5">5 min</span> <b id="mon-cpu-load5">—</b></span><span><span data-i18n="mon.load15">15 min</span> <b id="mon-cpu-load15">—</b></span></div>
+        </section>
+
+        <!-- v0.6: the GPU, only when the engine reads one (hidden on Linux, a
+             virtual Mac, an older engine). The busiest GPU's figure with its
+             name · cores, the history (one --g1 line), and renderer · tiler ·
+             GPU memory as far as they were read; with two or more GPUs a
+             row each. A figure that was not read is left out, never 0. -->
+        <section class="card mon" id="mon-gpu" aria-labelledby="mon-gpu-h" hidden>
+          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-gpu"/></svg><span class="card-name" id="mon-gpu-h" data-i18n="mon.gpu">GPU usage</span><span class="card-kind" id="mon-gpu-kind"></span></div>
+          <div class="card-big"><span id="mon-gpu-pct">—</span></div>
+          <div class="graph" id="graph-gpu"></div>
+          <ul class="legend two">
+            <li><i class="legend-dot c1"></i><span data-i18n="gpu.title">GPU</span><b id="mon-gpu-now">—</b></li>
+          </ul>
+          <div class="card-sub mon-sub" id="mon-gpu-facts">
+            <span id="mon-gpu-renderer-f"><span data-i18n="gpu.renderer">Renderer</span> <b id="mon-gpu-renderer">—</b></span>
+            <span id="mon-gpu-tiler-f"><span data-i18n="gpu.tiler">Tiler</span> <b id="mon-gpu-tiler">—</b></span>
+            <span id="mon-gpu-mem-f"><span data-i18n="gpu.memory">GPU memory</span> <b id="mon-gpu-mem">—</b></span>
+          </div>
+          <table class="mini gpus" id="mon-gpu-list" hidden>
+            <thead><tr><th data-i18n="gpu.title">GPU</th><th class="num">%</th><th class="num" data-i18n="gpu.memory">GPU memory</th></tr></thead>
+            <tbody id="mon-gpu-rows"></tbody>
+          </table>
         </section>
 
         <section class="card mon" id="mon-mem" aria-labelledby="mon-mem-h">
@@ -429,6 +453,7 @@
         <div class="row sub mbi" id="mbi-list">
           <label class="check"><input type="checkbox" data-mbi="storage"><span data-i18n="mbi.storage">Storage</span></label>
           <label class="check"><input type="checkbox" data-mbi="cpu"><span data-i18n="mbi.cpu">CPU</span></label>
+          <label class="check"><input type="checkbox" data-mbi="gpu"><span data-i18n="mbi.gpu">GPU</span></label>
           <label class="check"><input type="checkbox" data-mbi="memory"><span data-i18n="mbi.memory">Memory</span></label>
           <label class="check"><input type="checkbox" data-mbi="network"><span data-i18n="mbi.network">Network</span></label>
           <label class="check"><input type="checkbox" data-mbi="diskio"><span data-i18n="mbi.diskio">Disk I/O</span></label>

@@ -29,10 +29,10 @@
 
 // The menu bar items (strings.MENU_BAR_ITEMS): the only values the
 // 'tray-item' message and the ?item= of tray.html carry (the spec: one of
-// the 6 ids). POPOVER_ITEMS adds "all", what the popover may show: the
+// the 7 ids; gpu since v0.6). POPOVER_ITEMS adds "all", what the popover may show: the
 // full popover is tray.html without ?item=, loaded again to get to it
 // (main.js showInPage), never a 'tray-item'.
-const MENU_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
+const MENU_ITEMS = ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery'];
 const POPOVER_ITEMS = [...MENU_ITEMS, 'all'];
 
 // The window: 320 wide, 260–680 high as its content says ('tray-height').

@@ -7,11 +7,12 @@
 // /api/live with its history, once per liveSec.
 //
 // v0.5 item popovers: the page shows one mode — a menu bar item's own
-// details (storage | cpu | memory | network | diskio | battery) or "all",
+// details (storage | cpu | gpu | memory | network | diskio | battery; gpu
+// since v0.6) or "all",
 // the v0.4 popover as it was. The first mode comes in the address
 // (tray.html?item=<id>; none, or anything else, is "all"); the shell then
 // switches between the items without a reload (window.gcareNative.onTrayItem,
-// one of the 6 ids), and to "all" by loading tray.html again. Each mode
+// one of the 7 ids), and to "all" by loading tray.html again. Each mode
 // reads only what it shows: the live modes /api/live every liveSec (memory
 // also /api/memory/apps), storage /api/status every 5 s, all as before.
 
@@ -172,6 +173,15 @@ const STRINGS = {
     'batState.finishing': 'Finishing charge',
     'alerts': 'Alerts',
     'alerts.none': 'No alerts',
+    // v0.6 GPU
+    'item.gpu': 'GPU',
+    'gpu.title': 'GPU',
+    'gpu.renderer': 'Renderer',
+    'gpu.tiler': 'Tiler',
+    'gpu.memory': 'GPU memory',
+    'gpu.cores': { one: '{n} core', other: '{n} cores' },
+    'gpu.none': 'No GPU readings',
+    'gpu.each': 'Each GPU',
   },
   ko: {
     'waiting': '대기 중…',
@@ -298,6 +308,15 @@ const STRINGS = {
     'batState.finishing': '충전 마무리 중',
     'alerts': '알림',
     'alerts.none': '알림 없음',
+    // v0.6 GPU
+    'item.gpu': 'GPU',
+    'gpu.title': 'GPU',
+    'gpu.renderer': '렌더러',
+    'gpu.tiler': '타일러',
+    'gpu.memory': 'GPU 메모리',
+    'gpu.cores': '{n}개 코어',
+    'gpu.none': 'GPU 정보 없음',
+    'gpu.each': 'GPU별',
   },
 };
 
@@ -310,7 +329,8 @@ function t(key, vars) {
   return fill(s, vars);
 }
 function plural(n, key) {
-  const v = STRINGS[LANG]['n.' + key] ?? STRINGS.en['n.' + key];
+  const k = key.includes('.') ? key : 'n.' + key; // 'cores' → n.cores; a full key ('gpu.cores') as it is
+  const v = STRINGS[LANG][k] ?? STRINGS.en[k];
   return fill(typeof v === 'string' ? v : (n === 1 ? v.one : v.other), { n: num(n) });
 }
 
@@ -523,6 +543,51 @@ function memSeries(hist) {
   return [{ values: hist.memory || [], color: G.g1, label: t('memory') }];
 }
 
+// v0.6 GPU. The live document's gpu is null when the engine reads no GPU
+// (Linux, a virtual Mac, ioreg failing; an engine before v0.6 has no key
+// at all), else one entry per GPU: name, cores (0: unknown), pct, and
+// renderer, tiler, memUsed, memTotal, each null when it was not read. What
+// was not read is left out of the page, never shown as 0.
+const gpuList = (doc) => doc && Array.isArray(doc.gpu) ? doc.gpu.filter((g) => g && typeof g === 'object' && Number.isFinite(Number(g.pct))) : [];
+const gpuPct = (g) => Math.max(0, Math.min(100, Number(g.pct) || 0));
+const known = (v) => v != null && Number.isFinite(Number(v));
+// "Apple M2 · 10 cores"; the name alone when the engine has no core count
+const gpuNameCores = (g) => Number(g.cores) > 0 ? g.name + ' · ' + plural(Number(g.cores), 'gpu.cores') : String(g.name || '');
+// "1.2 / 8.0 GB" when the total is known (one unit when both have the
+// same), else "1.2 GB"; '' when unknown
+function gpuMem(g) {
+  if (!known(g.memUsed)) return '';
+  const u = fmtMem(g.memUsed);
+  if (!known(g.memTotal) || !(Number(g.memTotal) > 0)) return u;
+  const tt = fmtMem(g.memTotal), [un, uu] = u.split(' ');
+  return t('ofTotalShort', { used: uu === tt.split(' ')[1] ? un : u, total: tt });
+}
+// the figures the engine read, as [label, value] pairs
+function gpuFacts(g) {
+  const out = [];
+  if (known(g.renderer)) out.push([t('gpu.renderer'), pct0(Math.max(0, Math.min(100, g.renderer)))]);
+  if (known(g.tiler)) out.push([t('gpu.tiler'), pct0(Math.max(0, Math.min(100, g.tiler)))]);
+  const mem = gpuMem(g);
+  if (mem) out.push([t('gpu.memory'), mem]);
+  return out;
+}
+const gpuSeries = (hist) => [{ values: Array.isArray(hist.gpu) ? hist.gpu : [], color: G.g1, label: t('gpu.title') }];
+
+// the "all" popover's GPU line: the busiest GPU's figure and the history;
+// the details (one GPU: name, renderer, tiler, memory; two or more: each
+// name with its %) in its tooltip, the GPU popover has them in full.
+function renderGpuRow(list, hist) {
+  const sec = $('t-gpu');
+  sec.hidden = !list.length;
+  if (!list.length) return;
+  setText('t-gpu-pct', pct0(Math.max(...list.map(gpuPct))));
+  drawGraph($('t-graph-gpu'), { series: gpuSeries(hist), max: 100, height: 12, cap: LIVE_POINTS, hover: false, ariaLabel: t('gpu.title') });
+  const tip = list.length > 1
+    ? list.map((g) => g.name + ' ' + pct0(gpuPct(g))).join(' · ')
+    : [gpuNameCores(list[0]), ...gpuFacts(list[0]).map(([k, v]) => k + ' ' + v)].join(' · ');
+  if (sec.title !== tip) sec.title = tip;
+}
+
 function renderLive() {
   const doc = liveDoc;
   if (!doc || !doc.cpu || !doc.cpu.cores) return; // the engine has no sample yet
@@ -535,6 +600,9 @@ function renderLive() {
   setText('t-cpu-user', pct1(c.user)); setText('t-cpu-sys', pct1(c.sys));
   setText('t-cpu-sub', t('load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }));
   drawGraph($('t-graph-cpu'), { series: cpuSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, hover: true, format: pct1, ariaLabel: t('cpu') });
+
+  // GPU (v0.6), only when the engine reads one
+  renderGpuRow(gpuList(doc), hist);
 
   // Memory: the split as a bar and as stacked history (percent of the total)
   setText('t-mem', m.pct + '%');
@@ -587,6 +655,7 @@ function renderLive() {
 //   storage  /api/status + /api/settings every 5 s
 //   cpu      /api/live every liveSec; /api/status every 15 s for the 5 and
 //            15 minute load (the live sample has only the 1 minute one)
+//   gpu      /api/live every liveSec (v0.6)
 //   memory   /api/live and /api/memory/apps every liveSec
 //   network, diskio, battery   /api/live every liveSec
 // The settings (language, liveSec) are read at each start in every mode.
@@ -886,8 +955,8 @@ function renderMemApps() {
 // the "5 min ago · 2.5 min ago · now" ticks. They render from the last
 // documents at once on a change of mode, then on each poll.
 
-const ITEM_MODES = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
-const ITEM_ICONS = { storage: 'disk', cpu: 'cpu', memory: 'memory', network: 'net', diskio: 'gauge', battery: 'battery' };
+const ITEM_MODES = ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery'];
+const ITEM_ICONS = { storage: 'disk', cpu: 'cpu', gpu: 'gpu', memory: 'memory', network: 'net', diskio: 'gauge', battery: 'battery' };
 const modeOf = (v) => ITEM_MODES.includes(v) ? v : 'all';
 const IGH = 80;
 
@@ -958,6 +1027,45 @@ function renderCpuItem() {
     ? t('load3', { l1: l2(c.load1), l5: l2(sc.load5), l15: l2(sc.load15), cores: plural(c.cores, 'cores') })
     : t('load', { load: l2(c.load1), cores: plural(c.cores, 'cores') }));
   procRows($('c-procs'), ok ? (liveDoc.processes || []).slice(0, 8) : []);
+}
+
+// gpu (v0.6): the busiest GPU's figure in the head with its name and cores
+// (every name with two or more), renderer · tiler · memory as far as the
+// engine read them, the history; with two or more GPUs a row each. With no
+// GPU the one message "No GPU readings" (no figure, no graph); '—' only
+// while the first reading is awaited.
+function renderGpuItem() {
+  const ok = liveReady(), list = ok ? gpuList(liveDoc) : [], hist = (ok && liveDoc.history) || {};
+  const none = ok && !list.length, multi = list.length > 1;
+  $('g-sec').hidden = none;
+  $('g-none').hidden = !none;
+  $('g-list-sec').hidden = !multi;
+  $('i-big').hidden = none;
+  if (!list.length) {
+    setBig('—'); setNote('');
+    for (const id of ['g-renderer', 'g-tiler', 'g-mem']) { setText(id, '—'); $(id + '-f').hidden = false; }
+    $('g-facts').hidden = none;
+    if (!none) drawGraph($('g-graph'), { series: gpuSeries(hist), max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct1, ariaLabel: t('gpu.title') });
+    return;
+  }
+  setBig(pct0(Math.max(...list.map(gpuPct))));
+  setNote(multi ? list.map((g) => g.name).join(' · ') : gpuNameCores(list[0]));
+  // one GPU: its figures in the three columns, each only when it was read
+  const g = list[0];
+  const cells = multi ? [] : [['g-renderer', known(g.renderer) ? pct0(Math.max(0, Math.min(100, g.renderer))) : ''], ['g-tiler', known(g.tiler) ? pct0(Math.max(0, Math.min(100, g.tiler))) : ''], ['g-mem', gpuMem(g)]];
+  for (const [id, v] of cells) { $(id + '-f').hidden = !v; if (v) setText(id, v); }
+  $('g-facts').hidden = multi || !cells.some(([, v]) => v);
+  drawGraph($('g-graph'), { series: gpuSeries(hist), max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct1, ariaLabel: t('gpu.title') });
+  if (!multi) return;
+  const view = list.map((x) => ({ name: x.name, pct: gpuPct(x), sub: gpuFacts(x).map(([k, v]) => k + ' ' + v).join(' · ') }));
+  tableRows($('g-list'), () => view.map((x) => {
+    const li = h('li', { title: x.sub ? x.name + ' · ' + x.sub : x.name },
+      h('span', { class: 'g-name' }, h('b', {}, x.name), x.sub ? h('span', {}, x.sub) : null),
+      h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { class: 'bar-fill' })),
+      h('span', { class: 'g-pct' }, pct0(x.pct)));
+    li.querySelector('.bar-fill').style.width = x.pct + '%';
+    return li;
+  }), JSON.stringify([LANG, view]));
 }
 
 function renderMemoryItem() {
@@ -1064,11 +1172,11 @@ function renderStorageItem() {
     : [h('li', { 'data-level': last && disks.length ? 'ok' : 'wait' }, icon(last && disks.length ? 'check' : 'clock'), h('span', {}, t(last && disks.length ? 'alerts.none' : 'waiting')))]));
 }
 
-const ITEM_RENDER = { storage: renderStorageItem, cpu: renderCpuItem, memory: renderMemoryItem, network: renderNetworkItem, diskio: renderDiskioItem, battery: renderBatteryItem };
+const ITEM_RENDER = { storage: renderStorageItem, cpu: renderCpuItem, gpu: renderGpuItem, memory: renderMemoryItem, network: renderNetworkItem, diskio: renderDiskioItem, battery: renderBatteryItem };
 function renderItem() {
   if (MODE === 'all') return;
   setText('i-name', t('item.' + MODE));
-  $('i-big').hidden = false; // the battery popover hides it on a machine without one
+  $('i-big').hidden = false; // the battery and gpu popovers hide it on a machine without one
   ITEM_RENDER[MODE]();
   reportHeight();
 }

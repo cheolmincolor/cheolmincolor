@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const {
   STR, LANGUAGES, MENU_BAR_ITEMS, resolveLanguage, tr, alertText, fmtMemGB, memoryAppsText, pressureText, isNetworkDisk, isConnectedDisk, fullestDisk, diskLevel,
   fmtRate, fmtSize, fmtSpeed, fmtPct, fmtMinutes, batteryTitle, liveTitle, liveTooltip, enabledMenuBarItems, liveSeconds,
+  menuBarItemsOn, hasGpu, liveGpuPct,
 } = require('./strings');
 
 test('both dictionaries hold the same keys and no empty text', () => {
@@ -182,6 +183,17 @@ const LIVE = {
   processes: [{ pid: 1, name: 'kernel_task', cpu: 5, mem: 1e9 }],
 };
 
+// v0.6: the engine's gpu list (sys.GPU): null when no GPU can be read.
+const M2 = { name: 'Apple M2', cores: 10, pct: 37.2, renderer: 35, tiler: 12, memUsed: 380190720, memTotal: null };
+const LIVE_GPU = { ...LIVE, gpu: [M2] };
+const LIVE_TWO_GPUS = {
+  ...LIVE,
+  gpu: [
+    { name: 'Intel Graphics', cores: 0, pct: 20, renderer: null, tiler: null, memUsed: null, memTotal: null },
+    { name: 'AMD Radeon', cores: 0, pct: 70.4, renderer: null, tiler: null, memUsed: 1073741824, memTotal: 4294967296 },
+  ],
+};
+
 test('fmtRate: one-letter units, base 1000, never throws', () => {
   assert.equal(fmtRate(0), '0');
   assert.equal(fmtRate(0.4), '0');
@@ -285,15 +297,95 @@ test('liveTooltip: both languages, and without a live document', () => {
 });
 
 test('enabledMenuBarItems: the spec order; storage alone without the setting', () => {
-  assert.deepEqual(MENU_BAR_ITEMS, ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery']);
+  assert.deepEqual(MENU_BAR_ITEMS, ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery']);
   assert.deepEqual(enabledMenuBarItems({}), ['storage']);                       // older engine
   assert.deepEqual(enabledMenuBarItems(undefined), ['storage']);
   assert.deepEqual(enabledMenuBarItems({ menuBarItems: 'cpu' }), ['storage']);  // not an object
   assert.deepEqual(enabledMenuBarItems({ menuBarItems: { storage: true } }), ['storage']);
   assert.deepEqual(enabledMenuBarItems({ menuBarItems: { battery: true, cpu: true, storage: false, network: true } }), ['cpu', 'network', 'battery']);
-  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { storage: true, cpu: true, memory: true, network: true, diskio: true, battery: true } }), MENU_BAR_ITEMS);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { storage: true, cpu: true, memory: true, network: true, diskio: true, battery: true } }), MENU_BAR_ITEMS.filter((k) => k !== 'gpu'));
+  const ALL = { menuBarItems: { storage: true, cpu: true, gpu: true, memory: true, network: true, diskio: true, battery: true } };
+  assert.deepEqual(enabledMenuBarItems(ALL, LIVE_GPU), MENU_BAR_ITEMS);
+  assert.deepEqual(menuBarItemsOn(ALL), MENU_BAR_ITEMS); // the setting alone, whatever the readings say
+  assert.deepEqual(menuBarItemsOn({}), ['storage']);
   assert.deepEqual(enabledMenuBarItems({ menuBarItems: {} }), []);              // all off: no item at all
   assert.deepEqual(enabledMenuBarItems({ menuBarItems: { cpu: 'yes', memory: 1 } }), []); // only true counts
+});
+
+// ── v0.6: the gpu item ─────────────────────────────────────────────────────
+
+const GPU_ON = { menuBarItems: { storage: true, cpu: true, gpu: true, memory: true } };
+
+test('enabledMenuBarItems hides gpu without a reading', () => {
+  for (const live of [undefined, null, { gpu: null }, { gpu: [] }, { gpu: 'Apple M2' }, { gpu: [null] }, { gpu: [3] }, 'live']) {
+    assert.deepEqual(enabledMenuBarItems(GPU_ON, live), ['storage', 'cpu', 'memory'], JSON.stringify(live));
+  }
+  assert.deepEqual(enabledMenuBarItems(GPU_ON, { ...LIVE, gpu: null }), ['storage', 'cpu', 'memory']);
+});
+
+// Review fix: GPU the only item switched on and no GPU read (a virtual
+// Mac, ioreg failing): the storage item stands in rather than leave the
+// menu bar with nothing of the app's; all off stays nothing.
+test('enabledMenuBarItems keeps an item when gpu alone is on and has no reading', () => {
+  const ONLY_GPU = { menuBarItems: { storage: false, cpu: false, gpu: true, memory: false, network: false, diskio: false, battery: false } };
+  for (const live of [undefined, null, {}, { gpu: null }, { gpu: [] }, LIVE]) {
+    assert.deepEqual(enabledMenuBarItems(ONLY_GPU, live), ['storage'], JSON.stringify(live));
+  }
+  assert.deepEqual(enabledMenuBarItems(ONLY_GPU, LIVE_GPU), ['gpu']);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { gpu: false } }, { gpu: null }), []);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { gpu: true, battery: true } }, { gpu: null }), ['battery']);
+});
+
+test('enabledMenuBarItems hides gpu for an old engine', () => {
+  assert.deepEqual(enabledMenuBarItems(GPU_ON, {}), ['storage', 'cpu', 'memory']);
+  assert.deepEqual(enabledMenuBarItems(GPU_ON, LIVE), ['storage', 'cpu', 'memory']); // a v0.5 document: no gpu key
+  assert.deepEqual(enabledMenuBarItems({}, LIVE_GPU), ['storage']);                  // a v0.1 engine: no setting at all
+});
+
+test('enabledMenuBarItems shows gpu after cpu once a reading has a GPU', () => {
+  assert.deepEqual(enabledMenuBarItems(GPU_ON, { gpu: [{ pct: 5 }] }), ['storage', 'cpu', 'gpu', 'memory']);
+  assert.deepEqual(enabledMenuBarItems(GPU_ON, LIVE_GPU), ['storage', 'cpu', 'gpu', 'memory']);
+  assert.deepEqual(enabledMenuBarItems(GPU_ON, LIVE_TWO_GPUS), ['storage', 'cpu', 'gpu', 'memory']);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { gpu: true } }, LIVE_GPU), ['gpu']);
+  // switched off in Settings: hidden whatever the readings say
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { ...GPU_ON.menuBarItems, gpu: false } }, LIVE_GPU), ['storage', 'cpu', 'memory']);
+  assert.deepEqual(enabledMenuBarItems({ menuBarItems: { ...GPU_ON.menuBarItems, gpu: 'yes' } }, LIVE_GPU), ['storage', 'cpu', 'memory']);
+});
+
+test('hasGpu and liveGpuPct: the highest pct among the GPUs', () => {
+  assert.equal(hasGpu(LIVE_GPU), true);
+  assert.equal(hasGpu(LIVE_TWO_GPUS), true);
+  for (const v of [undefined, null, {}, LIVE, { gpu: null }, { gpu: [] }, { gpu: [null, 'x'] }]) assert.equal(hasGpu(v), false, JSON.stringify(v));
+  assert.equal(liveGpuPct(LIVE_GPU), 37.2);
+  assert.equal(liveGpuPct(LIVE_TWO_GPUS), 70.4);
+  assert.equal(liveGpuPct({ gpu: [{ pct: 'x' }, { pct: 8 }, null] }), 8);
+  assert.equal(liveGpuPct({ gpu: [{ pct: 150 }] }), 100);  // clamped
+  assert.equal(liveGpuPct({ gpu: [{ pct: -3 }] }), 0);
+  assert.ok(Number.isNaN(liveGpuPct({ gpu: [{ name: 'GPU' }] })));
+  assert.ok(Number.isNaN(liveGpuPct({ gpu: null })));
+  assert.ok(Number.isNaN(liveGpuPct(null)));
+});
+
+test('liveTitle gpu: the higher pct, "37%"; — without a GPU', () => {
+  assert.equal(liveTitle('gpu', LIVE_GPU), '37%');
+  assert.equal(liveTitle('gpu', LIVE_TWO_GPUS), '70%');
+  assert.equal(liveTitle('gpu', { ...LIVE, gpu: null }), '—');
+  assert.equal(liveTitle('gpu', LIVE), '—');
+  assert.equal(liveTitle('gpu', null), '—');
+});
+
+test('liveTooltip gpu: both languages; null lines left out, never 0%', () => {
+  assert.equal(liveTooltip('en', 'gpu', LIVE_GPU), 'GPU 37% · Apple M2 · renderer 35% · tiler 12%');
+  assert.equal(liveTooltip('ko', 'gpu', LIVE_GPU), 'GPU 사용률 37% · Apple M2 · 렌더러 35% · 타일러 12%');
+  assert.equal(liveTooltip('en', 'gpu', LIVE_TWO_GPUS), 'GPU 70% · Intel Graphics 20% · AMD Radeon 70%');
+  assert.equal(liveTooltip('ko', 'gpu', LIVE_TWO_GPUS), 'GPU 사용률 70% · Intel Graphics 20% · AMD Radeon 70%');
+  const intel = { ...LIVE, gpu: [{ name: 'Intel Graphics', cores: 0, pct: 8, renderer: null, tiler: null, memUsed: null, memTotal: null }] };
+  assert.equal(liveTooltip('en', 'gpu', intel), 'GPU 8% · Intel Graphics');
+  assert.equal(liveTooltip('en', 'gpu', { ...LIVE, gpu: [{ name: '  Apple\n M2 ', pct: 5 }] }), 'GPU 5% · Apple M2');
+  assert.equal(liveTooltip('en', 'gpu', { ...LIVE, gpu: null }), 'GPU · none');
+  assert.equal(liveTooltip('ko', 'gpu', { ...LIVE, gpu: null }), 'GPU · 없음');
+  assert.equal(liveTooltip('ko', 'gpu', LIVE), 'GPU · 없음'); // an old engine
+  assert.equal(liveTooltip('en', 'gpu', null), 'no live reading');
 });
 
 test('liveSeconds: 1–10, default 2', () => {
@@ -373,4 +465,69 @@ test('main.js: the Automation settings bridge opens one fixed URL, for trusted p
   assert.match(m[2], /shell\.openExternal\(AUTOMATION_SETTINGS_URL\)/);
   assert.match(main, /const AUTOMATION_SETTINGS_URL = 'x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_Automation';/);
   assert.match(preload, /openAutomationSettings: \(\) => ipcRenderer\.invoke\('open-automation-settings'\)/);
+});
+
+test('main.js: every menu bar list passes the live reading (the gpu item follows it)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const calls = main.match(/strings\.enabledMenuBarItems\([^)]*\)/g) || [];
+  assert.ok(calls.length >= 2, calls.join(' '));
+  for (const c of calls) assert.match(c, /^strings\.enabledMenuBarItems\(settings, \w+\)$/, c);
+  // a live poll checks the row against its reading before it writes the items
+  const poll = main.match(/async function pollLive\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(poll, 'pollLive');
+  assert.match(poll[1], /syncTrays\(\);[^\n]*\n\s*updateTrays\(\);/);
+  assert.match(main, /const liveRings = \{[^}]*\bgpu: \[\]/);
+  assert.match(main, /case 'gpu': return \{ pct: liveRings\.gpu \};/);
+});
+
+// readPNG decodes an 8-bit RGBA PNG (any filter, not interlaced) into
+// {w, h, px}: enough to check the menu bar template icons.
+function readPNG(buf) {
+  const zlib = require('node:zlib');
+  assert.equal(buf.toString('latin1', 1, 4), 'PNG');
+  let p = 8, w = 0, h = 0;
+  const idat = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p), type = buf.toString('latin1', p + 4, p + 8), data = buf.subarray(p + 8, p + 8 + len);
+    if (type === 'IHDR') {
+      w = data.readUInt32BE(0); h = data.readUInt32BE(4);
+      assert.deepEqual([data[8], data[9], data[12]], [8, 6, 0], '8-bit RGBA, not interlaced');
+    } else if (type === 'IDAT') idat.push(data);
+    p += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = w * 4, px = Buffer.alloc(stride * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x];
+      const a = x >= 4 ? px[y * stride + x - 4] : 0, b = y ? px[(y - 1) * stride + x] : 0, c = x >= 4 && y ? px[(y - 1) * stride + x - 4] : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
+      px[y * stride + x] = (v + pred) & 255;
+    }
+  }
+  return { w, h, px };
+}
+
+test('every menu bar item has its template icon: 18×18 and @2x 36×36, black and alpha only', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const item of MENU_BAR_ITEMS) {
+    for (const [suffix, size] of [['', 18], ['@2x', 36]]) {
+      const file = path.join(__dirname, 'assets', 'tray-' + item + 'Template' + suffix + '.png');
+      const img = readPNG(fs.readFileSync(file));
+      assert.deepEqual([img.w, img.h], [size, size], file);
+      let ink = 0;
+      for (let i = 0; i < img.px.length; i += 4) {
+        if (img.px[i + 3] === 0) continue;
+        ink++;
+        assert.deepEqual([...img.px.subarray(i, i + 3)], [0, 0, 0], file + ' is black where drawn');
+      }
+      assert.ok(ink > size, file + ' has a drawing');
+      assert.equal(img.px[3], 0, file + ': the corner is clear');
+    }
+  }
 });

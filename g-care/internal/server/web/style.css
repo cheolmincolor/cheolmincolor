@@ -180,6 +180,11 @@ main { min-width: 0; padding: 22px 28px 40px; }
    by graph.js: 96px plot + 14px x-axis band, series in the palette above,
    grid #333333, axis text #8A8A8A. Everything around it is grey. */
 .mon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; } /* each card its own height */
+/* v0.6: with the GPU card beside the CPU one, a half-width card left alone
+   in its row (memory before the full-width apps card, the battery last)
+   takes the whole row (app.js layoutMonGrid sets .span), so there is no
+   hole and the cards keep their order. Without a GPU nothing changes. */
+.mon-grid > .card.span { grid-column: 1 / -1; }
 .card.mon { gap: 9px; }
 .card.mon .card-kind { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 .card.mon .card-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; min-height: 26px; }
@@ -224,6 +229,11 @@ main { min-width: 0; padding: 22px 28px 40px; }
 .mini td { padding: 3px 6px; border-top: 1px solid var(--line-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .mini td:first-child { color: var(--text); font-weight: 500; }
 .mini tr:first-child td { border-top: 0; }
+/* the GPU rows: the name takes what the figures leave and wraps rather
+   than lose its end; % and memory ("10.5 / 16.0 GB") keep their widths */
+.mini.gpus th.num, .mini.gpus td.num { width: 50px; }
+.mini.gpus th:last-child, .mini.gpus td:last-child { width: 108px; }
+.mini.gpus td:first-child { white-space: normal; overflow-wrap: anywhere; }
 .ptable { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ptable col.p-cpu { width: 124px; } .ptable col.p-mem { width: 110px; }
 .ptable th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); padding: 2px 8px 6px; border-bottom: 1px solid var(--line-soft); }

@@ -13,7 +13,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // anything else is dropped. The full popover ("all") is never sent: the
 // shell loads tray.html without ?item= for it. TRAY_MODES adds 'all' for
 // what the page says it measured with its height.
-const TRAY_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
+const TRAY_ITEMS = ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery'];
 const TRAY_MODES = [...TRAY_ITEMS, 'all'];
 let isPopover = false;
 try { isPopover = location.pathname === '/tray.html'; } catch { /* not a page */ }

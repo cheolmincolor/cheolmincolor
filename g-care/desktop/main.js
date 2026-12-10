@@ -58,8 +58,18 @@ let settings = {};        // GET /api/settings
 // menu bar mini graphs (the v0.4 spec): fed by pollLive, cleared when the
 // interval changes (the engine forgets its history then too), when a live
 // poll fails, or when the live poll stops. The storage bar needs no ring (/api/status, the fullest disk).
-const liveRings = { user: [], sys: [], memory: [], down: [], up: [], read: [], write: [] };
+// gpu is the busiest GPU's pct (v0.6); it is emptied by a sample without a
+// GPU, so a GPU that comes back starts a fresh graph rather than one with
+// false zeros in it.
+const liveRings = { user: [], sys: [], gpu: [], memory: [], down: [], up: [], read: [], write: [] };
 let liveRingAt = null;    // the `at` of the sample last pushed (a repeated document is not pushed twice)
+// gpuSample is the last live sample (a document with figures, not the
+// empty one before the engine's first sample) as far as the gpu menu bar
+// item goes: the item shows while it has a GPU (strings.enabledMenuBarItems).
+// A failed poll leaves it as it was — the engine still has its GPU, and
+// the row of items is not made again for a missed reading — while an
+// engine without /api/live and the live poll stopping clear it.
+let gpuSample = null;
 let cleanRunning = false; // GET /api/clean says a cleanup is in progress
 const seenAlerts = new Set(); // alert ids already shown as a notification
 
@@ -349,7 +359,10 @@ async function pollStatus() {
 // — with the storage item alone the shell polls /api/status only, as in
 // v0.1. An engine without /api/live (404) leaves `live` null, so the items
 // show "—", and is asked again only once a minute. A failed poll empties
-// the graph rings too, so the graphs agree with the "—".
+// the graph rings too, so the graphs agree with the "—". After each poll
+// the row of items is checked against the gpu reading (syncTrays), so the
+// gpu item appears with the first sample that has a GPU and goes when a
+// sample says "gpu": null; a row that did not change is left alone.
 let liveSec = 2;
 let liveTimer = null;
 let livePolling = false;
@@ -374,19 +387,30 @@ async function pollLive() {
     clearLiveRings();
     if (/answered 404/.test(e.message)) {
       wait = LIVE_MISSING_RETRY_MS;
+      setGpuSample(null); // an engine without /api/live has no GPU reading either
       if (!liveMissingNoted) { liveMissingNoted = true; console.log('[live] the engine has no /api/live: the live menu bar items show —'); }
     } else if (!shuttingDown && !pollingStopped) console.log('[live] ' + e.message);
   }
   liveBusy = false;
   if (shuttingDown || pollingStopped || !livePolling) return;
+  syncTrays(); // the gpu item comes or goes with its reading (costs nothing when the row is unchanged)
   updateTrays();
   liveTimer = setTimeout(pollLive, wait);
 }
 
+// setGpuSample keeps the sample the gpu item follows.
+function setGpuSample(l) {
+  gpuSample = l && typeof l === 'object' ? l : null;
+}
+
 // syncLivePolling starts or stops the live poll as the enabled menu bar
-// items say: any item but storage needs it.
+// items say: any item but storage needs it. The gpu item is in the menu
+// bar only once a live sample has a GPU, so it is counted when it is
+// switched on and would have its place (not on Linux behind another
+// item): without that, storage + gpu would never poll to find the GPU.
+const GPU_PRESENT = Object.freeze({ gpu: Object.freeze([Object.freeze({ pct: 0 })]) });
 function syncLivePolling() {
-  const need = trayItems.some((k) => k !== 'storage');
+  const need = trayItems.some((k) => k !== 'storage') || trayItemsFor(GPU_PRESENT).includes('gpu');
   if (need && !livePolling) {
     livePolling = true;
     if (engineOrigin && !launching) pollLive(); // else launch() starts it once the launch screen is done
@@ -395,6 +419,7 @@ function syncLivePolling() {
     clearTimeout(liveTimer);
     liveTimer = null;
     live = null;
+    setGpuSample(null);
     clearLiveRings();
   }
 }
@@ -410,10 +435,14 @@ function pushLiveSample(l) {
   const mem = l.memory && typeof l.memory === 'object' ? l.memory : {};
   if (!(Number(cpu.cores) > 0 || Number(mem.total) > 0)) return;
   liveRingAt = at;
+  setGpuSample(l);
   const net = l.network && typeof l.network === 'object' ? l.network : {};
   const dio = l.diskIO && typeof l.diskIO === 'object' ? l.diskIO : {};
   pushRing('user', cpu.user);
   pushRing('sys', cpu.sys);
+  const gpu = strings.liveGpuPct(l); // the busiest GPU; NaN without one
+  if (Number.isFinite(gpu)) pushRing('gpu', gpu);
+  else liveRings.gpu.length = 0;
   pushRing('memory', mem.pct);
   pushRing('down', net.down);
   pushRing('up', net.up);
@@ -549,12 +578,13 @@ const menuBarGraphsOn = () => settings.menuBarGraphs !== false;
 const menuBarTextOn = () => settings.menuBarText !== false;
 
 // itemGraphData is what graph.render draws for one item: the live rings
-// for cpu, memory, network and disk I/O; the live battery; the fullest
+// for cpu, gpu, memory, network and disk I/O; the live battery; the fullest
 // connected disk for storage, with its level from the engine's disk
 // thresholds (diskWarn / diskBad). No reading → {} (the empty graph).
 function itemGraphData(item) {
   switch (item) {
     case 'cpu': return { user: liveRings.user, sys: liveRings.sys };
+    case 'gpu': return { pct: liveRings.gpu };
     case 'memory': return { pct: liveRings.memory };
     case 'network': return { down: liveRings.down, up: liveRings.up };
     case 'diskio': return { read: liveRings.read, write: liveRings.write };
@@ -622,19 +652,24 @@ async function popTrayMenu(t) {
 }
 
 // wantedTrayItems is the list of items the menu bar should show now: the
-// menuBarItems setting in the spec's order (storage alone without it).
-// Linux may not take several Tray instances, so it gets the first one.
+// menuBarItems setting in the spec's order (storage alone without it),
+// gpu only while the last live sample has a GPU. Linux may not take
+// several Tray instances, so it gets the first one.
+function trayItemsFor(gpuDoc) {
+  const items = strings.enabledMenuBarItems(settings, gpuDoc);
+  return process.platform !== 'darwin' ? items.slice(0, 1) : items;
+}
 function wantedTrayItems() {
-  let items = strings.enabledMenuBarItems(settings);
-  if (process.platform !== 'darwin' && items.length > 1) {
-    if (!linuxTraysNoted) { linuxTraysNoted = true; console.log('[tray] only one menu bar item on this system: ' + items[0] + ' (skipped: ' + items.slice(1).join(', ') + ')'); }
-    items = items.slice(0, 1);
+  const all = strings.enabledMenuBarItems(settings, gpuSample);
+  if (process.platform !== 'darwin' && all.length > 1 && !linuxTraysNoted) {
+    linuxTraysNoted = true;
+    console.log('[tray] only one menu bar item on this system: ' + all[0] + ' (skipped: ' + all.slice(1).join(', ') + ')');
   }
-  return items;
+  return trayItemsFor(gpuSample);
 }
 
 // trayIconPath is the icon of one menu bar item: assets/tray-<item>Template.png
-// (storage, cpu, memory, network, diskio, battery; each with a @2x next to
+// (storage, cpu, gpu, memory, network, diskio, battery; each with a @2x next to
 // it, which createFromPath picks up by itself). The names end in
 // "Template" so macOS draws them black or white as the menu bar is. An
 // item without its own file gets the default gauge (trayTemplate.png),
@@ -672,11 +707,12 @@ function makeTray(item) {
   return t;
 }
 
-// syncTrays makes the menu bar agree with the settings: when the list of
-// enabled items changed, every item is made again in order. (macOS puts a
-// new status item to the left of the app's existing ones, so they are made
-// last to first, and the whole row is rebuilt rather than patched so the
-// order holds.) Unchanged settings cost nothing here. When making an item
+// syncTrays makes the menu bar agree with the settings (and the gpu item
+// with its reading): when the list of items changed, every item is made
+// again in order. (macOS puts a new status item to the left of the app's
+// existing ones, so they are made last to first, and the whole row is
+// rebuilt rather than patched so the order holds.) An unchanged list
+// costs nothing here, so it runs after every live poll too. When making an item
 // fails (no menu bar on this system), the items made so far are destroyed
 // too — none may be left in the bar unattended — and the rebuild is not
 // tried again before TRAY_RETRY_MS have passed, not on every poll.
@@ -731,8 +767,8 @@ function updateTrays() {
 // the item popovers of v0.5 are the same window, told which item to show.
 // The load says it in the address (tray.html?item=<id>; the full popover,
 // "all", has no ?item=); after that the 'tray-item' message names one of
-// the 6 menu bar items, and going to "all" loads tray.html again
-// (showInPage).
+// the 7 menu bar items (gpu since v0.6), and going to "all" loads
+// tray.html again (showInPage).
 function createPopover(item) {
   popover = new BrowserWindow({
     width: POPOVER_W, height: popoverH,
@@ -767,7 +803,7 @@ function loadPopoverPage(item) {
 
 // showInPage has the popover's page show another item. A menu bar item
 // goes by the 'tray-item' message, whose value is exactly one of storage |
-// cpu | memory | network | diskio | battery (checked here before it is
+// cpu | gpu | memory | network | diskio | battery (checked here before it is
 // sent); the full popover ("all") by loading tray.html again without
 // ?item=. Either way the page reports its height, naming what it shows.
 // True when the page was told something new.

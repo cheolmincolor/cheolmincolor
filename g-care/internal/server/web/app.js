@@ -164,6 +164,14 @@ const STRINGS = {
     'mon.netHistory': 'Network traffic over time',
     'mon.diskHistory': 'Disk activity over time',
     'mon.batHistory': 'Battery level over time',
+    // v0.6 GPU
+    'mon.gpu': 'GPU usage',
+    'mon.gpuHistory': 'GPU usage over time',
+    'gpu.title': 'GPU',
+    'gpu.renderer': 'Renderer',
+    'gpu.tiler': 'Tiler',
+    'gpu.memory': 'GPU memory',
+    'gpu.cores': { one: '{n} core', other: '{n} cores' },
     'legend.user': 'User',
     'legend.sys': 'System',
     'legend.idle': 'Idle',
@@ -391,6 +399,7 @@ const STRINGS = {
     'settings.menuBarTextWhy': 'The figure, such as 23% or ↓1.2M ↑80K, next to each item. With both off, the menu bar shows the icons only.',
     'mbi.storage': 'Storage',
     'mbi.cpu': 'CPU',
+    'mbi.gpu': 'GPU',
     'mbi.memory': 'Memory',
     'mbi.network': 'Network',
     'mbi.diskio': 'Disk I/O',
@@ -581,6 +590,14 @@ const STRINGS = {
     'mon.netHistory': '네트워크 트래픽 추이',
     'mon.diskHistory': '디스크 활동 추이',
     'mon.batHistory': '배터리 수준 추이',
+    // v0.6 GPU
+    'mon.gpu': 'GPU 사용률',
+    'mon.gpuHistory': 'GPU 사용률 추이',
+    'gpu.title': 'GPU',
+    'gpu.renderer': '렌더러',
+    'gpu.tiler': '타일러',
+    'gpu.memory': 'GPU 메모리',
+    'gpu.cores': '{n}개 코어',
     'legend.user': '사용자',
     'legend.sys': '시스템',
     'legend.idle': '유휴',
@@ -807,6 +824,7 @@ const STRINGS = {
     'settings.menuBarTextWhy': '각 항목 옆에 23%, ↓1.2M ↑80K 같은 수치를 표시합니다. 둘 다 끄면 메뉴 막대에는 아이콘만 표시됩니다.',
     'mbi.storage': '저장 공간',
     'mbi.cpu': 'CPU',
+    'mbi.gpu': 'GPU',
     'mbi.memory': '메모리',
     'mbi.network': '네트워크',
     'mbi.diskio': '디스크 I/O',
@@ -932,7 +950,8 @@ buildFormatters();
 const num = (n) => nf.format(n || 0);
 // plural(3, 'items') → "3 items" / "3개 항목"
 function plural(n, key) {
-  const v = STRINGS[LANG]['n.' + key] ?? STRINGS.en['n.' + key];
+  const k = key.includes('.') ? key : 'n.' + key; // 'cores' → n.cores; a full key ('gpu.cores') as it is
+  const v = STRINGS[LANG][k] ?? STRINGS.en[k];
   const s = typeof v === 'string' ? v : (n === 1 ? v.one : v.other);
   return fill(s, { n: num(n) });
 }
@@ -1297,7 +1316,7 @@ setInterval(renderStatusBar, 1000); // "sampled 12 s ago" keeps counting
 // ── live usage: /api/live every liveSec (Monitor and the dashboard) ─────
 //
 // /api/live is read while the Monitor or the dashboard is on view: once
-// with the engine's history (12 series, 150 points), then with ?history=0
+// with the engine's history (13 series since v0.6, 150 points), then with ?history=0
 // and the new sample is appended to the local ring. Every figure is
 // written into the cells that exist, so nothing flickers; the process rows
 // keep their identity by pid. The graphs are drawn by graph.js (shared
@@ -1305,7 +1324,7 @@ setInterval(renderStatusBar, 1000); // "sampled 12 s ago" keeps counting
 // history keys (cpuUser, memApp, battery …) gets the single-series graphs.
 
 const LIVE_POINTS = 150;                         // 5 min at 2 s, like the engine's ring
-const SERIES = ['cpu', 'memory', 'down', 'up', 'read', 'write', 'cpuUser', 'cpuSys', 'memApp', 'memWired', 'memCompressed', 'battery'];
+const SERIES = ['cpu', 'memory', 'down', 'up', 'read', 'write', 'cpuUser', 'cpuSys', 'memApp', 'memWired', 'memCompressed', 'battery', 'gpu'];
 const live = {
   doc: null,       // the last /api/live document
   hist: null,      // { cpu: [...], ... } oldest first; only the keys the engine sent
@@ -1363,6 +1382,7 @@ async function pollLive() {
           cpu: doc.cpu.pct, cpuUser: doc.cpu.user, cpuSys: doc.cpu.sys,
           memory: m.pct, memApp: pctOf(m.app, m.total), memWired: pctOf(m.wired, m.total), memCompressed: pctOf(m.compressed, m.total),
           down: doc.network.down, up: doc.network.up, read: doc.diskIO.read, write: doc.diskIO.write, battery: b ? b.pct : 0,
+          gpu: gpuList(doc).reduce((mx, g) => Math.max(mx, gpuPct(g)), 0), // the engine's rule: the busiest GPU, 0 without one
         };
         for (const k of SERIES) { const a = live.hist[k]; if (!a) continue; a.push(Number(add[k]) || 0); if (a.length > LIVE_POINTS) a.splice(0, a.length - LIVE_POINTS); }
       }
@@ -1431,6 +1451,54 @@ function miniRows(tableId, bodyId, items, a, b) {
 
 const BAT_STATES = ['charging', 'discharging', 'charged', 'ac', 'finishing'];
 
+// v0.6 GPU. The live document's gpu is null when the engine reads no GPU
+// (Linux, a virtual Mac, ioreg failing; an engine before v0.6 has no key
+// at all), else one entry per GPU: name, cores (0: unknown), pct, and
+// renderer, tiler, memUsed, memTotal, each null when it was not read. What
+// was not read is left out of the card, never shown as 0.
+const gpuList = (doc) => doc && Array.isArray(doc.gpu) ? doc.gpu.filter((g) => g && typeof g === 'object' && Number.isFinite(Number(g.pct))) : [];
+const gpuPct = (g) => Math.max(0, Math.min(100, Number(g.pct) || 0));
+const known = (v) => v != null && Number.isFinite(Number(v));
+const gpuNameCores = (g) => Number(g.cores) > 0 ? g.name + ' · ' + plural(Number(g.cores), 'gpu.cores') : String(g.name || '');
+// "1.2 / 8.0 GB" when the total is known (one unit when both have the
+// same: it fits the narrow columns), else "1.2 GB"; '' when unknown
+function gpuMem(g) {
+  if (!known(g.memUsed)) return '';
+  const u = fmtMem(g.memUsed);
+  if (!known(g.memTotal) || !(Number(g.memTotal) > 0)) return u;
+  const tt = fmtMem(g.memTotal), [un, uu] = u.split(' ');
+  return (uu === tt.split(' ')[1] ? un : u) + ' / ' + tt;
+}
+const gpuShare = (v) => known(v) ? pct0(Math.max(0, Math.min(100, Number(v)))) : '';
+
+// renderGpuCard: hidden without a GPU; one GPU: its name · cores and the
+// figures that were read; two or more: a row each (name, %, memory).
+function renderGpuCard(doc, hist, ticks, GH) {
+  const list = gpuList(doc);
+  $('mon-gpu').hidden = !list.length;
+  if (!list.length) return;
+  const multi = list.length > 1, g = list[0];
+  const top = pct0(Math.max(...list.map(gpuPct)));
+  setText('mon-gpu-pct', top);
+  setText('mon-gpu-now', top);
+  const kind = multi ? '' : gpuNameCores(g); // two or more: the rows carry the names
+  setText('mon-gpu-kind', kind); $('mon-gpu-kind').title = kind;
+  const cells = multi ? [] : [['mon-gpu-renderer', gpuShare(g.renderer)], ['mon-gpu-tiler', gpuShare(g.tiler)], ['mon-gpu-mem', gpuMem(g)]];
+  for (const [id, v] of cells) { $(id + '-f').hidden = !v; if (v) setText(id, v); }
+  $('mon-gpu-facts').hidden = multi || !cells.some(([, v]) => v);
+  $('mon-gpu-list').hidden = !multi;
+  if (multi) {
+    const view = list.map((x) => [x.name, pct0(gpuPct(x)), gpuMem(x) || '—']);
+    const key = JSON.stringify(view);
+    const rows = $('mon-gpu-rows');
+    if (rows.dataset.key !== key) {
+      rows.dataset.key = key;
+      rows.replaceChildren(...view.map(([name, pct, mem]) => h('tr', {}, h('td', { title: name }, name), h('td', { class: 'num' }, pct), h('td', { class: 'num' }, mem))));
+    }
+  }
+  drawGraph($('graph-gpu'), { series: [{ values: hist.gpu || [], color: G.g1, label: t('gpu.title') }], max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', peak: hist.gpu && hist.gpu.length ? t('mon.peak', { v: pct0(peakOf(hist.gpu)) }) : '', hover: true, format: pct1, ariaLabel: t('mon.gpuHistory') });
+}
+
 function renderLive() {
   const doc = live.doc;
   const hist = live.hist || {};
@@ -1458,6 +1526,9 @@ function renderLive() {
   setText('mon-cpu-load15', wait ? '—' : (c.load15 ?? 0).toFixed(2));
   const cpuPeak = peakOf(hist.cpu);
   drawGraph($('graph-cpu'), { series: cpuSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', peak: hist.cpu && hist.cpu.length ? t('mon.peak', { v: pct0(cpuPeak) }) : '', hover: true, format: pct1, ariaLabel: t('mon.cpuHistory') });
+
+  // GPU (v0.6), right after the CPU, only when the engine reads one
+  renderGpuCard(wait ? null : doc, hist, ticks, GH);
 
   // Memory: app + wired + compressed stacked (percent of the total), the
   // current split as a bar, the legend in bytes
@@ -1517,7 +1588,27 @@ function renderLive() {
     setText('mon-bat-health', b.health > 0 ? b.health + '%' : '—');
   }
 
+  layoutMonGrid();
   renderProcs(doc.processes || []);
+}
+
+// layoutMonGrid (v0.6): the half-width cards pair up in order (CPU | GPU,
+// Network | Disk I/O, …). With the GPU card shown, one of them can be left
+// alone in its row (Memory before the full-width apps card on a Mac
+// without a battery, the battery last on one with); that card then takes
+// the whole row instead of leaving a hole beside it, and the cards keep
+// their order. Without a GPU nothing changes (v0.5's layout).
+function layoutMonGrid() {
+  const grid = $('mon-grid'), gpu = !$('mon-gpu').hidden;
+  let alone = null; // a half-width card waiting for a partner
+  const lonely = new Set();
+  for (const card of grid.children) {
+    if (!card.classList.contains('card') || card.hidden) continue;
+    if (card.classList.contains('wide')) { if (alone) lonely.add(alone); alone = null; }
+    else alone = alone ? null : card;
+  }
+  if (alone) lonely.add(alone);
+  for (const card of grid.children) card.classList.toggle('span', gpu && lonely.has(card));
 }
 
 // renderProcs keeps one <tr> per pid and updates its cells; rows are moved,
@@ -2549,7 +2640,7 @@ function fillSettingSelects() {
 }
 
 const SETTING_SELECTS = ['language', 'diskWarn', 'diskBad', 'sampleSec', 'liveSec', 'installerDays', 'menuBar', 'popoverMode'];
-const MENU_BAR_ITEMS = ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery'];
+const MENU_BAR_ITEMS = ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery'];
 const STRING_SETTINGS = ['language', 'menuBar', 'popoverMode'];
 // a setting an older engine does not send shows its default (v0.5: popoverMode)
 const SETTING_DEFAULTS = { popoverMode: 'item' };

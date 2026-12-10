@@ -69,6 +69,7 @@ const BUSY = { user: seq(40, (i) => 50 + 10 * Math.sin(i / 3)), sys: seq(40, (i)
 const NET = { down: seq(40, (i) => (i % 7 === 0 ? 2.4e6 : 50e3)), up: seq(40, (i) => (i % 5 === 0 ? 400e3 : 20e3)) };
 const SAMPLE = {
   cpu: BUSY,
+  gpu: { pct: seq(40, (i) => 30 + 20 * Math.sin(i / 5)) },
   memory: { pct: seq(40, (i) => 60 + 3 * Math.sin(i / 4)) },
   network: NET,
   diskio: { read: NET.down, write: NET.up },
@@ -86,8 +87,8 @@ test('PALETTE holds the spec\'s values', () => {
   assert.equal(PALETTE.empty, '#303030');
   assert.equal(PALETTE.grid, '#333333');
   assert.equal(PALETTE.label, '#8A8A8A');
-  assert.deepEqual(KINDS, ['cpu', 'memory', 'network', 'diskio', 'battery', 'storage']);
-  assert.deepEqual(WIDTH, { cpu: 32, memory: 32, network: 32, diskio: 32, battery: 26, storage: 26 });
+  assert.deepEqual(KINDS, ['cpu', 'gpu', 'memory', 'network', 'diskio', 'battery', 'storage']);
+  assert.deepEqual(WIDTH, { cpu: 32, gpu: 32, memory: 32, network: 32, diskio: 32, battery: 26, storage: 26 });
   assert.equal(HEIGHT, 18);
   assert.equal(MAX_SAMPLES, 40);
   assert.deepEqual(rgbOf('#5B8CFF'), [0x5B, 0x8C, 0xFF]);
@@ -174,6 +175,40 @@ test('memory: a --g1 area under a --g1 line', () => {
   assert.ok(line.some((p) => sameRGB(p, PALETTE.g1) && p[3] === 255), 'line is solid g1: ' + line.join(' / '));
   const set = colours(img);
   assert.ok(!set.has(PALETTE.g2), 'no second colour');
+});
+
+test('gpu: one --g1 line with its area, on a 100 % scale, 32×18 (64×36 at 2×)', () => {
+  const png = render('gpu', { pct: seq(40, () => 50) });
+  const img = decode(png);
+  assert.equal(img.w, 64);
+  assert.equal(img.h, 36);
+  const one = decode(render('gpu', { pct: seq(40, () => 50) }, { scale: 1 }));
+  assert.equal(one.w, 32);
+  assert.equal(one.h, 18);
+  const baseY = img.h - 2, top = 1;
+  const yAt = (frac) => Math.round(baseY - frac * (baseY - top));
+  const area = img.pixel(img.w - 10, yAt(0.2));
+  assert.ok(sameRGB(area, PALETTE.g1), 'area is g1: ' + area);
+  assert.ok(area[3] > 0 && area[3] < 128, 'the area is light: ' + area[3]);
+  const line = [-1, 0, 1].map((d) => img.pixel(img.w - 10, yAt(0.5) + d));
+  assert.ok(line.some((p) => sameRGB(p, PALETTE.g1) && p[3] === 255), 'line is solid g1: ' + line.join(' / '));
+  // 50 % sits half way up, not at the top: the scale is 100 %, not the window's max
+  assert.equal(img.pixel(img.w - 10, yAt(0.8))[3], 0, 'nothing above the line');
+  const set = colours(img);
+  assert.ok(set.has(PALETTE.g1));
+  assert.ok(!set.has(PALETTE.g2), 'no second colour');
+  // the same picture as memory's at the same figures
+  assert.deepEqual(png, render('memory', { pct: seq(40, () => 50) }));
+});
+
+test('normalize gpu: one series clamped to 0–100', () => {
+  assert.deepEqual(normalize('gpu', { pct: [150, -3, 37, 'x', null] }), { series: [[100, 0, 37, 0, 0]] });
+  assert.deepEqual(normalize('gpu', {}), { series: [[]] });
+  assert.deepEqual(normalize('gpu', null), { series: [[]] });
+  assert.equal(normalize('gpu', { pct: seq(55, (i) => i) }).series[0].length, 40);
+  assert.equal(dataKey('gpu', { pct: [1, 2] }), dataKey('gpu', { pct: ['1', '2'] }));
+  assert.notEqual(dataKey('gpu', { pct: [1, 2] }), dataKey('memory', { pct: [1, 2] }));
+  assert.notEqual(dataKey('gpu', { pct: [1, 2] }), dataKey('gpu', { pct: [1, 3] }));
 });
 
 test('network and diskio: two lines, --g1 down/read and --g2 up/write, on the window\'s max', () => {
@@ -269,7 +304,7 @@ const MENU_BARS = { dark: ['#1C1C1C', '#2A2A2A'], light: ['#ECECEC', '#F6F6F6'] 
 
 test('a graph with nothing to show stays visible on a dark and on a light menu bar', () => {
   const cases = [
-    ['cpu', {}], ['memory', {}], ['network', {}], ['diskio', {}],
+    ['cpu', {}], ['gpu', {}], ['memory', {}], ['network', {}], ['diskio', {}], ['gpu', { pct: seq(40, () => 0) }],
     ['network', { down: seq(40, () => 0), up: seq(40, () => 0) }], ['diskio', { read: seq(40, () => 0), write: seq(40, () => 0) }],
   ];
   for (const [kind, data] of cases) {
@@ -321,8 +356,8 @@ test('normalize: shapes, clamps, alignment, holes', () => {
   assert.ok(Number.isNaN(normalize('battery', {}).pct));
   assert.deepEqual(normalize('storage', { pct: '85', level: 'WARN' }), { pct: 85, level: 'warn' });
   assert.deepEqual(normalize('storage', { pct: 10, level: 'off' }), { pct: 10, level: 'ok' });
-  assert.throws(() => normalize('gpu', {}), /unknown kind/);
-  assert.throws(() => render('gpu', {}), /unknown kind/);
+  assert.throws(() => normalize('vram', {}), /unknown kind/);
+  assert.throws(() => render('vram', {}), /unknown kind/);
   assert.throws(() => render(undefined, {}), /unknown kind/);
 });
 

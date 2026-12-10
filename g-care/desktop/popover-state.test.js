@@ -13,7 +13,9 @@ const click = (anchor, mode = 'item', now = 10000) => ({ type: 'click', anchor, 
 
 test('the items agree with the menu bar and the IPC values', () => {
   assert.deepEqual(ps.MENU_ITEMS, MENU_BAR_ITEMS);
-  assert.deepEqual(ps.POPOVER_ITEMS, ['storage', 'cpu', 'memory', 'network', 'diskio', 'battery', 'all']);
+  assert.deepEqual(ps.MENU_ITEMS, ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery']);
+  assert.deepEqual(ps.POPOVER_ITEMS, ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery', 'all']);
+  assert.equal(ps.pageQuery('gpu'), '?item=gpu');
   for (const v of ps.POPOVER_ITEMS) assert.ok(ps.isPopoverItem(v), v);
   for (const v of [undefined, null, '', 'ALL', 'cpu ', 'disk', 'tray', 1, {}, ['cpu'], '__proto__', 'toString']) {
     assert.equal(ps.isPopoverItem(v), false, String(v));
@@ -159,7 +161,7 @@ test('heightReport: only the page\'s answer for the item it was told counts', ()
 });
 
 // preload.js with a stand-in for Electron: what the popover's page may be
-// told ('tray-item': the 6 ids only; 'tray-visible': a boolean only) and
+// told ('tray-item': the 7 ids only; 'tray-visible': a boolean only) and
 // what its height report carries (the mode it measured, or null).
 function loadPreload(pathname) {
   const Module = require('node:module');
@@ -186,8 +188,9 @@ function loadPreload(pathname) {
   return { api: exposed, on, sent };
 }
 
-test('preload: tray-item carries only the 6 menu bar ids (never "all")', () => {
+test('preload: tray-item carries only the 7 menu bar ids (never "all")', () => {
   const { api, on } = loadPreload('/tray.html');
+  assert.ok(ps.MENU_ITEMS.includes('gpu'));
   const got = [];
   api.onTrayItem((v) => got.push(v));
   for (const v of [...ps.MENU_ITEMS, 'all', 'ALL', '', null, 3, {}, ['cpu'], '__proto__']) on['tray-item']({}, v);
@@ -216,4 +219,16 @@ test('preload: only the popover page gets the popover messages', () => {
   assert.equal(api.onTrayItem, undefined);
   assert.equal(api.onTrayVisible, undefined);
   assert.equal(typeof api.trayHeight, 'function');
+});
+
+test('v0.6: the gpu item comes and goes with its reading', () => {
+  // an item popover under gpu: gpu gone from the menu bar (the engine lost its GPU reading) → it closes
+  assert.deepEqual(ps.next(open('gpu', 'gpu'), { type: 'items', items: ['storage', 'cpu', 'memory'] }), { action: 'close', item: 'gpu', anchor: 'gpu' });
+  // the full popover under gpu moves under storage
+  assert.deepEqual(ps.next(open('all', 'gpu'), { type: 'items', items: ['storage', 'cpu', 'memory'] }), { action: 'switch', item: 'all', anchor: 'storage' });
+  // gpu appearing moves the row: a popover under cpu stays under cpu
+  assert.deepEqual(ps.next(open('cpu', 'cpu'), { type: 'items', items: ['storage', 'cpu', 'gpu', 'memory'] }), { action: 'switch', item: 'cpu', anchor: 'cpu' });
+  // a click on gpu opens its popover; in "all" mode the full one
+  assert.deepEqual(ps.next(ps.initial(), click('gpu')), { action: 'open', item: 'gpu', anchor: 'gpu' });
+  assert.deepEqual(ps.next(ps.initial(), click('gpu', 'all')), { action: 'open', item: 'all', anchor: 'gpu' });
 });

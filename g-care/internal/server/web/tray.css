@@ -7,7 +7,7 @@
    only in the graphs (graph.js), legend dots and bar fills.
    v0.5: one item's own popover (body[data-mode] = cpu, memory, network,
    diskio, battery or storage; the i-* rules at the end); "all" is the
-   v0.4 popover as it was. */
+   v0.4 popover as it was. v0.6: gpu, and the GPU row in "all". */
 
 :root {
   --bg: #121212;
@@ -109,6 +109,18 @@ body:not(.native) .native-only { display: none !important; }
 .t-battery .bar-fill { background: var(--g-ok); }
 .t-battery[data-level="warn"] .bar-fill { background: var(--g-warn); }
 .t-battery[data-level="bad"] .bar-fill { background: var(--g-bad); }
+
+/* v0.6 GPU: one line "GPU ▁▂▅▃ 37%" under the CPU in the first column (a
+   14px line graph between the label and the figure), with a rule above it
+   like a section's. It takes the room the memory column's third legend row
+   leaves under the CPU, so the popover keeps v0.5's height. */
+.t-col { display: flex; flex-direction: column; min-width: 0; }
+.t-body > .t-pair:first-child .t-sec.t-gpu { border-top: 1px solid var(--line); padding: 2px 0 1px; }
+.t-gpu-row { align-items: center; gap: 6px; }
+.t-gpu-row .t-label { flex: none; }
+.t-gpu-row b { flex: none; min-width: 30px; font-size: 12px; line-height: 14px; text-align: right; }
+.graph.t-gspark { flex: 1; height: 14px; margin: 0; border-radius: 2px; }
+.graph.t-gspark .graph-svg { height: 12px; }
 
 /* storage: one row per volume, the bar blue, orange at the warning level, red at the critical one */
 .t-disks { display: flex; flex-direction: column; gap: 3px; }
@@ -245,6 +257,27 @@ body.mem-tight #t-procs-sec { display: none; }
 /* no battery: a quiet empty state, tall enough that the popover keeps its 260 minimum without a gap */
 .i-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 140px; color: var(--muted); font-size: 12.5px; }
 .i-none .ico { width: 18px; height: 18px; color: var(--faint); }
+
+/* gpu (v0.6): renderer · tiler · memory in three columns (a missing one is
+   left out, the others keep their places), then with two or more GPUs one
+   row each: name · a % bar (--g1) · %, its figures under the name */
+/* each column at least as wide as its figure ("10.5 / 16.0 GB" whole), the
+   room left shared evenly; a column alone (an AMD GPU's memory) is never cut */
+.i-facts.i-facts3 { grid-template-columns: repeat(3, minmax(min-content, 1fr)); }
+/* a GPU read with its usage only (Intel, AMD): the graph alone would leave
+   the popover under its 260 minimum, so the block keeps a little height
+   (not with two or more GPUs: their rows follow) */
+#g-sec:has(+ #g-list-sec[hidden]) { min-height: 122px; }
+/* no GPU: the message is the body's first visible block, under the head's line */
+#g-none { border-top: 0; }
+.g-list { display: flex; flex-direction: column; gap: 0; }
+.g-list li { display: grid; grid-template-columns: minmax(0, 1fr) 70px 40px; gap: 0 8px; align-items: center; min-width: 0; padding: 3px 0; font-size: 12px; line-height: 15px; }
+.g-list li + li { border-top: 1px solid #262626; }
+.g-list .g-name { display: flex; flex-direction: column; min-width: 0; }
+.g-list .g-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-list .g-name span { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-list .bar { height: 5px; }
+.g-list .g-pct { text-align: right; font-weight: 600; }
 
 /* storage: the last cleanup on one line, the alerts with their status icons */
 .t-facts.i-facts1 { grid-template-columns: 1fr; padding: 6px 0; }

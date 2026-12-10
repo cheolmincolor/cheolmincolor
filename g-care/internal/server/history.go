@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"time"
 
 	"gcare/internal/clean"
@@ -29,7 +32,7 @@ type Settings struct {
 	UpdateShown   string          `json:"updateShown"`   // the update version the user has seen the notice for
 	Language      string          `json:"language"`      // "system" | "en" | "ko"
 	LiveSec       int             `json:"liveSec"`       // live monitor interval (1–10)
-	MenuBarItems  map[string]bool `json:"menuBarItems"`  // menu bar item → shown (menuBarItemKeys)
+	MenuBarItems  menuBarItems    `json:"menuBarItems"`  // menu bar item → shown (menuBarItemKeys)
 	WatchNetwork  bool            `json:"watchNetwork"`  // apply the disk thresholds to mounted network volumes
 	MenuBarGraphs bool            `json:"menuBarGraphs"` // v0.4: draw a mini graph in each menu bar item
 	MenuBarText   bool            `json:"menuBarText"`   // v0.4: show the value next to it (both off: icon only)
@@ -39,13 +42,57 @@ type Settings struct {
 
 // settingsRev is the revision this version writes. A file with a lower
 // revision is migrated when loaded:
-//   - < 1 (v0.1–v0.2): MenuBarItems is reset to the defaults (all six
+//   - < 1 (v0.1–v0.2): MenuBarItems is reset to the defaults (all
 //     shown), since v0.2 shipped with only the storage item on.
+//
+// v0.6's gpu item needs no new revision: a file without it reads it as
+// on (normalize) and is not rewritten.
 const settingsRev = 1
 
 // menuBarItemKeys are the menu bar items, in the order they appear. The
 // "storage" item shows what MenuBar says; the others show live values.
-var menuBarItemKeys = []string{"storage", "cpu", "memory", "network", "diskio", "battery"}
+// v0.6 added gpu after cpu.
+var menuBarItemKeys = []string{"storage", "cpu", "gpu", "memory", "network", "diskio", "battery"}
+
+// menuBarItems is menu bar item → shown. It is sent and saved with the
+// items in menu bar order (menuBarItemKeys), not sorted by name.
+type menuBarItems map[string]bool
+
+func (m menuBarItems) MarshalJSON() ([]byte, error) {
+	if m == nil {
+		return []byte("null"), nil
+	}
+	var b bytes.Buffer
+	b.WriteByte('{')
+	n := 0
+	add := func(k string, v bool) {
+		if n > 0 {
+			b.WriteByte(',')
+		}
+		n++
+		key, _ := json.Marshal(k)
+		b.Write(key)
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatBool(v))
+	}
+	for _, k := range menuBarItemKeys {
+		if v, ok := m[k]; ok {
+			add(k, v)
+		}
+	}
+	var rest []string
+	for k := range m {
+		if !slices.Contains(menuBarItemKeys, k) {
+			rest = append(rest, k)
+		}
+	}
+	slices.Sort(rest)
+	for _, k := range rest {
+		add(k, m[k])
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
 
 // Live interval bounds, in seconds (the liveSec setting).
 const (
@@ -79,7 +126,7 @@ func DefaultSettings() Settings {
 		LiveSec:       defaultLiveSec,
 		Permanent:     map[string]bool{},
 		ModulesOn:     map[string]bool{},
-		MenuBarItems:  map[string]bool{},
+		MenuBarItems:  menuBarItems{},
 		WatchNetwork:  sys.DefaultThresholds.WatchNetwork,
 		MenuBarGraphs: true,
 		MenuBarText:   true,
@@ -114,7 +161,7 @@ func (st Settings) clone() Settings {
 	for k, v := range st.ModulesOn {
 		c.ModulesOn[k] = v
 	}
-	c.MenuBarItems = make(map[string]bool, len(st.MenuBarItems))
+	c.MenuBarItems = make(menuBarItems, len(st.MenuBarItems))
 	for k, v := range st.MenuBarItems {
 		c.MenuBarItems[k] = v
 	}

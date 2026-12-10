@@ -151,9 +151,26 @@ jobs:
             if (!a.every(x => x.bytes > 0)) { console.error("an app with no memory"); process.exit(1); }
             console.log("memory apps ok: " + a.map(x => x.name + " " + Math.round(x.bytes / 1048576) + " MB" + (x.quittable ? "" : " (" + x.reason + ")")).join(", "));
           ' "$RUNNER_TEMP/memapps.json"
+          # …and the GPU: a VM Mac may report no utilisation, so fail only if ioreg has it and the engine does not
+          ioreg_gpu=$(/usr/sbin/ioreg -r -d 1 -w 0 -c IOAccelerator | grep '"PerformanceStatistics"' | grep -c -e '"Device Utilization %"' -e '"GPU Activity(%)"' || true)
+          echo "ioreg: $ioreg_gpu accelerator(s) with a utilisation figure"
+          code=$(curl -s -o "$RUNNER_TEMP/gpu.json" -w '%{http_code}' -b "$RUNNER_TEMP/jar" "$origin/api/live?history=0")
+          [ "$code" = 200 ] || { echo "live answered $code"; kill "$pid"; exit 1; }
+          node -e '
+            const g = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).gpu;
+            const want = Number(process.argv[2]) > 0;
+            if (g === undefined) { console.error("no gpu field in /api/live"); process.exit(1); }
+            if (g === null) {
+              if (want) { console.error("ioreg reports GPU utilisation but the engine read none"); process.exit(1); }
+              console.log("gpu: none on this Mac (ioreg reports no utilisation)");
+            } else {
+              if (!Array.isArray(g) || g.length === 0 || !g.every(x => x.name && x.pct >= 0 && x.pct <= 100)) { console.error("bad gpu entry: " + JSON.stringify(g)); process.exit(1); }
+              console.log("gpu ok: " + g.map(x => x.name + (x.cores ? " " + x.cores + " cores" : "") + " " + x.pct + "%").join(", "));
+            }
+          ' "$RUNNER_TEMP/gpu.json" "$ioreg_gpu"
           kill "$pid"; wait "$pid" 2>/dev/null || true
           sleep 2
-          if pgrep -fl '/usr/bin/top -l 0|/usr/sbin/iostat -d|/usr/bin/vm_stat'; then echo "the engine left its readers running"; exit 1; fi
+          if pgrep -fl '/usr/bin/top -l 0|/usr/sbin/iostat -d|/usr/bin/vm_stat|/usr/sbin/ioreg -r -d 1 -w 0 -c IOAccelerator'; then echo "the engine left its readers running"; exit 1; fi
           echo "readers gone with the engine"
 
       # Start the real app: every start-up step must complete (the launch

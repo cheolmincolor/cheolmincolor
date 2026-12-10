@@ -21,10 +21,11 @@ import (
 // /api/status memory card takes from vm_stat, so both agree; one
 // long-running `iostat` for disk throughput; the routing table
 // (NET_RT_IFLIST2) for network bytes; `pmset`/`ioreg` every 30 s for
-// the battery; and `networksetup -listallhardwareports` every 5 minutes,
-// in the background, for the interfaces' friendly names. Each source
-// fails on its own: a dead child is restarted after 5 s and the others
-// carry on.
+// the battery; `networksetup -listallhardwareports` every 5 minutes,
+// in the background, for the interfaces' friendly names; and (v0.6)
+// `ioreg -c IOAccelerator` every tick for GPU usage, which rests a minute
+// after a failure. Each source fails on its own: a dead child is
+// restarted after 5 s and the others carry on.
 type darwinLive struct {
 	mu       sync.Mutex
 	interval time.Duration
@@ -40,6 +41,7 @@ type darwinLive struct {
 	ifAddrs  func() map[string]string // interface → first IPv4
 
 	ports *portLabels // friendly interface names, read off the sampling path
+	gpu   *gpuReader  // GPU usage, read on the sampling path (bounded by gpuTimeout)
 
 	latest latestBox
 
@@ -74,7 +76,17 @@ func platformLiveSource() LiveSource {
 		},
 		ifAddrs: ifaceAddrs,
 		ports:   newPortLabels(runNetworksetup),
+		gpu:     newGPUReader(runIoregGPU),
 	}
+}
+
+// runIoregGPU lists the graphics accelerators with their performance
+// statistics. The context's end (gpuTimeout, Stop) kills it.
+func runIoregGPU(ctx context.Context) (string, error) {
+	cmd := exec.CommandContext(ctx, "/usr/sbin/ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator")
+	cmd.WaitDelay = time.Second // do not wait on a pipe a stray grandchild holds
+	out, err := cmd.Output()
+	return string(out), err
 }
 
 // runNetworksetup lists the hardware ports ("Hardware Port: Wi-Fi /
@@ -126,14 +138,15 @@ func (d *darwinLive) Start(interval time.Duration) {
 	d.vmstat.Start()
 	d.iostat.Start()
 	d.ports.Labels() // start reading the names now, so the first sample has them
+	d.gpu.Start()
 
 	d.stop = make(chan struct{})
 	d.done = make(chan struct{})
 	go d.loop(d.stop, d.done, interval)
 }
 
-// Stop kills top, vm_stat, iostat and a running networksetup, ends the
-// loop and waits for all of it.
+// Stop kills top, vm_stat, iostat and a running networksetup or ioreg,
+// ends the loop and waits for all of it.
 func (d *darwinLive) Stop() {
 	d.mu.Lock()
 	stop, done, top, vmstat, iostat := d.stop, d.done, d.top, d.vmstat, d.iostat
@@ -143,6 +156,7 @@ func (d *darwinLive) Stop() {
 		return
 	}
 	close(stop)
+	d.gpu.Stop() // before waiting for the loop: it may be waiting on ioreg
 	<-done
 	top.Stop()
 	vmstat.Stop()
@@ -385,6 +399,19 @@ func (d *darwinLive) loop(stop, done chan struct{}, interval time.Duration) {
 		}
 		l.Battery = battery
 
+		// GPU every tick: ioreg -c IOAccelerator takes a few tens of
+		// milliseconds; nil (null) while it fails or lists no GPU.
+		l.GPU = d.gpu.Read(now)
+
+		// Stop may have landed while this tick waited on ioreg: the read
+		// came back empty because of it, not because the GPU went away,
+		// so the sample is not published (the server would serve it as
+		// the stand-in until the restarted source has one).
+		select {
+		case <-stop:
+			return
+		default:
+		}
 		d.latest.set(l)
 	}
 }

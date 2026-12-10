@@ -3,7 +3,7 @@
 // The menu bar mini graphs (the v0.4 spec, "메뉴 막대 미니 그래프").
 //
 // render(kind, data, opts) draws one menu bar item's graph — the CPU's
-// stacked user/system areas, the memory area, the two network or disk I/O
+// stacked user/system areas, the GPU and memory areas, the two network or disk I/O
 // lines, the battery or storage bar — into an RGBA buffer and encodes it
 // as a PNG, which main.js hands to tray.setImage through
 // nativeImage.createFromBuffer(png, { scaleFactor: 2 }). The image is 1x
@@ -24,7 +24,7 @@ const zlib = require('node:zlib');
 
 // The spec's palette (web/style.css has the same values as :root tokens).
 const PALETTE = Object.freeze({
-  g1: '#5B8CFF',    // series 1: CPU user, network down, disk read, memory, storage bar
+  g1: '#5B8CFF',    // series 1: CPU user, GPU, network down, disk read, memory, storage bar
   g2: '#F2B84B',    // series 2: CPU system, network up, disk write
   g3: '#B388FF',    // memory compressed (the popover and Monitor use it; not drawn here)
   ok: '#42D392',    // battery ≥ 20
@@ -41,7 +41,7 @@ const MAX_SAMPLES = 40;
 
 // Sizes at 1x, in CSS px: the menu bar is 22 pt high, the image 18.
 const HEIGHT = 18;
-const WIDTH = Object.freeze({ cpu: 32, memory: 32, network: 32, diskio: 32, battery: 26, storage: 26 });
+const WIDTH = Object.freeze({ cpu: 32, gpu: 32, memory: 32, network: 32, diskio: 32, battery: 26, storage: 26 });
 const KINDS = Object.freeze(Object.keys(WIDTH));
 
 const STACK_ALPHA = 0.55; // the stacked CPU bands
@@ -247,6 +247,11 @@ function align(list) {
   return list.map((a) => (a.length === n ? a : new Array(n - a.length).fill(0).concat(a)));
 }
 
+// pctSeries is series() clamped to 100 as well: a percentage graph.
+function pctSeries(v) {
+  return series(v).map((n) => (n > 100 ? 100 : n));
+}
+
 function pctOf(v) {
   const n = num(v);
   return Number.isNaN(n) ? NaN : Math.max(0, Math.min(100, n));
@@ -259,8 +264,9 @@ function levelOf(v) {
 }
 
 // normalize turns the data main.js hands over into what render draws:
-// cpu {user:[], sys:[]} → {series:[user, sys]}; memory {pct:[]} →
-// {series:[pct]}; network {down:[], up:[]} and diskio {read:[], write:[]}
+// cpu {user:[], sys:[]} → {series:[user, sys]}; gpu {pct:[]} (the
+// busiest GPU's pct per sample) → {series:[pct]}, clamped to 0–100;
+// memory {pct:[]} → {series:[pct]}; network {down:[], up:[]} and diskio {read:[], write:[]}
 // → {series:[a, b]}; battery {pct, charging} → {pct}; storage {pct, level}
 // → {pct, level}. Series are cut to the last MAX_SAMPLES. An unknown kind
 // throws.
@@ -268,6 +274,7 @@ function normalize(kind, data) {
   const d = data && typeof data === 'object' ? data : {};
   switch (kind) {
     case 'cpu': return { series: align([series(d.user), series(d.sys)]) };
+    case 'gpu': return { series: [pctSeries(d.pct)] };
     case 'memory': return { series: [series(d.pct)] };
     case 'network': return { series: align([series(d.down), series(d.up)]) };
     case 'diskio': return { series: align([series(d.read), series(d.write)]) };
@@ -333,8 +340,8 @@ function drawCPU(c, geo, s, [user, sys]) {
 // drawLines: one or two series on the window's own scale (the maximum
 // over every value shown), each an area at FILL_ALPHA under a 1-px line;
 // the lines last to first, so the g1 line lies on top where they meet (it
-// reads on a light menu bar, the g2 orange hardly does). For memory the
-// scale is 100 %.
+// reads on a light menu bar, the g2 orange hardly does). For memory and
+// the GPU the scale is 100 % and the one line is g1.
 function drawLines(c, geo, s, list, colours, max) {
   const curves = list.map((a) => curveOf(a.map((v) => Math.min(1, v / max)), geo));
   curves.forEach((cv, i) => c.fillShape(0, c.w, band(cv, geo.baseY), colours[i], FILL_ALPHA));
@@ -342,8 +349,8 @@ function drawLines(c, geo, s, list, colours, max) {
 }
 
 // drawSeries: a graph with nothing to show — no samples yet (right after
-// launch, a failed poll) or a window that is all zero (an idle network or
-// disk) — is its baseline alone, in the label grey: #8A8A8A reads on a
+// launch, a failed poll) or a window that is all zero (an idle network,
+// disk or GPU) — is its baseline alone, in the label grey: #8A8A8A reads on a
 // light and on a dark menu bar (about 2.9:1 and 4.9:1), where the #303030
 // / #333333 of the app's own graphs would vanish on a dark one (≈1.3:1) and
 // leave the item a blank gap. Under a graph that shows something the
@@ -351,11 +358,13 @@ function drawLines(c, geo, s, list, colours, max) {
 function drawSeries(c, kind, list, s) {
   const geo = plotGeometry(c.w, c.h, s);
   const n = Math.max(0, ...list.map((a) => a.length));
-  const max = kind === 'memory' ? 100 : Math.max(0, ...list.map((a) => Math.max(0, ...a)));
-  if (n === 0 || !(max > 0)) { drawBaseline(c, geo, RGB.label); return; }
+  const pctScale = kind === 'memory' || kind === 'gpu';
+  const peak = Math.max(0, ...list.map((a) => Math.max(0, ...a)));
+  const max = pctScale ? 100 : peak;
+  if (n === 0 || !(peak > 0)) { drawBaseline(c, geo, RGB.label); return; }
   drawBaseline(c, geo, RGB.grid);
   if (kind === 'cpu') drawCPU(c, geo, s, list);
-  else drawLines(c, geo, s, list, kind === 'memory' ? [RGB.g1] : [RGB.g1, RGB.g2], max);
+  else drawLines(c, geo, s, list, pctScale ? [RGB.g1] : [RGB.g1, RGB.g2], max);
 }
 
 // batteryLevel is the colour of a battery at pct: ok ≥ 20, warn 10–19, bad < 10.
