@@ -121,6 +121,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # the same Node as the build job, not whatever the runner image ships
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - uses: actions/download-artifact@v4
         with:
           name: g-copy-mac

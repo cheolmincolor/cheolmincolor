@@ -24,7 +24,24 @@ const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 
 
 const pem = process.env.GCOPY_UPDATE_KEY || (process.env.GCOPY_UPDATE_KEY_FILE && fs.readFileSync(process.env.GCOPY_UPDATE_KEY_FILE, 'utf8'));
 if (!pem) { console.error('Set GCOPY_UPDATE_KEY or GCOPY_UPDATE_KEY_FILE to the signing key.'); process.exit(2); }
-const privateKey = crypto.createPrivateKey(pem);
+// A key pasted into a CI secret can lose its line breaks, gain "\r" or
+// literal "\n", or extra spaces. Put the PEM back in its standard shape.
+function cleanPem(text) {
+  const t = text.replace(/\\n/g, '\n').replace(/\r/g, '').trim();
+  const m = t.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!m) return t;
+  const body = m[2].replace(/\s+/g, '');
+  return `-----BEGIN ${m[1]}-----\n${body.match(/.{1,64}/g).join('\n')}\n-----END ${m[1]}-----\n`;
+}
+let privateKey;
+try {
+  privateKey = crypto.createPrivateKey(cleanPem(pem));
+} catch (e) {
+  // what the key looks like, never the key itself
+  const head = (pem.match(/-----BEGIN [A-Z ]+-----/) || ['no BEGIN line'])[0];
+  console.error(`The signing key could not be read (${e.message}). It has ${pem.length} characters, ${pem.split('\n').length} lines, header: ${head}. It should be the Ed25519 private key in PEM form (-----BEGIN PRIVATE KEY-----).`);
+  process.exit(1);
+}
 const publicKey = crypto.createPublicKey(fs.readFileSync(path.join(here, 'update-key.pem')));
 const probe = Buffer.from('g-copy key check');
 if (!crypto.verify(null, probe, publicKey, crypto.sign(null, probe, privateKey))) {
