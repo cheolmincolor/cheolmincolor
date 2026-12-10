@@ -78,6 +78,31 @@ jobs:
           # Electron answers as Node (yt-dlp's JavaScript runtime for YouTube)
           ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/G-Save" -e 'console.log("node " + process.version)'
 
+      # YouTube gives AV1 or VP9 with Opus above 1080p (and sometimes below).
+      # The app's own ffmpeg must turn those into an H.264 + AAC .mov that
+      # QuickTime plays, with the Mac's hardware encoder when it has one.
+      - name: The bundled ffmpeg makes H.264 MOV from AV1 and VP9 on this Mac
+        run: |
+          ff="$PWD/dist/G-Save-darwin-arm64/G-Save.app/Contents/Resources/tools/ffmpeg"
+          FF="$ff" node -e '
+            const d = require("./downloader"), fs = require("fs"), os = require("os"), path = require("path");
+            const { execFileSync } = require("child_process");
+            (async () => {
+              const ffmpeg = process.env.FF, enc = await d.h264Encoder(ffmpeg);
+              console.log("H.264 encoder:", enc);
+              if (!enc) throw new Error("no H.264 encoder");
+              const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mov-"));
+              for (const name of ["av1-opus.webm", "vp9-opus.webm"]) {
+                const src = path.join(dir, name.replace(".webm", ".gsave.webm"));
+                fs.copyFileSync(path.join("test/fixtures", name), src);
+                const out = await d.toMov({ ffmpeg, h264: enc }, src, d.movName(src)).promise;
+                let err = ""; try { execFileSync(ffmpeg, ["-hide_banner", "-i", out], { stdio: "pipe" }); } catch (e) { err = String(e.stderr); }
+                const i = d.mediaInfo(err);
+                console.log(name, "->", path.basename(out), i.video, i.audio);
+                if (i.video !== "h264" || i.audio !== "aac") throw new Error(name + " did not become H.264 + AAC");
+              }
+            })().catch((e) => { console.error(e.message, e.detail || ""); process.exit(1); });'
+
       # Start the real app: every start-up step must complete (the launch
       # screen's wedge reaches 11 of 11) and it must quit cleanly.
       - name: The app launches on this Mac

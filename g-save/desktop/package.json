@@ -1,7 +1,7 @@
 {
   "name": "gsave-desktop",
   "productName": "G-Save",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Saves YouTube videos at the quality you choose",
   "private": true,
   "main": "main.js",

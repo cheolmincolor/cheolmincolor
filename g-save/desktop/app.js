@@ -180,6 +180,8 @@ const STAGE = {
   downloading: '받는 중',
   merging: '영상과 소리를 합치는 중',
   finishing: '마무리하는 중',
+  converting: 'H.264로 바꾸는 중',
+  packing: 'MOV로 저장하는 중',
 };
 
 function renderJobs(list) {

@@ -76,6 +76,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: var(--z1); border: 1px solid var(--text); border-radius: 6px;
 }
 .problem p { margin: 0; font-weight: 700; }
+.format-note { margin: 0; font-size: 12px; color: var(--text-2); }
 .note { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); }
 
 /* the video found */

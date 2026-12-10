@@ -72,3 +72,66 @@ test('folderProblem: missing, not a folder, read-only, fine', (t) => {
   fs.mkdirSync(path.join(dir, 'ro'), { mode: 0o555 });
   if (process.getuid && process.getuid() !== 0) assert.match(d.folderProblem(path.join(dir, 'ro')), /권한/); // root may write anywhere
 });
+
+test('buildSort: tallest allowed picture, H.264 and AAC first', () => {
+  assert.strictEqual(d.buildSort(1080), 'res:1080,vcodec:h264,acodec:aac');
+  assert.strictEqual(d.buildSort(null), 'res,vcodec:h264,acodec:aac');
+});
+
+test('mediaInfo: codecs, size and length from ffmpeg -i', () => {
+  const i = d.mediaInfo(`Input #0, matroska,webm, from 'a.mkv':
+  Duration: 00:01:02.50, start: 0.000000, bitrate: 900 kb/s
+  Stream #0:0(eng): Video: av1 (libdav1d) (Main), yuv420p(tv, bt709), 3840x2160, SAR 1:1 DAR 16:9, 25 fps
+  Stream #0:1(eng): Audio: opus, 48000 Hz, stereo, fltp (default)`);
+  assert.deepStrictEqual(i, { video: 'av1', width: 3840, height: 2160, audio: 'opus', duration: 62.5 });
+  assert.strictEqual(d.mediaInfo('nothing').video, '');
+});
+
+test('movArgs: copies H.264/AAC, converts the rest, always a .mov', () => {
+  const copy = d.movArgs('in.mkv', 'out.mov', { video: 'h264', audio: 'aac', height: 1080 }, 'libx264').join(' ');
+  assert.match(copy, /-c:v copy/);
+  assert.match(copy, /-c:a copy/);
+  assert.match(copy, /-f mov out\.mov$/);
+  const hw = d.movArgs('in.mkv', 'out.mov', { video: 'av1', audio: 'opus', height: 2160 }, 'h264_videotoolbox').join(' ');
+  assert.match(hw, /-c:v h264_videotoolbox -b:v 60M/);
+  assert.match(hw, /-c:a aac -b:a 320k/);
+  assert.match(hw, /-pix_fmt yuv420p/);
+  const sw = d.movArgs('in.mkv', 'out.mov', { video: 'vp9', audio: 'aac', height: 1440 }, 'libx264').join(' ');
+  assert.match(sw, /-c:v libx264 -preset medium -crf 18/);
+});
+
+test('movName: the .mov name, never over an existing file', () => {
+  assert.strictEqual(d.movName('/a/제목 [2160p].gsave.mkv', () => false), '/a/제목 [2160p].mov');
+  const taken = new Set(['/a/x [1080p].mov', '/a/x [1080p] 2.mov']);
+  assert.strictEqual(d.movName('/a/x [1080p].gsave.mkv', (p) => taken.has(p)), '/a/x [1080p] 3.mov');
+  assert.strictEqual(d.movName('/a/v1.2 [720p].webm', () => false), '/a/v1.2 [720p].mov');
+});
+
+test('toMov: AV1 and VP9 with Opus become H.264 + AAC .mov; H.264 is only repacked', async (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const ffmpeg = d.findTools().ffmpeg;
+  if (!ffmpeg) return t.skip('no ffmpeg');
+  const enc = await d.h264Encoder(ffmpeg);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsave-mov-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const info = (f) => new Promise((r) => require('node:child_process').execFile(ffmpeg, ['-hide_banner', '-i', f], (_e, _o, err) => r(d.mediaInfo(err))));
+  for (const name of ['av1-opus.webm', 'vp9-opus.webm']) {
+    const src = path.join(dir, name.replace('.webm', '.gsave.webm'));
+    fs.copyFileSync(path.join(__dirname, 'fixtures', name), src);
+    const stages = [];
+    const out = await d.toMov({ ffmpeg, h264: enc }, src, d.movName(src), (e) => { if (e.type === 'stage') stages.push(e.stage); }).promise;
+    assert.match(out, /\.mov$/);
+    assert.ok(!fs.existsSync(src), 'the downloaded file is removed');
+    const i = await info(out);
+    assert.strictEqual(i.video, 'h264', name);
+    assert.strictEqual(i.audio, 'aac', name);
+    assert.deepStrictEqual(stages, ['converting']);
+    // and once more from the H.264 file: only repacked
+    const again = path.join(dir, 'again.gsave.mp4');
+    fs.copyFileSync(out, again);
+    const st2 = [];
+    const out2 = await d.toMov({ ffmpeg, h264: enc }, again, d.movName(again), (e) => { if (e.type === 'stage') st2.push(e.stage); }).promise;
+    assert.deepStrictEqual(st2, ['packing']);
+    assert.strictEqual((await info(out2)).video, 'h264');
+  }
+});

@@ -32,6 +32,63 @@ function buildFormat(height, hasFfmpeg) {
   return `best${limit}[acodec!=none][vcodec!=none]/best${limit}`;
 }
 
+// buildSort: of the formats allowed, take the tallest picture, and at that
+// height H.264 and AAC first. YouTube offers H.264 up to 1080p: those are
+// only repacked into .mov. Above that only VP9/AV1 exist, which G-Save
+// turns into H.264 (QuickTime on most Macs shows no picture for AV1).
+function buildSort(height) {
+  return (height ? `res:${height}` : 'res') + ',vcodec:h264,acodec:aac';
+}
+
+// ── making the .mov (H.264 + AAC, what QuickTime and editing apps open) ──
+
+// mediaInfo: codecs, size and length, read from "ffmpeg -i" output.
+function mediaInfo(text) {
+  const s = String(text);
+  const v = s.match(/Stream #\d+:\d+[^:]*: Video: (\w+)[^\n]*?, (\d{2,5})x(\d{2,5})/);
+  const a = s.match(/Stream #\d+:\d+[^:]*: Audio: (\w+)/);
+  const d = s.match(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/);
+  return {
+    video: v ? v[1] : '',
+    width: v ? Number(v[2]) : 0,
+    height: v ? Number(v[3]) : 0,
+    audio: a ? a[1] : '',
+    duration: d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0,
+  };
+}
+
+// videoBitrate: for hardware encoding, generous enough to keep the detail.
+function videoBitrate(height) {
+  if (height >= 2160) return '60M';
+  if (height >= 1440) return '30M';
+  if (height >= 1080) return '16M';
+  if (height >= 720) return '10M';
+  return '5M';
+}
+
+// movArgs: the ffmpeg arguments that turn src into an H.264 + AAC .mov.
+// H.264 and AAC are copied as they are; anything else is converted.
+function movArgs(src, dst, info, encoder) {
+  const args = ['-hide_banner', '-nostdin', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-dn', '-sn'];
+  if (info.video === 'h264') args.push('-c:v', 'copy');
+  else if (encoder === 'h264_videotoolbox') args.push('-c:v', 'h264_videotoolbox', '-b:v', videoBitrate(info.height), '-profile:v', 'high', '-pix_fmt', 'yuv420p');
+  else args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p');
+  if (info.audio === 'aac') args.push('-c:a', 'copy');
+  else args.push('-c:a', 'aac', '-b:a', '320k');
+  args.push('-tag:v', 'avc1', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', '-f', 'mov', dst);
+  return args;
+}
+
+// movName: the final name for a downloaded file ("….gsave.mkv" → "….mov"),
+// not taking the place of a file already there.
+function movName(file, exists = fs.existsSync) {
+  const tmp = /\.gsave\.[^./\\]+$/;
+  const base = tmp.test(file) ? file.replace(tmp, '') : file.replace(/\.[^./\\]+$/, '');
+  let out = base + '.mov', n = 2;
+  while (exists(out)) out = `${base} ${n++}.mov`;
+  return out;
+}
+
 // The line yt-dlp prints for each progress step (see --progress-template).
 const MARK = 'GSAVE:';
 const PROGRESS_TEMPLATE = 'download:' + MARK + '{"d":%(progress.downloaded_bytes)j,"t":%(progress.total_bytes)j,"e":%(progress.total_bytes_estimate)j,"s":%(progress.speed)j,"st":%(progress.status)j,"f":%(info.format_id)j,"v":%(info.vcodec)j,"tmp":%(progress.tmpfilename)j,"file":%(progress.filename)j}';
@@ -194,23 +251,90 @@ function probe(tools, url, { timeoutMs = 60000 } = {}) {
   });
 }
 
-// download: saves one video. Returns { promise, cancel }.
+// h264Encoder: the fastest H.264 encoder this ffmpeg has that works (the
+// Mac's hardware one), else libx264. Resolves with its name or ''.
+function h264Encoder(ffmpeg) {
+  const tryOne = (enc) => new Promise((resolve) => {
+    execFile(ffmpeg, ['-hide_banner', '-nostdin', '-f', 'lavfi', '-i', 'testsrc=size=256x144:duration=0.2', '-c:v', enc, '-f', 'null', '-'],
+      { timeout: 20000 }, (err) => resolve(!err));
+  });
+  return (async () => {
+    if (!ffmpeg) return '';
+    if (process.platform === 'darwin' && await tryOne('h264_videotoolbox')) return 'h264_videotoolbox';
+    if (await tryOne('libx264')) return 'libx264';
+    return '';
+  })();
+}
+
+function readInfo(ffmpeg, file) {
+  return new Promise((resolve) => {
+    execFile(ffmpeg, ['-hide_banner', '-nostdin', '-i', file], { timeout: 30000 }, (_err, _out, errOut) => resolve(mediaInfo(errOut)));
+  });
+}
+
+// toMov: makes the .mov. Returns { promise, cancel }; onEvent gets
+// { type:'stage', stage:'converting'|'packing' } and progress 0…1.
+function toMov(tools, src, dst, onEvent = () => {}) {
+  let child = null, cancelled = false;
+  const run = (info, encoder) => new Promise((resolve, reject) => {
+    child = spawn(tools.ffmpeg, movArgs(src, dst, info, encoder), { stdio: ['ignore', 'pipe', 'pipe'] });
+    let errOut = '', buf = '';
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const m = buf.slice(0, i).match(/^out_time_us=(\d+)/);
+        buf = buf.slice(i + 1);
+        if (m && info.duration) onEvent({ type: 'progress', fraction: Math.min(1, Number(m[1]) / 1e6 / info.duration) });
+      }
+    });
+    child.stderr.on('data', (d) => { errOut = (errOut + d).slice(-20000); });
+    child.once('error', reject);
+    child.once('close', (code) => (code === 0 ? resolve() : reject(Object.assign(new Error('ffmpeg ' + code), { detail: errOut.trim().split('\n').slice(-5).join('\n') }))));
+  });
+  const promise = (async () => {
+    const info = await readInfo(tools.ffmpeg, src);
+    if (!info.video) throw Object.assign(new Error('받은 파일에 영상이 없습니다. 다른 화질을 고르세요.'), { detail: 'no video stream in ' + src });
+    const convert = info.video !== 'h264';
+    onEvent({ type: 'stage', stage: convert ? 'converting' : 'packing', from: info.video });
+    try {
+      await run(info, tools.h264 || 'libx264');
+    } catch (e) {
+      if (cancelled) throw e;
+      // the hardware encoder can refuse some sizes: do it in software
+      if (convert && tools.h264 === 'h264_videotoolbox') await run(info, 'libx264');
+      else throw e;
+    }
+  })();
+  const done = promise.then(() => { fs.rmSync(src, { force: true }); return dst; }, (e) => {
+    fs.rmSync(dst, { force: true });
+    if (cancelled) throw Object.assign(new Error('취소했습니다.'), { cancelled: true });
+    if (!e.detail) e.detail = e.message;
+    e.message = /영상이 없습니다/.test(e.message) ? e.message : 'H.264 MOV로 만들지 못했습니다. 다시 시도하세요.';
+    throw e;
+  });
+  return { promise: done, cancel() { cancelled = true; if (child && child.exitCode === null) child.kill('SIGTERM'); } };
+}
+
+// download: saves one video as an H.264 + AAC .mov. Returns { promise, cancel }.
 // onEvent gets { type:'progress', fraction, stream, streams, speed } and
-// { type:'stage', stage:'merging'|'finishing' }. The promise resolves with
-// the saved file's path.
+// { type:'stage', stage:'merging'|'finishing'|'converting'|'packing' }; after
+// the stage 'converting' or 'packing', progress counts that step from 0.
+// The promise resolves with the saved file's path.
 function download(tools, { url, height, folder }, onEvent = () => {}) {
   const hasFfmpeg = !!tools.ffmpeg;
   const args = [
     ...baseArgs(tools),
     '--format', buildFormat(height, hasFfmpeg),
+    '--format-sort', buildSort(height),
     '--paths', folder,
-    '--output', '%(title).150B [%(height)sp].%(ext)s',
+    '--output', hasFfmpeg ? '%(title).150B%(height& [{}p]|)s.gsave.%(ext)s' : '%(title).150B%(height& [{}p]|)s.%(ext)s',
     '--no-mtime', '--no-part', '--newline', '--progress',
     '--progress-template', PROGRESS_TEMPLATE,
     '--print', 'before_dl:' + FORMAT_MARK + '%(format_id)s',
     '--print', 'after_move:' + FILE_MARK + '%(filepath)s',
   ];
-  if (hasFfmpeg) args.push('--merge-output-format', 'mp4');
+  if (hasFfmpeg) args.push('--merge-output-format', 'mkv'); // takes any codec; the .mov is made next
   args.push('--', url);
 
   const child = spawn(tools.ytdlp, args, { env: childEnv(tools), stdio: ['ignore', 'pipe', 'pipe'] });
@@ -237,7 +361,8 @@ function download(tools, { url, height, folder }, onEvent = () => {}) {
   });
   child.stderr.on('data', (d) => { errOut += d; if (errOut.length > 200000) errOut = errOut.slice(-100000); });
 
-  const promise = new Promise((resolve, reject) => {
+  let mov = null; // the .mov step, once it runs
+  const fetched = new Promise((resolve, reject) => {
     child.once('error', (e) => reject(Object.assign(new Error('다운로드 도구를 실행하지 못했습니다. G-Save를 다시 설치하세요.'), { detail: e.message })));
     child.once('close', (code) => {
       if (buf) handle(buf);
@@ -252,10 +377,21 @@ function download(tools, { url, height, folder }, onEvent = () => {}) {
     });
   });
 
+  const promise = fetched.then((file) => {
+    if (!hasFfmpeg) return file;
+    if (cancelled) { fs.rmSync(file, { force: true }); throw Object.assign(new Error('취소했습니다.'), { cancelled: true }); }
+    mov = toMov(tools, file, movName(file), onEvent);
+    return mov.promise;
+  });
+
   return {
     promise,
-    cancel() { if (child.exitCode === null) { cancelled = true; child.kill('SIGTERM'); } },
+    cancel() {
+      cancelled = true;
+      if (child.exitCode === null) child.kill('SIGTERM');
+      if (mov) mov.cancel();
+    },
   };
 }
 
-module.exports = { folderProblem, listHeights, buildFormat, parseLine, Progress, errorText, isVideoUrl, findTools, version, probe, download, PROGRESS_TEMPLATE };
+module.exports = { folderProblem, listHeights, buildFormat, buildSort, mediaInfo, movArgs, movName, videoBitrate, h264Encoder, toMov, parseLine, Progress, errorText, isVideoUrl, findTools, version, probe, download, PROGRESS_TEMPLATE };

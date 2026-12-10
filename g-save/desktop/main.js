@@ -71,11 +71,18 @@ function pump() {
   sendJobs();
   let lastSent = 0;
   const run = dl.download(tools, job, (ev) => {
-    if (ev.type === 'progress') {
+    const making = job.stage === 'converting' || job.stage === 'packing';
+    if (ev.type === 'progress' && making) {
+      job.fraction = ev.fraction; // the .mov step counts from 0 again
+      job.speed = 0;
+    } else if (ev.type === 'progress') {
       job.fraction = ev.fraction;
       job.speed = ev.speed;
       job.stage = ev.streams > 1 ? (ev.stream === 1 ? 'picture' : 'sound') : 'downloading';
-    } else if (ev.type === 'stage') job.stage = ev.stage;
+    } else if (ev.type === 'stage') {
+      job.stage = ev.stage;
+      if (ev.stage === 'converting' || ev.stage === 'packing') job.fraction = 0;
+    }
     const now = Date.now();
     if (now - lastSent > 150 || ev.type === 'stage') { lastSent = now; sendJobs(); }
   });
@@ -380,7 +387,12 @@ async function launch() {
     ui.doing('영상 합치는 도구를 확인하는 중');
     hasFfmpeg = await ffmpegWorks(tools.ffmpeg);
     if (!hasFfmpeg) { console.log('[launch] no working ffmpeg: only single-file qualities'); tools.ffmpeg = ''; }
-    else console.log('[launch] ffmpeg at ' + tools.ffmpeg);
+    else {
+      console.log('[launch] ffmpeg at ' + tools.ffmpeg);
+      ui.doing('H.264 변환기를 확인하는 중');
+      tools.h264 = await dl.h264Encoder(tools.ffmpeg);
+      console.log('[launch] H.264 encoder: ' + (tools.h264 || 'none'));
+    }
     ui.done(6);                                   // 6 ffmpeg answered (or is known to be missing)
 
     ui.doing('메인 창을 만드는 중');
