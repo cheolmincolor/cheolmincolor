@@ -602,6 +602,164 @@ test('화면', async (t) => {
     await s.close();
   });
 
+  await t.test('견적서: 사업자 정보 먼저 → 직인 → 견적서 창(미리보기·항목) → PDF 저장하면 견적서 「완료」', async () => {
+    const { page, errors, shot, close, google, service } = await open(browser);
+    const saved = [];
+    let printAnswer = false;
+    service.o.savePdf = async (name) => {
+      saved.push({ name, html: await page.evaluate(() => document.querySelector('#printArea').innerHTML) });
+      return '/가상/폴더/' + name;
+    };
+    service.o.print = async () => printAnswer;
+    const title = '26년 10월 작업 2';
+    const row = google.rowOf(title);
+    assert.equal(google.value(row, 7), '');
+    const openJob = async () => {
+      await page.click('nav [data-tab=ledger]');
+      await page.fill('#q', title);
+      await page.locator('.item', { hasText: title }).click();
+    };
+
+    // 1) 사업자 정보가 없으면 안내 → 입력 창
+    await openJob();
+    await page.click('[data-a=quote]');
+    assert.match(await page.locator('.sheet').innerText(), /사업자 정보\(상호·사업자등록번호 등\)를 먼저 입력/);
+    await page.click('[data-a=biz]');
+    await page.click('[data-a=save]');
+    assert.match(await page.locator('.sheet .err').innerText(), /상호를 입력/);
+    await page.fill('#b_name', '예시 스튜디오');
+    await page.fill('#b_owner', '홍길동');
+    await page.fill('#b_regNo', '1234567890');
+    await page.fill('#b_address', '서울시 가상구 예시로 12, 3층');
+    await page.fill('#b_bizType', '서비스');
+    await page.fill('#b_bizItem', '영상 후반작업');
+    await page.fill('#b_phone', '02-000-0000');
+    await page.fill('#b_email', 'studio@example.com');
+    await page.fill('#b_account', '가상은행 000-000000-00 (예시 스튜디오)');
+    await page.fill('#b_quoteNote', '유효기간: 견적일로부터 30일');
+    // 직인: 큰 이미지를 골라도 셀 한 칸에 들어가게 줄어듦
+    const png = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = c.height = 1200;
+      const g = c.getContext('2d');
+      g.strokeStyle = '#D03030'; g.lineWidth = 60; g.beginPath(); g.arc(600, 600, 520, 0, 7); g.stroke();
+      for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(208,48,48,${Math.random()})`; g.fillRect(Math.random() * 1200, Math.random() * 1200, 9, 9); }
+      g.fillStyle = '#D03030'; g.font = 'bold 300px sans-serif'; g.textAlign = 'center'; g.fillText('예시', 600, 700);
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    assert.ok(png.length > 49000);
+    await page.setInputFiles('#stampFile', { name: 'stamp.png', mimeType: 'image/png', buffer: png });
+    await page.waitForSelector('#stampBox img');
+    await page.setInputFiles('#stampFile', { name: 'a.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') });
+    assert.match(await page.locator('.sheet .err').innerText(), /PNG 또는 JPG/);
+    await shot('40-biz');
+    await page.click('[data-a=save]');
+
+    // 2) 저장하면 시트 「사업자정보」 탭이 생기고 견적서 창이 이어서 열림
+    await page.waitForSelector('.sheet.wide');
+    assert.deepEqual(google.biz[3], ['사업자등록번호', '123-45-67890']);
+    assert.match(google.biz[11][1], /^data:image\/png;base64,/);
+    assert.ok(google.biz[11][1].length <= 49000);
+    const prev = page.locator('#qPrev .qdoc');
+    let text = await prev.innerText();
+    assert.match(text, /견 적 서/);
+    assert.match(text, /하늘 프로덕션\s*귀하/);
+    assert.match(text, /123-45-67890/);
+    assert.match(text, /일금 이백이십만원정/); // 2,000,000 + 부가세 200,000
+    assert.match(text, /₩2,200,000/);
+    assert.match(text, /입금 계좌: 가상은행/);
+    assert.equal(await page.locator('#qPrev .qstamp').count(), 1);
+    assert.equal(await page.inputValue('#qNo'), '20261117-' + row);
+    // 미리보기는 칸 너비에 맞게 줄어 보임
+    const pb = await page.locator('#qPrev').boundingBox(), db = await prev.boundingBox();
+    assert.ok(Math.abs(db.width - pb.width) <= 3, JSON.stringify([pb, db]));
+
+    // 3) 항목 나누기: 합계가 장부와 다르면 알려 줌, 같으면 알림 없음
+    await page.locator('.qline .qn').fill('색보정');
+    await page.locator('.qline .qp').fill('1500000');
+    assert.match(await page.locator('#qSum').innerText(), /장부 견적금액의 공급가\(2,000,000원\)와 다릅니다/);
+    await page.click('[data-a=addLine]');
+    await page.locator('.qline').nth(1).locator('.qn').fill('DI 마스터링');
+    await page.locator('.qline').nth(1).locator('.qp').fill('250000');
+    await page.locator('.qline').nth(1).locator('.qq').fill('2');
+    assert.equal(await page.locator('.qline').nth(1).locator('.qp').inputValue(), '250,000');
+    assert.equal(await page.locator('#qSum').innerText(), '공급가 2,000,000원 · 부가세 200,000원 · 합계 2,200,000원');
+    text = await prev.innerText();
+    assert.match(text, /1\s+색보정\s+1\s+1,500,000\s+1,500,000/);
+    assert.match(text, /2\s+DI 마스터링\s+2\s+250,000\s+500,000/);
+    await shot('41-quote');
+    await page.setViewportSize({ width: 500, height: 860 }); // 좁은 창: 미리보기가 아래로
+    assert.ok((await page.locator('#qPrev').boundingBox()).y > (await page.locator('#qNote').boundingBox()).y);
+    assert.equal(await page.evaluate(() => document.querySelector('.sheet').scrollWidth <= document.querySelector('.sheet').clientWidth), true);
+    await shot('42-quote-narrow');
+    await page.setViewportSize({ width: 980, height: 860 });
+
+    // 4) 인쇄 창에서 취소 → 창은 그대로, 장부도 그대로
+    await page.click('[data-a=print]');
+    await page.waitForFunction(() => !document.querySelector('[data-a=print]').disabled);
+    assert.equal(await page.isVisible('.sheet.wide'), true);
+    assert.equal(google.value(row, 7), '');
+    assert.equal(await page.locator('#printArea').innerHTML(), '');
+
+    // 5) PDF 저장 → 인쇄용 영역에 같은 견적서, 파일 이름, 장부 견적서 「완료」 + 되돌리기
+    await page.click('[data-a=pdf]');
+    await done(page);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].name, '견적서_하늘 프로덕션_26년 10월 작업 2_2026-11-17.pdf');
+    assert.match(saved[0].html, /색보정[\s\S]*DI 마스터링/);
+    assert.equal(google.value(row, 7), '완료');
+    assert.match(await page.locator('.toast').innerText(), /견적서 PDF를 저장했습니다 · 장부 견적서 「완료」/);
+
+    // 6) 이미 「완료」인 건: 인쇄하면 알림만
+    printAnswer = true;
+    await page.locator('.item', { hasText: title }).click();
+    await page.click('[data-a=quote]');
+    await page.click('[data-a=print]');
+    await done(page);
+    assert.match(await page.locator('.toast').innerText(), /견적서를 인쇄로 보냈습니다/);
+
+    // 7) 설정 창에 사업자 정보 요약, 고치기
+    await page.click('#settings');
+    assert.match(await page.locator('.sheet').innerText(), /예시 스튜디오 · 123-45-67890 · 직인 있음/);
+    await page.click('[data-a=biz]');
+    assert.equal(await page.inputValue('#b_regNo'), '123-45-67890');
+    await page.click('[data-a=clearStamp]');
+    await page.click('[data-a=save]');
+    await done(page);
+    assert.equal(google.biz[11][1], '');
+    assert.deepEqual(errors, []);
+    await close();
+  });
+
+  await t.test('견적서 창도 GRAY ZONE 무채색 (문서는 흰 종이·검은 글자)', async () => {
+    const { page, errors, close, google } = await open(browser, { before: (g) => { g.biz = [['상호', '예시 스튜디오'], ['대표자', '홍길동']]; } });
+    assert.ok(google.biz);
+    await page.click('nav [data-tab=ledger]');
+    await page.fill('#q', '26년 10월 작업 2');
+    await page.locator('.item').first().click();
+    await page.click('[data-a=quote]');
+    await page.locator('.qline .qp').fill('1');
+    const bad = await page.evaluate(() => {
+      const out = [];
+      const gray = (c) => { const m = c.match(/[\d.]+/g).map(Number); return m[0] === m[1] && m[1] === m[2]; };
+      for (const el of document.querySelectorAll('.sheet, .sheet *')) {
+        const s = getComputedStyle(el);
+        for (const p of ['color', 'backgroundColor', 'borderTopColor']) if (!gray(s[p])) out.push(el.className + ' ' + p + ' ' + s[p]);
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+    assert.match(await page.locator('.warn-line').evaluate((el) => getComputedStyle(el, '::before').content), /⚠/);
+    // 인쇄 화면 흉내: 견적서만 보이고 나머지는 숨김
+    await page.evaluate(() => { document.querySelector('#printArea').innerHTML = document.querySelector('#qPrev').innerHTML; });
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.isVisible('#printArea .qdoc'), true);
+    assert.equal(await page.isVisible('.wrap'), false);
+    assert.equal(await page.isVisible('#modal .sheet'), false);
+    await page.emulateMedia({ media: 'screen' });
+    assert.deepEqual(errors, []);
+    await close();
+  });
+
   await t.test('가장 작은 창(500)·다크 모드에서 넘침 없음', async () => {
     const { page, shot, close, errors } = await open(browser, { ctx: { viewport: { width: 500, height: 700 }, colorScheme: 'dark' } });
     // 새 버전 표시가 있어도 머리줄이 넘치지 않고, 업데이트 창이 화면 안에 들어옴

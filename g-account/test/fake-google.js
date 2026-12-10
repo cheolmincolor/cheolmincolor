@@ -15,6 +15,7 @@ const COLS = 19;
 const ID = 'FAKE_SPREADSHEET_ID_0123456789';
 const SHEET_ID = 11;
 const VAT_ID = 15;
+const BIZ_ID = 21;
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -32,6 +33,7 @@ class FakeGoogle {
     this.codes = new Map();
     this.failNext = null;
     this.vatBasis = '부가세 별도'; // 「부가세」 탭 B5. null 이면 탭이 없는 시트
+    this.biz = null; // 「사업자정보」 탭의 값(행 배열). null 이면 탭이 없는 시트
     this.sheetId = SHEET_ID;
     this.grantScope = 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/spreadsheets';
     this.fetch = this.fetch.bind(this);
@@ -70,6 +72,7 @@ class FakeGoogle {
             rowGroups: this.groups.map((g) => ({ range: { sheetId: SHEET_ID, dimension: 'ROWS', startIndex: g.start, endIndex: g.end }, depth: g.depth })),
           },
           ...(this.vatBasis === null ? [] : [{ properties: { sheetId: VAT_ID, title: '부가세', gridProperties: { rowCount: 30, columnCount: 9 } } }]),
+          ...(this.biz === null ? [] : [{ properties: { sheetId: BIZ_ID, title: '사업자정보', gridProperties: { rowCount: 40, columnCount: 2 } } }]),
         ],
       });
     }
@@ -82,6 +85,13 @@ class FakeGoogle {
         if (range === "'부가세'!B5") {
           if (this.vatBasis === null) return res(400, { error: { message: 'Unable to parse range: ' + range } });
           valueRanges.push({ range, values: [[this.vatBasis]] });
+          continue;
+        }
+        if (range === "'사업자정보'!A1:B40") {
+          if (this.biz === null) return res(400, { error: { message: 'Unable to parse range: ' + range } });
+          const values = this.biz.map((r) => trimRow(r.slice(0, 2)));
+          while (values.length && !values[values.length - 1].length) values.pop();
+          valueRanges.push({ range, values });
           continue;
         }
         const m = range.match(/^'장부'!A(\d+):P(\d+)$/);
@@ -111,7 +121,7 @@ class FakeGoogle {
         return res(400, { error: { code: 400, message: e.message } });
       }
       this.batches = (this.batches || 0) + 1;
-      return res(200, { replies: requests.map(() => ({})) });
+      return res(200, { replies: requests.map((r) => (r.addSheet ? { addSheet: { properties: { sheetId: BIZ_ID, title: r.addSheet.properties.title } } } : {})) });
     }
     return res(400, { error: { message: `unexpected ${method} ${url}` } });
   }
@@ -162,6 +172,20 @@ class FakeGoogle {
       for (const g of this.groups) if (s <= g.start && g.end <= e && !(g.start === s && g.end === e)) g.depth++;
       const outer = this.groups.filter((g) => g.start <= s && e <= g.end).length;
       this.groups.push({ start: s, end: e, depth: outer + 1 });
+      return;
+    }
+    if (kind === 'addSheet') {
+      if (q.properties.title !== '사업자정보' || this.biz !== null) throw new Error('unexpected addSheet');
+      this.biz = [];
+      return;
+    }
+    if (kind === 'updateCells' && q.start && q.start.sheetId === BIZ_ID) {
+      if (this.biz === null) throw new Error('no such sheet');
+      if (q.fields !== 'userEnteredValue' || q.start.rowIndex !== 0 || q.start.columnIndex !== 0) throw new Error('unexpected 사업자정보 cells');
+      q.rows.forEach((row, i) => {
+        if (row.values.some((c) => c.userEnteredValue.stringValue.length > 50000)) throw new Error('Your input contains more than the maximum of 50000 characters in a single cell.');
+        this.biz[i] = row.values.map((c) => c.userEnteredValue.stringValue);
+      });
       return;
     }
     if (kind === 'updateCells' && q.start && q.start.sheetId === VAT_ID) {

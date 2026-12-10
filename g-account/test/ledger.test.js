@@ -130,3 +130,39 @@ test('구글 오류는 알아들을 수 있는 문장으로', async () => {
   offline.service.ledger = null;
   assert.match((await offline.service.run('getData')).err, /인터넷 연결/);
 });
+
+test('사업자 정보: 탭이 없으면 만들고, 항목 이름으로 읽고, 다시 쓰면 바뀜', async () => {
+  const { service, google } = makeService();
+  let d = await ok(service, 'getData');
+  assert.deepEqual([d.biz.hasSheet, d.biz.name], [false, '']);
+
+  // 잘못된 입력은 시트를 건드리지 않음
+  const batches = google.batches || 0;
+  for (const [input, msg] of [
+    [{ name: '' }, /상호를 입력/],
+    [{ name: '예시 스튜디오', regNo: '123-45-678' }, /숫자 10자리/],
+    [{ name: '예시 스튜디오', stamp: 'http://x/a.png' }, /직인 이미지 형식/],
+    [{ name: '예시 스튜디오', stamp: 'data:image/png;base64,' + 'A'.repeat(60000) }, /너무 큽니다/],
+  ]) {
+    const r = await service.run('setBiz', [input]);
+    assert.match(r.err, msg);
+  }
+  assert.equal(google.batches || 0, batches);
+  assert.equal(google.biz, null);
+
+  d = await ok(service, 'setBiz', [{ name: ' 예시 스튜디오 ', owner: '홍길동', regNo: '1234567890', address: '서울시 가상구 예시로 1', bizType: '서비스', bizItem: '영상 후반작업', phone: '02-000-0000', email: 'studio@example.com', account: '가상은행 000-000000-00 예시 스튜디오', quoteNote: '유효기간: 견적일로부터 30일\n부가세 별도', stamp: 'data:image/png;base64,iVBORw0KGgo=' }]);
+  assert.equal(d.biz.hasSheet, true);
+  assert.deepEqual([d.biz.name, d.biz.regNo, d.biz.quoteNote, d.biz.stamp], ['예시 스튜디오', '123-45-67890', '유효기간: 견적일로부터 30일\n부가세 별도', 'data:image/png;base64,iVBORw0KGgo=']);
+  assert.deepEqual(google.biz[0], ['항목', '내용']);
+  assert.deepEqual(google.biz[3], ['사업자등록번호', '123-45-67890']);
+
+  // 사람이 시트에서 순서를 바꾸고 한 칸을 고쳐도 이름으로 읽음
+  google.biz = [['항목', '내용'], ['대표자', '김예시'], ['상호', '예시 스튜디오'], ['메모', '앱이 모르는 줄']];
+  d = await ok(service, 'getData');
+  assert.deepEqual([d.biz.name, d.biz.owner, d.biz.regNo], ['예시 스튜디오', '김예시', '']);
+
+  // 다시 쓰면 앱 순서로 정리되고, 남은 줄(메모)은 지워짐
+  await ok(service, 'setBiz', [{ name: '예시 스튜디오', owner: '김예시' }]);
+  assert.deepEqual(google.biz.slice(1, 3), [['상호', '예시 스튜디오'], ['대표자', '김예시']]);
+  assert.ok(!google.biz.some((r) => r[0] === '메모'));
+});

@@ -1,7 +1,7 @@
 (function () {
 'use strict';
 
-var S = { jobs: [], today: '', sheetUrl: '', title: '', setup: false, status: null, vat: { basis: '부가세 별도', hasSheet: false }, checks: [], hiddenChecks: 0, years: null, update: { status: 'idle', current: '' }, year: null, tab: loadTab(), q: '', lf: 'all', open: loadOpen(), uf: 'all', us: 'new', loaded: false };
+var S = { jobs: [], today: '', sheetUrl: '', title: '', setup: false, status: null, vat: { basis: '부가세 별도', hasSheet: false }, biz: { hasSheet: false }, checks: [], hiddenChecks: 0, years: null, update: { status: 'idle', current: '' }, year: null, tab: loadTab(), q: '', lf: 'all', open: loadOpen(), uf: 'all', us: 'new', loaded: false };
 var $ = function (s, el) { return (el || document).querySelector(s); };
 var app = $('#app'), modal = $('#modal'), toastEl = $('#toast');
 
@@ -49,6 +49,7 @@ function errText(e) { return String((e && e.message) || e).replace(/^(Error|Exce
 function setData(d) {
   S.jobs = d.jobs; S.today = d.today; S.sheetUrl = d.sheetUrl; S.title = d.title; S.loaded = true; S.setup = false;
   S.vat = d.vat || { basis: '부가세 별도', hasSheet: false };
+  S.biz = d.biz || { hasSheet: false };
   S.checks = d.checks || []; S.hiddenChecks = d.hiddenChecks || 0; S.years = d.years || null;
   document.body.classList.remove('setup');
   if (S.year === null) S.year = Number(S.today.slice(0, 4));
@@ -228,6 +229,10 @@ function showSettings() {
       '<h4>부가세</h4>' + (S.vat.hasSheet
         ? '<label class="f">견적금액 기준 (시트 「부가세」 탭 B5와 같음)<select id="vatBasis">' + ['부가세 별도', '부가세 포함'].map(function (o) { return '<option' + (o === S.vat.basis ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>'
         : '<p class="note">시트에 「부가세」 탭이 없어 견적금액을 부가세 별도로 보고 계산합니다.</p>') +
+      '<h4>사업자 정보</h4><p class="note">' + (S.biz.name
+        ? esc([S.biz.name, S.biz.regNo, S.biz.stamp ? '직인 있음' : '직인 없음'].filter(Boolean).join(' · '))
+        : '견적서의 공급자 칸에 들어갑니다. 시트 「사업자정보」 탭에 저장되어 어느 컴퓨터에서나 같습니다.') + '</p>' +
+      '<div class="btns"><button class="btn" data-a="biz">' + (S.biz.name ? '사업자 정보 고치기' : '사업자 정보 입력') + '</button></div>' +
       '<h4>연도 묶음</h4><p class="note">마지막 연도: ' + (S.years ? S.years.last + '년' : '-') + '. 11월이 되면 다음 해 묶음을 자동으로 만들고, 다음 해 날짜로 등록할 때도 만듭니다.</p>' +
       (S.years ? '<div class="btns"><button class="btn" data-a="nextYear">' + S.years.next + '년 묶음 지금 만들기</button></div>' : '') +
       (S.hiddenChecks ? '<h4>장부 점검</h4><div class="btns"><button class="btn" data-a="resetChecks">숨긴 점검 ' + S.hiddenChecks + '건 다시 보기</button></div>' : '') +
@@ -245,6 +250,7 @@ function showSettings() {
       if (a === 'logout') submit(el, call('signOut').then(function (st2) { showSetup(st2); }));
       if (a === 'nextYear' && confirm(S.years.next + '년 연도·월 묶음(200행)을 시트의 ' + S.years.last + '년 묶음 아래에 만들까요?')) submit(el, call('createNextYear').then(setData));
       if (a === 'resetChecks') submit(el, call('resetChecks').then(setData));
+      if (a === 'biz') showBiz();
       if (a === 'reset' && confirm('클라이언트 파일·로그인·시트 연결을 모두 지우고 처음부터 할까요? 시트의 내용은 바뀌지 않습니다.')) {
         submit(el, call('reset').then(function (st2) { showSetup(st2); }));
       }
@@ -705,11 +711,13 @@ function showDetail(j) {
     '<div class="btns">' +
     (j.invoice !== '완료' ? '<button class="btn" data-a="invoice">계산서 발행</button>' : '') +
     (j.unpaid > 0 ? '<button class="btn pri" data-a="pay">입금 처리</button>' : '') +
+    '<button class="btn" data-a="quote">견적서</button>' +
     '<button class="btn" data-a="edit">수정</button><button class="btn" data-a="close">닫기</button></div><div class="err"></div>');
   el.addEventListener('click', function (e) {
     var a = e.target.dataset.a;
     if (a === 'close') requestClose();
     if (a === 'edit') showForm(j);
+    if (a === 'quote') showQuote(j);
     if (a === 'pay') showPay(j);
     if (a === 'invoice') submit(el, patchJob(j, { invoice: '완료' }, '계산서 발행으로 표시했습니다'));
     if (a === 'dismiss') {
@@ -847,6 +855,194 @@ function showForm(j) {
   if (!edit) $('#fClient', el).focus();
 }
 
+// ---------- 사업자 정보 ----------
+var BIZ_INPUTS = [['name', '상호 (필수)'], ['owner', '대표자'], ['regNo', '사업자등록번호'], ['address', '사업장 주소'],
+  ['bizType', '업태'], ['bizItem', '종목'], ['phone', '전화'], ['email', '이메일'], ['account', '입금 계좌 (견적서 안내에 붙습니다)']];
+var STAMP_MAX = 49000; // src/core.js 와 같음(시트 셀 한 칸의 한도)
+
+/** 직인 이미지를 작게 줄여 data URL 로. 셀 한 칸에 들어가도록 크기를 줄여 가며 맞춥니다. */
+function stampFromFile(file) {
+  return new Promise(function (resolve, reject) {
+    if (!/^image\/(png|jpeg)$/.test(file.type)) { reject(new Error('PNG 또는 JPG 이미지를 골라 주세요.')); return; }
+    var r = new FileReader();
+    r.onerror = function () { reject(new Error('이미지를 읽지 못했습니다.')); };
+    r.onload = function () {
+      var img = new Image();
+      img.onerror = function () { reject(new Error('이미지를 열지 못했습니다.')); };
+      img.onload = function () {
+        var sizes = [320, 240, 180, 130, 96];
+        for (var i = 0; i < sizes.length; i++) {
+          var k = Math.min(1, sizes[i] / Math.max(img.width, img.height));
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var url = c.toDataURL('image/png');
+          if (url.length <= STAMP_MAX) { resolve(url); return; }
+        }
+        reject(new Error('직인 이미지가 너무 큽니다. 더 단순한 이미지를 골라 주세요.'));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+/** after: 저장한 뒤 이어서 할 일(예: 견적서 창 다시 열기) */
+function showBiz(after) {
+  var b = S.biz || {};
+  var stamp = b.stamp || '';
+  var field = function (k, label, extra) { return '<label class="f">' + label + '<input id="b_' + k + '" value="' + esc(b[k] || '') + '" autocomplete="off"' + (extra || '') + '></label>'; };
+  var el = openSheet('<h3>사업자 정보</h3><div class="sub">견적서의 공급자 칸에 들어갑니다. 시트 「사업자정보」 탭에 저장됩니다.</div>' +
+    field('name', BIZ_INPUTS[0][1]) +
+    '<div class="row">' + field('owner', '대표자') + field('regNo', '사업자등록번호', ' inputmode="numeric" placeholder="123-45-67890"') + '</div>' +
+    field('address', '사업장 주소') +
+    '<div class="row">' + field('bizType', '업태', ' placeholder="예: 서비스"') + field('bizItem', '종목', ' placeholder="예: 영상 후반작업"') + '</div>' +
+    '<div class="row">' + field('phone', '전화', ' inputmode="tel"') + field('email', '이메일', ' inputmode="email"') + '</div>' +
+    field('account', BIZ_INPUTS[8][1], ' placeholder="예: ○○은행 000-000000-00 (예금주)"') +
+    '<label class="f">견적서 안내 문구<textarea id="b_quoteNote" placeholder="예: 유효기간 견적일로부터 30일">' + esc(b.quoteNote || '') + '</textarea></label>' +
+    '<div class="f stamp-f"><span>직인 이미지 (PNG·JPG, 흰 바탕이나 투명 바탕)</span><div class="stamp-row"><div class="stamp-box" id="stampBox"></div>' +
+      '<div class="btns"><button class="btn" type="button" data-a="pickStamp">이미지 고르기</button><button class="btn" type="button" data-a="clearStamp">지우기</button></div></div>' +
+      '<input type="file" id="stampFile" accept="image/png,image/jpeg" hidden></div>' +
+    '<div class="btns"><button class="btn pri" data-a="save">저장</button><button class="btn" data-a="close">취소</button></div><div class="err"></div>');
+  var drawStamp = function () {
+    $('#stampBox', el).innerHTML = stamp ? '<img alt="직인" src="' + esc(stamp) + '">' : '<span>없음</span>';
+    $('[data-a=clearStamp]', el).hidden = !stamp;
+  };
+  drawStamp();
+  $('#stampFile', el).addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    stampFromFile(f).then(function (url) { stamp = url; sheetDirty = true; drawStamp(); }, function (err) { $('.err', el).textContent = errText(err); });
+    e.target.value = '';
+  });
+  el.addEventListener('click', function (e) {
+    var a = e.target.dataset.a;
+    if (a === 'close') requestClose();
+    if (a === 'pickStamp') $('#stampFile', el).click();
+    if (a === 'clearStamp') { stamp = ''; sheetDirty = true; drawStamp(); }
+    if (a === 'save') {
+      var v = { stamp: stamp, quoteNote: $('#b_quoteNote', el).value };
+      BIZ_INPUTS.forEach(function (f) { v[f[0]] = $('#b_' + f[0], el).value; });
+      if (!v.name.trim()) { $('.err', el).textContent = '상호를 입력해 주세요.'; $('#b_name', el).focus(); return; }
+      var saved = false;
+      submit(el, call('setBiz', [v]).then(function (d) { saved = true; setData(d); toast('사업자 정보를 저장했습니다'); })).then(function () { if (saved && after) after(); });
+    }
+  });
+  $('#b_name', el).focus();
+}
+
+// ---------- 견적서 ----------
+var A4_PX = 794; // 210mm @96dpi
+function fitPreview() {
+  var box = $('#qPrev'), doc = box && $('.qdoc', box);
+  if (!doc) return;
+  var k = box.clientWidth / A4_PX;
+  doc.style.transform = 'scale(' + k + ')';
+  box.style.height = Math.ceil(doc.offsetHeight * k) + 'px';
+}
+
+function showQuote(j) {
+  if (!S.biz || !S.biz.name) {
+    var need = openSheet('<h3>견적서</h3><div class="sub">' + esc(j.client) + ' · ' + esc(j.title) + '</div>' +
+      '<p class="confirm-note">견적서를 만들려면 사업자 정보(상호·사업자등록번호 등)를 먼저 입력해 주세요.</p>' +
+      '<div class="btns"><button class="btn pri" data-a="biz">사업자 정보 입력</button><button class="btn" data-a="close">닫기</button></div><div class="err"></div>');
+    need.addEventListener('click', function (e) {
+      if (e.target.dataset.a === 'close') requestClose();
+      if (e.target.dataset.a === 'biz') showBiz(function () { showQuote(jobAt(j.row) || j); });
+    });
+    return;
+  }
+  var ledger = typeof j.amount === 'number' && j.amount > 0 ? vatOf(j.amount) : null;
+  var lines = [{ name: j.title, qty: 1, price: ledger ? ledger.supply : '' }];
+  var line = function (it, i) {
+    return '<div class="qline" data-i="' + i + '">' +
+      '<input class="qn" aria-label="품목" placeholder="품목" value="' + esc(it.name) + '">' +
+      '<input class="qq" aria-label="수량" inputmode="numeric" value="' + esc(it.qty) + '">' +
+      '<input class="qp money" aria-label="단가" inputmode="numeric" placeholder="단가" value="' + (it.price === '' ? '' : won(it.price)) + '">' +
+      '<button class="btn qx" type="button" data-a="delLine" aria-label="항목 지우기" title="항목 지우기">✕</button></div>';
+  };
+  var el = openSheet('<h3>견적서</h3><div class="sub">' + esc(j.client) + ' · ' + esc(j.title) + '</div>' +
+    '<div class="qwrap"><div class="qform">' +
+      '<div class="row"><label class="f">견적일<input type="date" id="qDate" value="' + esc(S.today) + '"></label>' +
+        '<label class="f">견적번호<input id="qNo" value="' + esc(S.today.replace(/-/g, '') + '-' + j.row) + '" autocomplete="off"></label></div>' +
+      '<label class="f">받는 곳 (귀하)<input id="qTo" value="' + esc(j.client) + '" autocomplete="off"></label>' +
+      '<label class="f">건명<input id="qTitle" value="' + esc(j.title) + '" autocomplete="off"></label>' +
+      '<div class="qhead"><span>품목</span><span>수량</span><span>단가 (부가세 별도)</span><span></span></div>' +
+      '<div id="qLines">' + lines.map(line).join('') + '</div>' +
+      '<div class="btns"><button class="btn" type="button" data-a="addLine">+ 항목 추가</button></div>' +
+      '<p class="note" id="qSum"></p>' +
+      '<label class="f">안내 문구<textarea id="qNote">' + esc(S.biz.quoteNote || '') + '</textarea></label>' +
+    '</div><div class="qpreview" id="qPrev" aria-label="미리보기"></div></div>' +
+    '<div class="btns"><button class="btn pri" data-a="pdf">PDF로 저장</button><button class="btn" data-a="print">인쇄</button><button class="btn" data-a="close">닫기</button></div><div class="err"></div>');
+  el.classList.add('wide');
+
+  var read = function () {
+    var items = Array.prototype.map.call(el.querySelectorAll('.qline'), function (r) {
+      return { name: $('.qn', r).value.trim(), qty: Quote.int($('.qq', r).value), price: Quote.int($('.qp', r).value) };
+    });
+    return { date: $('#qDate', el).value, no: $('#qNo', el).value.trim(), to: $('#qTo', el).value.trim(), title: $('#qTitle', el).value.trim(), items: items, note: $('#qNote', el).value };
+  };
+  var draw = function () {
+    var q = read(), t = Quote.totals(q.items, ledger);
+    $('#qPrev', el).innerHTML = Quote.html(q, S.biz, ledger);
+    fitPreview();
+    var diff = ledger && t.supply !== ledger.supply;
+    $('#qSum', el).innerHTML = '공급가 ' + won(t.supply) + '원 · 부가세 ' + won(t.vat) + '원 · 합계 <b>' + won(t.total) + '원</b>' +
+      (diff ? '<br><span class="warn-line">장부 견적금액의 공급가(' + won(ledger.supply) + '원)와 다릅니다. 장부는 바뀌지 않습니다.</span>' : '');
+    return q;
+  };
+  draw();
+  el.addEventListener('input', draw);
+  el.addEventListener('change', draw);
+
+  var out = function (kind) {
+    var q = draw(), err = $('.err', el);
+    if (!q.to) { err.textContent = '받는 곳을 입력해 주세요.'; return; }
+    if (!q.items.some(function (it) { return it.name; })) { err.textContent = '품목을 하나 이상 입력해 주세요.'; return; }
+    if (!isIso(q.date)) { err.textContent = '견적일을 입력해 주세요.'; return; }
+    var btns = el.querySelectorAll('.foot button, .btns button');
+    Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
+    var printArea = $('#printArea');
+    printArea.innerHTML = Quote.html(q, S.biz, ledger);
+    var name = ['견적서', q.to, q.title, q.date].filter(Boolean).join('_');
+    var appTitle = document.title;
+    document.title = name; // PDF 문서 제목
+    var restore = function () { printArea.innerHTML = ''; document.title = appTitle; Array.prototype.forEach.call(btns, function (b) { b.disabled = false; }); };
+    call(kind === 'pdf' ? 'quote:pdf' : 'quote:print', kind === 'pdf' ? [name] : []).then(function (r) {
+      restore();
+      if (!r) return; // 취소
+      var msg = kind === 'pdf' ? '견적서 PDF를 저장했습니다' : '견적서를 인쇄로 보냈습니다';
+      closeSheet();
+      var now = jobAt(j.row);
+      if (now && now.quote !== '완료') {
+        return patchJob(now, { quote: '완료' }, msg + ' · 장부 견적서 「완료」').catch(function (e) { if (!failed(e).auth) toastError(msg + '. 다만 장부 견적서 칸은 바꾸지 못했습니다: ' + errText(e)); });
+      }
+      toast(msg);
+    }, function (e) {
+      restore();
+      err.textContent = errText(e);
+    });
+  };
+
+  el.addEventListener('click', function (e) {
+    var a = e.target.dataset.a;
+    if (a === 'close') requestClose();
+    if (a === 'addLine') {
+      var box = $('#qLines', el), n = box.children.length;
+      box.insertAdjacentHTML('beforeend', line({ name: '', qty: 1, price: '' }, n));
+      sheetDirty = true; draw();
+      $('.qline:last-child .qn', box).focus();
+    }
+    if (a === 'delLine') {
+      var rows = el.querySelectorAll('.qline');
+      if (rows.length > 1) e.target.closest('.qline').remove();
+      else { $('.qn', rows[0]).value = ''; $('.qp', rows[0]).value = ''; $('.qq', rows[0]).value = 1; }
+      sheetDirty = true; draw();
+    }
+    if (a === 'pdf' || a === 'print') out(a);
+  });
+}
+
 // ---------- 이벤트 ----------
 document.addEventListener('input', function (e) {
   var t = e.target;
@@ -918,6 +1114,7 @@ document.addEventListener('keydown', function (e) {
 var resizeTimer = null, escOn = null;
 window.addEventListener('resize', function () {
   clearTimeout(resizeTimer);
+  fitPreview();
   resizeTimer = setTimeout(function () { if (!S.loaded) return; if (S.tab === 'home' && !modal.innerHTML) render(); else yearOptions(); }, 150);
 });
 document.addEventListener('keydown', function (e) {

@@ -60,14 +60,15 @@ class SheetsClient {
     throw new UserError(`구글 시트 오류 (${res.status}): ${msg}`);
   }
 
-  /** 스프레드시트 제목, 「장부」 시트의 ID·크기·행 묶음, 「부가세」 탭 ID(없으면 null). */
-  async meta(title, vatTitle = '부가세') {
+  /** 스프레드시트 제목, 「장부」 시트의 ID·크기·행 묶음, 「부가세」·「사업자정보」 탭 ID(없으면 null). */
+  async meta(title, vatTitle = '부가세', bizTitle = '사업자정보') {
     const fields = 'properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),rowGroups)';
     const d = await this.request('GET', '?fields=' + encodeURIComponent(fields));
     const sheets = d.sheets || [];
     const sheet = sheets.find((s) => s.properties.title === title);
     if (!sheet) throw new UserError(`「${d.properties.title}」에 「${title}」 시트가 없습니다. 매출 장부 시트 주소인지 확인해 주세요.`);
     const vat = sheets.find((s) => s.properties.title === vatTitle);
+    const biz = sheets.find((s) => s.properties.title === bizTitle);
     const p = sheet.properties;
     return {
       title: d.properties.title,
@@ -76,6 +77,7 @@ class SheetsClient {
       columnCount: p.gridProperties.columnCount,
       rowGroups: (sheet.rowGroups || []).map((g) => ({ start: g.range.startIndex || 0, end: g.range.endIndex, depth: g.depth })),
       vatSheetId: vat ? vat.properties.sheetId : null,
+      bizSheetId: biz ? biz.properties.sheetId : null,
     };
   }
 

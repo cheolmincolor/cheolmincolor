@@ -9,7 +9,7 @@ const { SheetsClient, AuthError, parseSpreadsheetId } = require('./sheets');
 const { Ledger } = require('./ledger');
 const { UserError, SHEET_TITLE } = require('./core');
 
-const LEDGER_CALLS = new Set(['getData', 'addJob', 'updateJob', 'deleteJob', 'setVatBasis', 'createNextYear']);
+const LEDGER_CALLS = new Set(['getData', 'addJob', 'updateJob', 'deleteJob', 'setVatBasis', 'createNextYear', 'setBiz']);
 
 class Service {
   /**
@@ -22,6 +22,8 @@ class Service {
    * @param {(e: Error) => void} [o.log]
    * @param {import('./updater').Updater} [o.updater]
    * @param {() => void} [o.quit]  업데이트를 설치할 때 앱을 끝냅니다.
+   * @param {(name: string) => Promise<string|null>} [o.savePdf]  견적서를 PDF로 저장. 저장한 경로(취소면 null).
+   * @param {() => Promise<boolean>} [o.print]  견적서 인쇄. 인쇄했으면 true(취소면 false).
    */
   constructor(o) {
     this.o = o;
@@ -111,6 +113,15 @@ class Service {
         try { this.o.updater.install({ relaunch: true }); } catch (e) { throw new UserError(e.message); }
         if (this.o.quit) this.o.quit();
         return this.o.updater.state;
+      case 'quote:pdf': {
+        // 화면에 그려 둔 견적서(인쇄용 영역)를 PDF로 저장합니다. 취소하면 null.
+        if (!this.o.savePdf) throw new UserError('이 환경에서는 PDF로 저장할 수 없습니다.');
+        const name = String(args[0] || '견적서').replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 120) || '견적서';
+        return this.o.savePdf(name.endsWith('.pdf') ? name : name + '.pdf');
+      }
+      case 'quote:print':
+        if (!this.o.print) throw new UserError('이 환경에서는 인쇄할 수 없습니다.');
+        return this.o.print();
       case 'reset':
         await this.auth.signOut();
         this.store.set({ client: null, spreadsheetId: '', spreadsheetTitle: '' });

@@ -10,6 +10,7 @@ class NoBlockError extends core.UserError {
   }
 }
 
+const BIZ_RANGE = 'A1:B40';
 const MAX_AUTO_YEARS = 3; // 한 번에 자동으로 만드는 연도 수 상한
 
 class Ledger {
@@ -27,15 +28,19 @@ class Ledger {
   }
 
   async read() {
-    const meta = await this.client.meta(core.SHEET_TITLE, core.VAT_SHEET_TITLE);
+    const meta = await this.client.meta(core.SHEET_TITLE, core.VAT_SHEET_TITLE, core.BIZ_SHEET_TITLE);
     const ranges = [`'${core.SHEET_TITLE}'!A1:P${meta.rowCount}`];
     if (meta.vatSheetId !== null) ranges.push(`'${core.VAT_SHEET_TITLE}'!${core.VAT_BASIS_CELL}`);
-    const [values, basisCell] = await this.client.valuesBatch(ranges);
+    if (meta.bizSheetId !== null) ranges.push(`'${core.BIZ_SHEET_TITLE}'!${BIZ_RANGE}`);
+    const got = await this.client.valuesBatch(ranges);
+    const values = got[0];
+    const basisCell = meta.vatSheetId !== null ? got[1] : null;
+    const bizValues = meta.bizSheetId !== null ? got[got.length - 1] : null;
     const basis = basisCell && basisCell[0] && basisCell[0][0] === core.VAT_INCLUDED ? core.VAT_INCLUDED : core.VAT_EXCLUDED;
-    return { meta, parsed: core.parseSheet(values, meta.rowCount), basis };
+    return { meta, parsed: core.parseSheet(values, meta.rowCount), basis, biz: core.parseBiz(bizValues) };
   }
 
-  snapshot({ meta, parsed, basis }) {
+  snapshot({ meta, parsed, basis, biz }) {
     const today = this.today();
     const hidden = new Set(this.dismissed());
     const checks = core.checkLedger(parsed.jobs, today);
@@ -48,6 +53,7 @@ class Ledger {
       title: meta.title,
       sheetUrl: `https://docs.google.com/spreadsheets/d/${this.client.id}/edit#gid=${meta.sheetId}`,
       vat: { basis, hasSheet: meta.vatSheetId !== null },
+      biz: { ...biz, hasSheet: meta.bizSheetId !== null },
       checks: checks.filter((c) => !hidden.has(c.key)),
       hiddenChecks: checks.filter((c) => hidden.has(c.key)).length,
       years: { last: lastYear, next: lastYear + 1 },
@@ -152,6 +158,19 @@ class Ledger {
           fields: 'userEnteredValue',
         },
       }];
+    });
+  }
+
+  /** 사업자 정보를 시트 「사업자정보」 탭에 씁니다. 탭이 없으면 만듭니다. */
+  setBiz(input) {
+    const biz = core.cleanBiz(input);
+    return this.write(async ({ meta }) => {
+      let sheetId = meta.bizSheetId;
+      if (sheetId === null) {
+        const r = await this.client.batchUpdate([{ addSheet: { properties: { title: core.BIZ_SHEET_TITLE, gridProperties: { rowCount: 40, columnCount: 2 } } } }]);
+        sheetId = r.replies[0].addSheet.properties.sheetId;
+      }
+      return core.bizRequests(sheetId, biz);
     });
   }
 

@@ -49,3 +49,42 @@ test('Electron 앱: 창·메뉴·격리', { skip: needsDisplay && 'DISPLAY 없�
     fs.rmSync(userData, { recursive: true, force: true });
   }
 });
+
+test('Electron 앱: 견적서를 실제 PDF로 저장 (A4 한 장, 견적서만)', { skip: needsDisplay && 'DISPLAY 없음 (xvfb-run 으로 실행)' }, async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'gz-electron-'));
+  const pdfDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gz-pdf-'));
+  const app = await electron.launch({
+    executablePath: require('electron'),
+    args: [...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), path.join(__dirname, '..')],
+    env: { ...process.env, GZ_USER_DATA: userData, GZ_NO_UPDATE: '1', GZ_PDF_DIR: pdfDir },
+  });
+  try {
+    const win = await app.firstWindow();
+    await win.waitForSelector('.steps');
+    await win.evaluate(() => {
+      const biz = { name: '예시 스튜디오', owner: '홍길동', regNo: '123-45-67890', address: '서울시 가상구 예시로 12', bizType: '서비스', bizItem: '영상 후반작업', phone: '02-000-0000', account: '가상은행 000-000000-00' };
+      const q = { no: '20261117-102', date: '2026-11-17', to: '하늘 프로덕션', title: '가상 광고 후반작업', items: [{ name: '색보정', qty: 1, price: 1500000 }, { name: 'DI 마스터링', qty: 2, price: 250000 }], note: '유효기간: 견적일로부터 30일' };
+      document.querySelector('#printArea').innerHTML = window.Quote.html(q, biz);
+    });
+    const r = await win.evaluate(() => window.gz.call('quote:pdf', ['견적서_하늘 프로덕션/가상?']));
+    assert.equal(r.ok, path.join(pdfDir, '견적서_하늘 프로덕션 가상.pdf')); // 파일 이름에 못 쓰는 글자는 빈칸으로
+    const pdf = fs.readFileSync(r.ok);
+    assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    if (process.platform === 'linux' && fs.existsSync('/usr/bin/pdfinfo')) {
+      const { execFileSync } = require('child_process');
+      const info = execFileSync('pdfinfo', [r.ok]).toString();
+      assert.match(info, /Pages:\s+1\n/);
+      assert.match(info, /Page size:\s+59[45]\.\d+ x 841\.\d+ pts \(A4\)/);
+      const text = execFileSync('pdftotext', ['-layout', r.ok, '-']).toString();
+      assert.match(text, /견 적 서/);
+      assert.match(text, /일금 이백이십만원정/);
+      assert.match(text, /DI 마스터링/);
+      assert.doesNotMatch(text, /OAuth|G-Account/); // 앱 화면은 들어가지 않음
+      if (process.env.SHOTS) execFileSync('pdftoppm', ['-png', '-r', '110', '-singlefile', r.ok, path.join(process.env.SHOTS, '43-quote-pdf')]);
+    }
+  } finally {
+    await app.close();
+    fs.rmSync(userData, { recursive: true, force: true });
+    if (!process.env.KEEP_PDF) fs.rmSync(pdfDir, { recursive: true, force: true }); else console.log("PDF", pdfDir);
+  }
+});

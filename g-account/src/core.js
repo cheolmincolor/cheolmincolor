@@ -389,7 +389,65 @@ function yearBlockRequests(o) {
   return { requests: reqs, rows: last - start + 1 };
 }
 
+// ---------- 사업자 정보 (시트 「사업자정보」 탭) ----------
+// A열 항목 이름, B열 내용. 앱은 A열 이름으로 찾아 읽으므로 사람이 순서를 바꿔도 됩니다.
+const BIZ_SHEET_TITLE = '사업자정보';
+const BIZ_FIELDS = [
+  ['name', '상호'], ['owner', '대표자'], ['regNo', '사업자등록번호'], ['address', '사업장 주소'],
+  ['bizType', '업태'], ['bizItem', '종목'], ['phone', '전화'], ['email', '이메일'],
+  ['account', '입금 계좌'], ['quoteNote', '견적서 안내 문구'], ['stamp', '직인 이미지'],
+];
+const STAMP_MAX = 49000; // 셀 한 칸에 50,000자까지 들어갑니다.
+
+function emptyBiz() {
+  const b = {};
+  for (const [k] of BIZ_FIELDS) b[k] = '';
+  return b;
+}
+
+/** 탭의 값(A1:B…)을 { name, owner, … } 로 바꿉니다. */
+function parseBiz(values) {
+  const b = emptyBiz();
+  const byLabel = new Map(BIZ_FIELDS.map(([k, l]) => [l, k]));
+  for (const r of values || []) {
+    const k = byLabel.get(String(r[0] == null ? '' : r[0]).trim());
+    if (k && !b[k]) b[k] = String(r[1] == null ? '' : r[1]).trim();
+  }
+  return b;
+}
+
+/** 사업자등록번호: 숫자 10자리를 000-00-00000 으로. 비우면 ''. */
+function formatRegNo(s) {
+  const d = String(s || '').replace(/[^\d]/g, '');
+  if (!d) return '';
+  if (d.length !== 10) throw new UserError('사업자등록번호는 숫자 10자리입니다 (예: 123-45-67890).');
+  return `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}`;
+}
+
+function cleanBiz(input) {
+  const b = emptyBiz();
+  for (const [k] of BIZ_FIELDS) {
+    const v = input && input[k];
+    b[k] = typeof v === 'string' ? (k === 'quoteNote' ? v.trim() : v.replace(/\s+/g, ' ').trim()) : '';
+  }
+  if (!b.name) throw new UserError('상호를 입력해 주세요.');
+  b.regNo = formatRegNo(b.regNo);
+  if (b.stamp && !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(b.stamp)) throw new UserError('직인 이미지 형식이 올바르지 않습니다. PNG 또는 JPG 파일을 다시 골라 주세요.');
+  if (b.stamp.length > STAMP_MAX) throw new UserError('직인 이미지가 너무 큽니다. 더 작은 파일을 골라 주세요.');
+  return b;
+}
+
+/** 탭 전체(머리줄 + 항목)를 다시 씁니다. 줄이 줄어든 경우에 대비해 그 아래 몇 줄은 비웁니다. */
+function bizRequests(sheetId, biz) {
+  const cell = (v) => ({ userEnteredValue: { stringValue: v } });
+  const rows = [{ values: [cell('항목'), cell('내용')] }];
+  for (const [k, l] of BIZ_FIELDS) rows.push({ values: [cell(l), cell(biz[k] || '')] });
+  for (let i = 0; i < 5; i++) rows.push({ values: [cell(''), cell('')] });
+  return [{ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows, fields: 'userEnteredValue' } }];
+}
+
 module.exports = {
+  BIZ_SHEET_TITLE, BIZ_FIELDS, STAMP_MAX, emptyBiz, parseBiz, formatRegNo, cleanBiz, bizRequests,
   VAT_SHEET_TITLE, VAT_BASIS_CELL, VAT_INCLUDED, VAT_EXCLUDED, vatOf, vatQuarters,
   CHECKS, checkLedger, yearBlockRequests, MONTH_ROWS,
   SHEET_TITLE, INPUT_COLS, FIELDS, UserError,

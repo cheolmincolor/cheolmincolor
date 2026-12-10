@@ -6,6 +6,7 @@ const { execFile, spawn } = require('child_process');
 const { Store } = require('./src/store');
 const { Service } = require('./src/service');
 const { Updater } = require('./src/updater');
+const { UserError } = require('./src/core');
 
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 
@@ -86,6 +87,8 @@ function start() {
       return fs.readFileSync(r.filePaths[0], 'utf8');
     },
     log: (e) => console.error(e),
+    savePdf: (name) => saveQuotePdf(name),
+    print: () => printQuote(),
   });
   ipcMain.handle('gz:call', (_e, name, args) => service.run(String(name), args));
   buildMenu();
@@ -244,6 +247,42 @@ function createWindow(opts = {}) {
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
+}
+
+// ---------- 견적서: 화면이 인쇄용 영역(#printArea)에 그려 둔 한 장을 PDF·인쇄로 ----------
+const PDF_OPTIONS = { pageSize: 'A4', printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true };
+
+async function saveQuotePdf(name) {
+  if (!win) return null;
+  // 테스트: 저장 창 없이 이 폴더에 저장하고 열지 않습니다(개발 실행에서만).
+  const testDir = !app.isPackaged && process.env.GZ_PDF_DIR;
+  let file;
+  if (testDir) file = path.join(testDir, name);
+  else {
+    const r = await dialog.showSaveDialog(win, {
+      title: '견적서 PDF 저장',
+      buttonLabel: '저장',
+      defaultPath: path.join(app.getPath('documents'), name),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    file = r.filePath;
+  }
+  const data = await win.webContents.printToPDF(PDF_OPTIONS);
+  fs.writeFileSync(file, data);
+  if (!testDir) shell.openPath(file); // 바로 열어 확인할 수 있게
+  return file;
+}
+
+function printQuote() {
+  if (!win) return Promise.resolve(false);
+  return new Promise((resolve, reject) => {
+    win.webContents.print({ silent: false, printBackground: true, pageSize: 'A4', margins: { marginType: 'none' } }, (ok, reason) => {
+      if (ok) resolve(true);
+      else if (!reason || /cancel/i.test(reason)) resolve(false); // 인쇄 창에서 취소
+      else reject(new UserError('인쇄하지 못했습니다 (' + reason + '). 프린터 연결을 확인하거나 「PDF로 저장」을 써 주세요.'));
+    });
+  });
 }
 
 function send(action) {
