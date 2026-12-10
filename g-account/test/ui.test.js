@@ -657,17 +657,20 @@ test('화면', async (t) => {
     // 2) 저장하면 시트 「사업자정보」 탭이 생기고 견적서 창이 이어서 열림
     await page.waitForSelector('.sheet.wide');
     assert.deepEqual(google.biz[3], ['사업자등록번호', '123-45-67890']);
-    assert.match(google.biz[11][1], /^data:image\/png;base64,/);
-    assert.ok(google.biz[11][1].length <= 49000);
+    assert.match(google.biz[12][1], /^data:image\/png;base64,/);
+    assert.ok(google.biz[12][1].length <= 49000);
     const prev = page.locator('#qPrev .qdoc');
     let text = await prev.innerText();
     assert.match(text, /견 적 서/);
     assert.match(text, /하늘 프로덕션\s*귀하/);
     assert.match(text, /123-45-67890/);
-    assert.match(text, /합계 금액\s*\(부가세 포함\)\s*일금 이백이십만원정\s*₩2,200,000/);
-    assert.match(text, /공급가액 \(부가세 별도\)\s*2,000,000\s*부가세 \(10%\)\s*200,000\s*합계 \(부가세 포함\)\s*2,200,000/);
-    assert.match(text, /단가·금액은 부가세 별도이며, 부가세\(10%\)를 더해 청구합니다/);
-    assert.match(text, /입금 계좌: 가상은행/);
+    assert.match(text, /합계금액 : 일금 이백이십만 원정 \(₩ 2,200,000\) \(부가세포함\)/);
+    assert.match(text, /순번\s+품목명\s+규격\s+수량\s+단가\s+공급가액\s+세액\s+비고/);
+    assert.match(text, /1\s+26년 10월 작업 2\s+1\s+2,000,000\s+2,000,000\s+200,000/);
+    assert.match(text, /-이하여백-/);
+    assert.match(text, /합계\s+2,000,000\s+200,000/);
+    assert.match(text, /납기일자\s+2026년 10월 9일/);
+    assert.match(text, /비 고\s+[^]*입금 계좌: 가상은행/);
     assert.equal(await page.locator('#qPrev .qstamp').count(), 1);
     assert.equal(await page.inputValue('#qNo'), '20261117-' + row);
     // 미리보기는 칸 너비에 맞게 줄어 보임
@@ -685,8 +688,14 @@ test('화면', async (t) => {
     assert.equal(await page.locator('.qline').nth(1).locator('.qp').inputValue(), '250,000');
     assert.equal(await page.locator('#qSum').innerText(), '공급가 2,000,000원 · 부가세 200,000원 · 합계 2,200,000원');
     text = await prev.innerText();
-    assert.match(text, /1\s+색보정\s+1\s+1,500,000\s+1,500,000/);
-    assert.match(text, /2\s+DI 마스터링\s+2\s+250,000\s+500,000/);
+    await page.locator('.qline').nth(1).locator('.qs').fill('4K');
+    await page.fill('#qPlace', '하늘 프로덕션 사무실');
+    await page.fill('#qPay', '납품 후 현금');
+    text = await prev.innerText();
+    assert.match(text, /1\s+색보정\s+1\s+1,500,000\s+1,500,000\s+150,000/);
+    assert.match(text, /2\s+DI 마스터링\s+4K\s+2\s+250,000\s+500,000\s+50,000/);
+    assert.match(text, /납품장소\s+하늘 프로덕션 사무실/);
+    assert.match(text, /결제조건\s+납품 후 현금/);
     await shot('41-quote');
     await page.setViewportSize({ width: 500, height: 860 }); // 좁은 창: 미리보기가 아래로
     assert.ok((await page.locator('#qPrev').boundingBox()).y > (await page.locator('#qNote').boundingBox()).y);
@@ -726,7 +735,7 @@ test('화면', async (t) => {
     await page.click('[data-a=clearStamp]');
     await page.click('[data-a=save]');
     await done(page);
-    assert.equal(google.biz[11][1], '');
+    assert.equal(google.biz[12][1], '');
     assert.deepEqual(errors, []);
     await close();
   });
@@ -744,7 +753,7 @@ test('화면', async (t) => {
     };
     await openQuote();
     // 견적서에는 「건명」 대신 「내용」
-    assert.match(await page.locator('#qPrev .qdoc').innerText(), /내용 26년 10월 작업 2/);
+    assert.match(await page.locator('#qPrev .qdoc').innerText(), /내 용 : 26년 10월 작업 2/);
     assert.doesNotMatch(await page.locator('.sheet').innerText(), /건명/);
 
     await page.click('[data-a=mail]');
@@ -753,8 +762,8 @@ test('화면', async (t) => {
     assert.equal(await page.inputValue('#mSubj'), '[예시 스튜디오] 26년 10월 작업 2 견적서');
     const body = await page.inputValue('#mBody');
     assert.match(body, /^안녕하세요\. 예시 스튜디오입니다\./);
-    assert.match(body, /견적 금액: 2,000,000원 \(부가세 별도\)\n부가세\(10%\): 200,000원\n합계 금액: 2,200,000원 \(부가세 포함\)/);
-    assert.match(body, /예시 스튜디오 홍길동\n02-000-0000$/);
+    assert.doesNotMatch(body, /\d원|부가세/); // 금액은 메일에 적지 않음(첨부 견적서에)
+    assert.match(body, /감사합니다\.\n\n예시 스튜디오\n담당자 홍길동$/);
     await page.waitForSelector('#mGrant:not([hidden])'); // 아직 Gmail 권한 없음
     assert.equal(await page.evaluate(() => document.activeElement.id), 'mTo');
 

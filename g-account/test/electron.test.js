@@ -91,8 +91,8 @@ test('Electron 앱: 견적서를 실제 PDF로 저장 (A4 한 장, 견적서만)
       assert.match(info, /Page size:\s+59[45]\.\d+ x 841\.\d+ pts \(A4\)/);
       const text = execFileSync('pdftotext', ['-layout', r.ok, '-']).toString();
       assert.match(text, /견 적 서/);
-      assert.match(text, /합계 금액 \(부가세 포함\)\s+일금 이백이십만원정\s+₩2,200,000/);
-      assert.match(text, /공급가액 \(부가세 별도\)\s+2,000,000/);
+      assert.match(text, /합계금액\s*:\s*일금 이백이십만 원정 \(₩ 2,200,000\) \(부가세포함\)/);
+      assert.match(text, /합계\s+2,000,000\s+200,000/);
       assert.match(text, /DI 마스터링/);
       assert.doesNotMatch(text, /OAuth|G-Account/); // 앱 화면은 들어가지 않음
       if (process.env.SHOTS) execFileSync('pdftoppm', ['-png', '-r', '110', '-singlefile', r.ok, path.join(process.env.SHOTS, '43-quote-pdf')]);

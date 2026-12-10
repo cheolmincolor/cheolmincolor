@@ -40,52 +40,76 @@ function longDate(iso) {
   return m ? Number(m[1]) + '년 ' + Number(m[2]) + '월 ' + Number(m[3]) + '일' : esc(iso);
 }
 
-var MIN_ROWS = 8;
+var ROWS = 18; // 품목 표의 줄 수(빈 줄 포함). A4 한 장에 맞춤
+
+/** 줄마다 세액(10%, 원 미만 버림). 줄 세액의 합이 합계 세액과 같도록 차이는 금액이 가장 큰 줄에 붙입니다. */
+function lineVats(amounts, vat) {
+  var v = amounts.map(function (a) { return Math.floor(a / 10); });
+  var sum = v.reduce(function (x, y) { return x + y; }, 0);
+  if (v.length && sum !== vat) {
+    var big = 0;
+    amounts.forEach(function (a, i) { if (a > amounts[big]) big = i; });
+    v[big] += vat - sum;
+  }
+  return v;
+}
 
 /**
  * 인쇄용 견적서 한 장.
- * q: { no, date, to, title, items: [{ name, qty, price }], note }
+ * q: { no, date, to, title, items: [{ name, spec, qty, price }], due, place, valid, pay, note }
  * biz: 사업자 정보 (src/core.js BIZ_FIELDS)
  */
 function html(q, biz, ledger) {
   biz = biz || {};
   var t = totals(q.items, ledger);
   var rows = (q.items || []).filter(function (it) { return String(it.name || '').trim() || int(it.price); });
+  var amts = rows.map(function (it) { return Math.round(int(it.qty) * int(it.price)); });
+  var vats = lineVats(amts, t.vat);
   var body = rows.map(function (it, i) {
-    var amt = Math.round(int(it.qty) * int(it.price));
-    return '<tr><td class="c">' + (i + 1) + '</td><td class="l">' + esc(it.name) + '</td><td>' + won(int(it.qty)) + '</td><td>' + won(int(it.price)) + '</td><td>' + won(amt) + '</td></tr>';
+    return '<tr><td class="c">' + (i + 1) + '</td><td class="l">' + esc(it.name) + '</td><td class="c">' + esc(it.spec) + '</td><td>' + won(int(it.qty)) + '</td>' +
+      '<td>' + won(int(it.price)) + '</td><td>' + won(amts[i]) + '</td><td>' + won(vats[i]) + '</td><td></td></tr>';
   });
-  for (var k = rows.length; k < MIN_ROWS; k++) body.push('<tr class="blank"><td></td><td></td><td></td><td></td><td></td></tr>');
-  var line = function (label, value, extra) { return '<tr><th>' + label + '</th><td' + (extra || '') + '>' + value + '</td></tr>'; };
+  var blank = '<td></td><td></td><td></td><td></td><td></td><td></td><td></td>';
+  if (rows.length < ROWS) body.push('<tr class="blank"><td></td><td class="l qend">-이하여백-</td>' + blank.slice(9) + '</tr>');
+  while (body.length < ROWS) body.push('<tr class="blank"><td></td>' + blank + '</tr>');
   var note = [q.note, biz.account ? '입금 계좌: ' + biz.account : ''].filter(function (s) { return String(s || '').trim(); }).join('\n');
+  var spread = function (s) { return esc(s).split('').join(' '); }; // 상 호, 주 소 처럼 띄어 씀
+  var cellPair = function (l1, v1, l2, v2) {
+    return '<th>' + l1 + '</th><td>' + v1 + '</td><th class="qk2">' + l2 + '</th><td>' + v2 + '</td>';
+  };
   return '<article class="qdoc">' +
-    '<h1>견 적 서</h1>' +
-    '<div class="qmeta"><span>견적번호 ' + esc(q.no) + '</span><span>견적일 ' + longDate(q.date) + '</span></div>' +
-    '<div class="qtop">' +
-      '<div class="qto"><p class="qname">' + esc(q.to) + ' <small>귀하</small></p>' +
-        (q.title ? '<p><b>내용</b> ' + esc(q.title) + '</p>' : '') +
-        '<p class="qsay">아래와 같이 견적합니다.</p></div>' +
-      '<table class="qfrom"><caption>공급자</caption>' +
-        line('등록번호', esc(biz.regNo)) +
-        line('상호', esc(biz.name)) +
-        line('대표자', esc(biz.owner) + ' <span class="qin">(인)' +
-          (biz.stamp ? '<img class="qstamp" alt="" src="' + esc(biz.stamp) + '">' : '') + '</span>') +
-        line('주소', esc(biz.address)) +
-        line('업태 · 종목', esc([biz.bizType, biz.bizItem].filter(Boolean).join(' · '))) +
-        line('연락처', esc([biz.phone, biz.email].filter(Boolean).join(' · '))) +
-      '</table>' +
-    '</div>' +
-    '<div class="qsum"><span>합계 금액 <small>(부가세 포함)</small></span><b>일금 ' + koreanAmount(t.total) + '원정</b><span class="qnum">₩' + won(t.total) + '</span></div>' +
-    '<table class="qitems"><thead><tr><th class="c">No</th><th class="l">품목</th><th>수량</th><th>단가</th><th>금액</th></tr></thead>' +
+    '<h1><span>견 적 서</span></h1>' +
+    '<div class="qno">NO : ' + esc(q.no) + '</div>' +
+    '<div class="qframe"><table class="qhd">' +
+      '<colgroup><col class="qcl"><col class="qcv"><col class="qck"><col><col class="qck2"><col class="qcv2"></colgroup>' +
+      '<tr><td class="qto" rowspan="5">' +
+          '<p class="qname"><span>' + esc(q.to) + '</span> 귀하</p>' +
+          '<p>견적일자 : ' + longDate(q.date) + '</p>' +
+          '<p>' + spread('내용') + ' : ' + esc(q.title) + '</p>' +
+          '<p class="qsay">견적요청에 감사드리며 아래와 같이 견적합니다.</p></td>' +
+        '<th class="qv" rowspan="5">공<br>급<br>자</th>' +
+        '<th>등록번호</th><td colspan="3">' + esc(biz.regNo) + '</td></tr>' +
+      '<tr>' + cellPair(spread('상호'), esc(biz.name), '성 명', esc(biz.owner) + ' <span class="qin">(인)' +
+          (biz.stamp ? '<img class="qstamp" alt="" src="' + esc(biz.stamp) + '">' : '') + '</span>') + '</tr>' +
+      '<tr><th>' + spread('주소') + '</th><td colspan="3">' + esc(biz.address) + '</td></tr>' +
+      '<tr>' + cellPair(spread('업태'), esc(biz.bizType), spread('종목'), esc(biz.bizItem)) + '</tr>' +
+      '<tr>' + (biz.fax || !biz.email ? cellPair('전화번호', esc(biz.phone), '팩스번호', esc(biz.fax)) : cellPair('전화번호', esc(biz.phone), '이메일', esc(biz.email))) + '</tr>' +
+      '<tr class="qsum"><td colspan="6">합계금액 : 일금 ' + koreanAmount(t.total) + ' 원정 (₩ ' + won(t.total) + ') (부가세포함)</td></tr>' +
+    '</table></div>' +
+    '<div class="qframe"><table class="qitems">' +
+      '<colgroup><col class="qc1"><col><col class="qc3"><col class="qc4"><col class="qc5"><col class="qc6"><col class="qc7"><col class="qc8"></colgroup>' +
+      '<thead><tr><th>순번</th><th>품목명</th><th>규격</th><th>수량</th><th>단가</th><th>공급가액</th><th>세액</th><th>비고</th></tr></thead>' +
       '<tbody>' + body.join('') + '</tbody>' +
-      '<tfoot><tr><th colspan="4">공급가액 (부가세 별도)</th><td>' + won(t.supply) + '</td></tr>' +
-      '<tr><th colspan="4">부가세 (10%)</th><td>' + won(t.vat) + '</td></tr>' +
-      '<tr class="qtotal"><th colspan="4">합계 (부가세 포함)</th><td>' + won(t.total) + '</td></tr></tfoot></table>' +
-    '<p class="qvat">※ 단가·금액은 부가세 별도이며, 부가세(10%)를 더해 청구합니다.</p>' +
-    (note ? '<div class="qnote"><b>안내</b><p>' + esc(note) + '</p></div>' : '') +
+      '<tfoot><tr><th colspan="3">합계</th><td colspan="2"></td><td>' + won(t.supply) + '</td><td>' + won(t.vat) + '</td><td></td></tr></tfoot></table></div>' +
+    '<div class="qframe"><table class="qbot">' +
+      '<colgroup><col class="qck"><col><col class="qck"><col></colgroup>' +
+      '<tr>' + cellPair('납기일자', longDate(q.due), '납품장소', esc(q.place)) + '</tr>' +
+      '<tr>' + cellPair('유효일자', esc(q.valid), '결제조건', esc(q.pay)) + '</tr>' +
+      '<tr class="qnote"><th>' + spread('비고') + '</th><td colspan="3">' + esc(note) + '</td></tr>' +
+    '</table></div>' +
   '</article>';
 }
 
-var api = { koreanAmount: koreanAmount, totals: totals, html: html, int: int };
+var api = { koreanAmount: koreanAmount, totals: totals, lineVats: lineVats, html: html, int: int };
 if (typeof module === 'object' && module.exports) module.exports = api; else root.Quote = api;
 })(this);

@@ -859,7 +859,7 @@ function showForm(j) {
 
 // ---------- 사업자 정보 ----------
 var BIZ_INPUTS = [['name', '상호 (필수)'], ['owner', '대표자'], ['regNo', '사업자등록번호'], ['address', '사업장 주소'],
-  ['bizType', '업태'], ['bizItem', '종목'], ['phone', '전화'], ['email', '이메일'], ['account', '입금 계좌 (견적서 안내에 붙습니다)']];
+  ['bizType', '업태'], ['bizItem', '종목'], ['phone', '전화'], ['fax', '팩스'], ['email', '이메일'], ['account', '입금 계좌 (견적서 비고에 붙습니다)']];
 var STAMP_MAX = 49000; // src/core.js 와 같음(시트 셀 한 칸의 한도)
 
 /** 직인 이미지를 작게 줄여 data URL 로. 셀 한 칸에 들어가도록 크기를 줄여 가며 맞춥니다. */
@@ -899,9 +899,10 @@ function showBiz(after) {
     '<div class="row">' + field('owner', '대표자') + field('regNo', '사업자등록번호', ' inputmode="numeric" placeholder="123-45-67890"') + '</div>' +
     field('address', '사업장 주소') +
     '<div class="row">' + field('bizType', '업태', ' placeholder="예: 서비스"') + field('bizItem', '종목', ' placeholder="예: 영상 후반작업"') + '</div>' +
-    '<div class="row">' + field('phone', '전화', ' inputmode="tel"') + field('email', '이메일', ' inputmode="email"') + '</div>' +
-    field('account', BIZ_INPUTS[8][1], ' placeholder="예: ○○은행 000-000000-00 (예금주)"') +
-    '<label class="f">견적서 안내 문구<textarea id="b_quoteNote" placeholder="예: 유효기간 견적일로부터 30일">' + esc(b.quoteNote || '') + '</textarea></label>' +
+    '<div class="row">' + field('phone', '전화', ' inputmode="tel"') + field('fax', '팩스 (선택)', ' inputmode="tel"') + '</div>' +
+    field('email', '이메일', ' inputmode="email"') +
+    field('account', BIZ_INPUTS[9][1], ' placeholder="예: ○○은행 000-000000-00 (예금주)"') +
+    '<label class="f">견적서 비고 기본 문구<textarea id="b_quoteNote" placeholder="예: 작업 범위 변경 시 금액이 달라질 수 있습니다">' + esc(b.quoteNote || '') + '</textarea></label>' +
     '<div class="f stamp-f"><span>직인 이미지 (PNG·JPG, 흰 바탕이나 투명 바탕)</span><div class="stamp-row"><div class="stamp-box" id="stampBox"></div>' +
       '<div class="btns"><button class="btn" type="button" data-a="pickStamp">이미지 고르기</button><button class="btn" type="button" data-a="clearStamp">지우기</button></div></div>' +
       '<input type="file" id="stampFile" accept="image/png,image/jpeg" hidden></div>' +
@@ -955,10 +956,11 @@ function showQuote(j) {
     return;
   }
   var ledger = typeof j.amount === 'number' && j.amount > 0 ? vatOf(j.amount) : null;
-  var lines = [{ name: j.title, qty: 1, price: ledger ? ledger.supply : '' }];
+  var lines = [{ name: j.title, spec: '', qty: 1, price: ledger ? ledger.supply : '' }];
   var line = function (it, i) {
     return '<div class="qline" data-i="' + i + '">' +
-      '<input class="qn" aria-label="품목" placeholder="품목" value="' + esc(it.name) + '">' +
+      '<input class="qn" aria-label="품목명" placeholder="품목명" value="' + esc(it.name) + '">' +
+      '<input class="qs" aria-label="규격" placeholder="규격" value="' + esc(it.spec) + '">' +
       '<input class="qq" aria-label="수량" inputmode="numeric" value="' + esc(it.qty) + '">' +
       '<input class="qp money" aria-label="단가" inputmode="numeric" placeholder="단가" value="' + (it.price === '' ? '' : won(it.price)) + '">' +
       '<button class="btn qx" type="button" data-a="delLine" aria-label="항목 지우기" title="항목 지우기">✕</button></div>';
@@ -969,11 +971,15 @@ function showQuote(j) {
         '<label class="f">견적번호<input id="qNo" value="' + esc(S.today.replace(/-/g, '') + '-' + j.row) + '" autocomplete="off"></label></div>' +
       '<label class="f">받는 곳 (귀하)<input id="qTo" value="' + esc(j.client) + '" autocomplete="off"></label>' +
       '<label class="f">내용<input id="qTitle" value="' + esc(j.title) + '" autocomplete="off"></label>' +
-      '<div class="qhead"><span>품목</span><span>수량</span><span>단가 (부가세 별도)</span><span></span></div>' +
+      '<div class="qhead"><span>품목명</span><span>규격</span><span>수량</span><span>단가 (부가세 별도)</span><span></span></div>' +
       '<div id="qLines">' + lines.map(line).join('') + '</div>' +
       '<div class="btns"><button class="btn" type="button" data-a="addLine">+ 항목 추가</button></div>' +
       '<p class="note" id="qSum"></p>' +
-      '<label class="f">안내 문구<textarea id="qNote">' + esc(S.biz.quoteNote || '') + '</textarea></label>' +
+      '<div class="row"><label class="f">납기일자<input type="date" id="qDue" value="' + (isIso(j.date) ? j.date : '') + '"></label>' +
+        '<label class="f">납품장소<input id="qPlace" autocomplete="off"></label></div>' +
+      '<div class="row"><label class="f">유효일자<input id="qValid" autocomplete="off" placeholder="예: 견적일로부터 30일"></label>' +
+        '<label class="f">결제조건<input id="qPay" autocomplete="off" placeholder="예: 납품 후 현금"></label></div>' +
+      '<label class="f">비고 (입금 계좌는 자동으로 붙습니다)<textarea id="qNote">' + esc(S.biz.quoteNote || '') + '</textarea></label>' +
     '</div><div class="qmail" hidden>' +
       '<div class="mgrant" id="mGrant" hidden><p class="confirm-note">Gmail로 보내려면 권한이 한 번 필요합니다. 버튼을 누르면 브라우저에서 구글 로그인이 열립니다. 「Gmail로 이메일 보내기」를 허용해 주세요.</p>' +
         '<div class="btns"><button class="btn pri" type="button" data-a="grant">Gmail 권한 허용</button></div><p class="note" id="mGrantNote"></p></div>' +
@@ -989,9 +995,10 @@ function showQuote(j) {
 
   var read = function () {
     var items = Array.prototype.map.call(el.querySelectorAll('.qline'), function (r) {
-      return { name: $('.qn', r).value.trim(), qty: Quote.int($('.qq', r).value), price: Quote.int($('.qp', r).value) };
+      return { name: $('.qn', r).value.trim(), spec: $('.qs', r).value.trim(), qty: Quote.int($('.qq', r).value), price: Quote.int($('.qp', r).value) };
     });
-    return { date: $('#qDate', el).value, no: $('#qNo', el).value.trim(), to: $('#qTo', el).value.trim(), title: $('#qTitle', el).value.trim(), items: items, note: $('#qNote', el).value };
+    return { date: $('#qDate', el).value, no: $('#qNo', el).value.trim(), to: $('#qTo', el).value.trim(), title: $('#qTitle', el).value.trim(), items: items,
+      due: $('#qDue', el).value, place: $('#qPlace', el).value.trim(), valid: $('#qValid', el).value.trim(), pay: $('#qPay', el).value.trim(), note: $('#qNote', el).value };
   };
   var draw = function () {
     var q = read(), t = Quote.totals(q.items, ledger);
@@ -1048,14 +1055,14 @@ function showQuote(j) {
     if (a === 'close') requestClose();
     if (a === 'addLine') {
       var box = $('#qLines', el), n = box.children.length;
-      box.insertAdjacentHTML('beforeend', line({ name: '', qty: 1, price: '' }, n));
+      box.insertAdjacentHTML('beforeend', line({ name: '', spec: '', qty: 1, price: '' }, n));
       sheetDirty = true; draw();
       $('.qline:last-child .qn', box).focus();
     }
     if (a === 'delLine') {
       var rows = el.querySelectorAll('.qline');
       if (rows.length > 1) e.target.closest('.qline').remove();
-      else { $('.qn', rows[0]).value = ''; $('.qp', rows[0]).value = ''; $('.qq', rows[0]).value = 1; }
+      else { $('.qn', rows[0]).value = ''; $('.qs', rows[0]).value = ''; $('.qp', rows[0]).value = ''; $('.qq', rows[0]).value = 1; }
       sheetDirty = true; draw();
     }
     if (a === 'pdf' || a === 'print') out(a);
@@ -1084,15 +1091,14 @@ function showQuote(j) {
     $('.err', el).textContent = '';
     el.querySelector('h3').textContent = on ? '견적서 메일 보내기' : '견적서';
     if (!on) return;
-    var q = read(), t = Quote.totals(q.items, ledger), b = S.biz;
+    var q = read(), b = S.biz;
     if (!filled) {
       filled = true;
       $('#mTo', el).value = (S.mails || {})[j.client] || (S.mails || {})[q.to] || '';
       $('#mSubj', el).value = '[' + b.name + '] ' + (q.title ? q.title + ' ' : '') + '견적서';
       $('#mBody', el).value = '안녕하세요. ' + b.name + '입니다.\n\n' +
-        (q.title ? '「' + q.title + '」 ' : '') + '견적서를 보내 드립니다.\n첨부한 PDF를 확인해 주세요.\n\n' +
-        '견적 금액: ' + won(t.supply) + '원 (부가세 별도)\n부가세(10%): ' + won(t.vat) + '원\n합계 금액: ' + won(t.total) + '원 (부가세 포함)\n\n감사합니다.\n' +
-        [b.name + (b.owner ? ' ' + b.owner : ''), [b.phone, b.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+        (q.title ? '「' + q.title + '」 ' : '') + '견적서를 보내 드립니다.\n첨부한 PDF를 확인해 주세요.\n\n감사합니다.\n\n' +
+        b.name + (b.owner ? '\n담당자 ' + b.owner : '');
     }
     call('status').then(function (st) { $('#mGrant', el).hidden = !!st.canSendMail; showFrom(st); }).catch(function () {});
     ($('#mTo', el).value ? $('#mSubj', el) : $('#mTo', el)).focus();

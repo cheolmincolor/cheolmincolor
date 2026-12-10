@@ -394,7 +394,7 @@ function yearBlockRequests(o) {
 const BIZ_SHEET_TITLE = '사업자정보';
 const BIZ_FIELDS = [
   ['name', '상호'], ['owner', '대표자'], ['regNo', '사업자등록번호'], ['address', '사업장 주소'],
-  ['bizType', '업태'], ['bizItem', '종목'], ['phone', '전화'], ['email', '이메일'],
+  ['bizType', '업태'], ['bizItem', '종목'], ['phone', '전화'], ['fax', '팩스'], ['email', '이메일'],
   ['account', '입금 계좌'], ['quoteNote', '견적서 안내 문구'], ['stamp', '직인 이미지'],
 ];
 const STAMP_MAX = 49000; // 셀 한 칸에 50,000자까지 들어갑니다.
