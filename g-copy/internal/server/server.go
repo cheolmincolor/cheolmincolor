@@ -110,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/settings", s.handleSettingsGet)
 	api.HandleFunc("POST /api/settings", s.handleSettingsSet)
 	api.HandleFunc("POST /api/reveal", s.handleReveal)
+	api.HandleFunc("POST /api/eject", s.handleEject)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Only answer requests addressed to this machine by its loopback
@@ -200,6 +201,9 @@ type Volume struct {
 	Kind  string `json:"kind"` // "external", "system", "home"
 	Free  int64  `json:"free"`
 	Total int64  `json:"total"`
+	// Ejectable: an external disk or share mounted on its own, which the
+	// app can eject (see eject.go).
+	Ejectable bool `json:"ejectable"`
 }
 
 func (s *Server) volumes() []Volume {
@@ -226,6 +230,7 @@ func (s *Server) volumes() []Volume {
 		if free, total, err := engine.DiskUsage(v.Path); err == nil {
 			v.Free, v.Total = free, total
 		}
+		v.Ejectable = v.Kind == "external" && isMount(v.Path)
 		out = append(out, v)
 	}
 	rank := map[string]int{"external": 0, "system": 1, "home": 2}

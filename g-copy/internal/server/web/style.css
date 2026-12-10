@@ -122,8 +122,14 @@ main { max-width: 1120px; margin: 0 auto; padding: 18px 28px 48px; }
 .card .glyph .ico { width: 20px; height: 20px; }
 .card .name { font-size: 15px; font-weight: 620; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .path { grid-column: 2; color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.card .iconbtn { grid-row: 1 / span 2; grid-column: 3; }
-#app:not([data-mode="setup"]) .card .iconbtn { display: none; }
+.card .card-acts { grid-row: 1 / span 2; grid-column: 3; display: flex; gap: 2px; }
+#app:not([data-mode="setup"]) .card .iconbtn.remove { display: none; }
+#app[data-mode="running"] .card .iconbtn.eject, #app[data-mode="confirm"] .card .iconbtn.eject { display: none; }
+.card .iconbtn.eject { order: -1; }
+.card .iconbtn.eject[hidden] { display: none; }
+.card .iconbtn:disabled { opacity: .4; cursor: default; }
+.card.ejected { opacity: .55; }
+.banner[data-tone="wait"] > .ico { color: var(--muted); }
 .card .extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line-soft); font-size: 12.5px; color: var(--muted); }
 .card .extra:empty { display: none; }
 .card .extra .ok { color: var(--text); }
@@ -296,6 +302,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .vol .vname { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vol .vmeta { grid-column: 2; color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vol .meter { grid-column: 2; height: 3px; border-radius: 2px; background: #303030; margin-top: 5px; overflow: hidden; }
+#vol-list li { position: relative; }
+#vol-list li.has-eject .vol { padding-right: 36px; }
+.vol-eject { position: absolute; top: 8px; right: 4px; z-index: 1; }
 .vol .meter i { display: block; height: 100%; background: #777777; }
 .browser { display: flex; flex-direction: column; min-height: 0; padding: 12px 12px 0; gap: 8px; }
 .pathrow { display: flex; gap: 8px; }
@@ -507,3 +516,6 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
 .up-pct { width: 38px; flex: none; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #update-dlg .up-body { max-height: calc(100vh - 180px); }
 @media (max-width: 640px) { #update-dlg .dlg-foot .btn { flex: 1; } }
+
+.side-note { margin: 8px 8px 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.side-note[data-tone="bad"] { color: var(--text); font-weight: 600; }

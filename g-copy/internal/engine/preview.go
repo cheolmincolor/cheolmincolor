@@ -62,3 +62,6 @@ func VolumeKey(path string) string {
 	}
 	return "path:" + path
 }
+
+// IsNetwork reports whether path is on a network share (SMB, NFS, AFP, WebDAV).
+func IsNetwork(path string) bool { return isNetworkFS(path) }

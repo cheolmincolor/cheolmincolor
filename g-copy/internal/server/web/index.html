@@ -15,6 +15,7 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.2 12 4.5l8 6.7M6.2 9.8v9.7h11.6V9.8"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+  <symbol id="i-eject" viewBox="0 0 24 24"><path d="M12 5.5 5.5 13h13z"/><path d="M5.5 17.5h13"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 18.5v-13M6.5 11 12 5.5l5.5 5.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.4"/></symbol>
@@ -47,6 +48,12 @@
     <span class="sb-text" id="sb-text"></span>
     <button class="link" id="sb-view" type="button">View</button>
     <button class="iconbtn" id="sb-close" type="button" aria-label="Dismiss" hidden><svg class="ico"><use href="#i-x"/></svg></button>
+  </div>
+
+  <div class="banner" id="eject-banner" role="status" hidden>
+    <svg class="ico" aria-hidden="true"><use href="#i-eject"/></svg>
+    <span class="sb-text" id="eb-text"></span>
+    <button class="iconbtn" id="eb-close" type="button" aria-label="Dismiss"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
 
   <div class="stage" id="stage">
@@ -183,6 +190,7 @@
     <aside class="side">
       <h4>Disks</h4>
       <ul id="vol-list"></ul>
+      <p class="side-note" id="picker-eject" role="status" hidden></p>
       <h4 id="recent-head" hidden>Recent</h4>
       <ul id="recent-list"></ul>
     </aside>

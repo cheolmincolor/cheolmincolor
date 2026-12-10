@@ -212,13 +212,96 @@ function card(item, kind, index) {
     lead,
     h('span', { class: 'name', title: item.path }, baseName(item.path)),
     h('span', { class: 'path', title: item.path }, tailPath(item.path)),
-    h('button', {
-      class: 'iconbtn', type: 'button', 'aria-label': 'Remove ' + baseName(item.path),
-      onclick: () => { (kind === 'src' ? state.sources : state.dests).splice(index, 1); saveDests(); renderSetup(); },
-    }, icon('x')),
+    h('span', { class: 'card-acts' },
+      h('button', {
+        class: 'iconbtn remove', type: 'button', 'aria-label': 'Remove ' + baseName(item.path),
+        onclick: () => { (kind === 'src' ? state.sources : state.dests).splice(index, 1); saveDests(); renderSetup(); },
+      }, icon('x')),
+      item.ejectEl = h('button', { // shown before the X (see style.css)
+        class: 'iconbtn eject', type: 'button', hidden: true,
+        onclick: () => ejectDisk(item.path),
+      }, icon('eject'))),
     cap,
     extra,
   );
+}
+
+// ── ejecting a disk, so the next card can go in without the Finder ─────
+
+// diskOf: the ejectable disk that holds path, or null.
+function diskOf(path) {
+  let best = null;
+  for (const v of state.volumes) {
+    if (!v.ejectable) continue;
+    const root = v.path.replace(/\/+$/, '');
+    if ((path === root || path.startsWith(root + '/')) && (!best || root.length > best.path.length)) best = v;
+  }
+  return best;
+}
+
+// Show the eject button on each card whose disk can be ejected.
+function syncEject() {
+  for (const it of [...state.sources, ...state.dests]) {
+    if (!it.ejectEl) continue;
+    const v = it.ejected ? null : diskOf(it.path);
+    it.ejectEl.hidden = !v;
+    if (v) { it.ejectEl.title = 'Eject ' + v.name; it.ejectEl.setAttribute('aria-label', 'Eject ' + v.name); }
+  }
+}
+
+let volsAt = 0;
+async function refreshVolumes(force) {
+  if (!force && Date.now() - volsAt < 5000) return;
+  volsAt = Date.now();
+  try { state.volumes = (await api('/api/volumes')).volumes; } catch { return; }
+  syncEject();
+}
+
+let ejecting = false;
+async function ejectDisk(path) { // → { ejected, path } once it is out, else null
+  const v = diskOf(path);
+  if (!v || ejecting) return null;
+  let done = null;
+  ejecting = true;
+  for (const it of [...state.sources, ...state.dests]) if (it.ejectEl && diskOf(it.path) === v) it.ejectEl.disabled = true;
+  showEject('wait', 'Ejecting ' + v.name + '…');
+  try {
+    const r = await api('/api/eject', { path });
+    const gone = (it) => it.path === r.path || it.path.startsWith(r.path.replace(/\/+$/, '') + '/');
+    if (state.mode === 'setup') { // its folders cannot be used any more
+      const n = state.sources.length + state.dests.length;
+      state.sources = state.sources.filter((it) => !gone(it));
+      state.dests = state.dests.filter((it) => !gone(it));
+      if (state.sources.length + state.dests.length !== n) { saveDests(); renderSetup(); }
+    } else {
+      for (const it of [...state.sources, ...state.dests]) {
+        if (!gone(it)) continue;
+        it.ejected = true;
+        if (it.cardEl) it.cardEl.classList.add('ejected');
+        if (it.cardEl) it.cardEl.querySelector('.path').textContent = 'Ejected';
+      }
+    }
+    showEject('ok', r.ejected + ' was ejected. You can unplug it now.');
+    done = r;
+  } catch (e) {
+    showEject('bad', e.message || ('Could not eject ' + v.name + '.'));
+  } finally {
+    ejecting = false;
+    await refreshVolumes(true);
+    for (const it of [...state.sources, ...state.dests]) if (it.ejectEl) it.ejectEl.disabled = false;
+  }
+  return done;
+}
+
+function showEject(tone, text) {
+  const b = $('eject-banner');
+  b.dataset.tone = tone;
+  $('eb-text').textContent = text;
+  b.hidden = false;
+  const pn = $('picker-eject'); // the picker covers the banner
+  pn.dataset.tone = tone;
+  pn.textContent = text;
+  pn.hidden = !$('picker').open;
 }
 
 function saveDests() { store.set('dests', state.dests.map((d) => d.path)); }
@@ -226,6 +309,7 @@ function saveDests() { store.set('dests', state.dests.map((d) => d.path)); }
 function renderLanes() {
   $('src-list').replaceChildren(...state.sources.map((s, i) => card(s, 'src', i)));
   $('dst-list').replaceChildren(...state.dests.map((d, i) => card(d, 'dst', i)));
+  syncEject();
   drawFlow();
 }
 
@@ -297,6 +381,11 @@ function renderDestProgress(job) {
 
 function renderSetup() {
   flowState = []; // plain lines until something runs
+  if ([...state.sources, ...state.dests].some((x) => x.ejected)) { // ejected after the last backup
+    state.sources = state.sources.filter((x) => !x.ejected);
+    state.dests = state.dests.filter((x) => !x.ejected);
+    saveDests();
+  }
   renderLanes();
   const need = sourceNeed();
   for (const s of state.sources) {
@@ -753,6 +842,7 @@ async function poll() {
   }
   if (job.status === 'idle') state.detached = false;
   await loadQueue();
+  if (state.mode === 'setup' || state.mode === 'finished') refreshVolumes();
   if (state.mode === 'setup') $('btn-start').textContent = state.editing ? 'Save Changes' : otherRunning() ? 'Add to Queue' : 'Start Backup';
   if (state.editing && !(state.queue || []).some((x) => x.id === state.editing)) { // it started, or was removed elsewhere
     state.editing = null;
@@ -828,6 +918,7 @@ $('sb-view').addEventListener('click', () => {
   schedule(100);
 });
 
+$('eb-close').addEventListener('click', () => { $('eject-banner').hidden = true; });
 $('sb-close').addEventListener('click', async () => {
   const job = bannerJob;
   hideBanner();
@@ -1062,8 +1153,19 @@ const picker = { kind: 'src', path: '', free: null, volumes: [], typed: false };
 // background may replace what they typed.
 $('path-input').addEventListener('input', () => { picker.typed = true; });
 
-function volButton(name, meta, path, ico, used) {
-  return h('li', {}, h('button', {
+function volButton(name, meta, path, ico, used, ejectable) {
+  return h('li', { class: ejectable ? 'has-eject' : null }, ejectable ? h('button', {
+    class: 'iconbtn vol-eject', type: 'button', title: 'Eject ' + name, 'aria-label': 'Eject ' + name,
+    onclick: async () => {
+      const r = await ejectDisk(path);
+      picker.volumes = state.volumes;
+      renderSide();
+      if (r && (picker.path === r.path || picker.path.startsWith(r.path.replace(/\/+$/, '') + '/'))) { // it was showing that disk
+        const start = state.volumes.find((v) => v.kind === 'external' && v.path !== r.path) || state.volumes.find((v) => v.kind === 'home') || state.volumes[0];
+        if (start) browse(start.path);
+      }
+    },
+  }, icon('eject')) : null, h('button', {
     class: 'vol', type: 'button', title: path, 'aria-current': picker.path === path ? 'true' : null,
     onclick: () => browse(path),
   },
@@ -1081,6 +1183,7 @@ function renderSide() {
     v.path,
     v.kind === 'home' ? 'home' : 'disk',
     v.total > 0 ? Math.round((1 - v.free / v.total) * 100) : null,
+    v.ejectable,
   )));
   const recent = store.get('recent.' + picker.kind, []);
   $('recent-head').hidden = recent.length === 0;
@@ -1133,6 +1236,7 @@ async function browse(path) {
 }
 
 async function openPicker(kind) {
+  $('picker-eject').hidden = true;
   picker.kind = kind;
   picker.path = '';
   picker.typed = false;
@@ -1705,6 +1809,7 @@ async function refreshDests() {
   let job;
   try {
     state.volumes = (await api('/api/volumes')).volumes;
+    volsAt = Date.now();
     job = await api('/api/job');
   } catch { schedule(1500); return; }
   loadSchedules();

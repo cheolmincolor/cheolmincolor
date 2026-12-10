@@ -1,2 +1,1 @@
-- When a new version is found, an update window opens by itself once (not during a backup): current → new version, what changed, the download progress, and Later / Restart to Update.
-- "Check for Updates…" shows its result in the same window.
+- Eject a card or external disk without leaving the app: an eject button on its source or destination card (after the backup, or while setting up) and in the folder picker's disk list. A disk that a running or queued backup uses is not ejected, and the reason is shown.
