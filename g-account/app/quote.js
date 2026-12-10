@@ -75,12 +75,11 @@ function html(q, biz, ledger) {
         line('연락처', esc([biz.phone, biz.email].filter(Boolean).join(' · '))) +
       '</table>' +
     '</div>' +
-    '<div class="qsum"><span>합계 금액 <small>(부가세 포함)</small></span><b>일금 ' + koreanAmount(t.total) + '원정</b><span class="qnum">₩' + won(t.total) + '</span></div>' +
+    '<div class="qsum"><span>견적 금액 <small>(부가세 별도)</small></span><b>일금 ' + koreanAmount(t.supply) + '원정</b><span class="qnum">₩' + won(t.supply) + '</span></div>' +
     '<table class="qitems"><thead><tr><th class="c">No</th><th class="l">품목</th><th>수량</th><th>단가</th><th>금액</th></tr></thead>' +
       '<tbody>' + body.join('') + '</tbody>' +
-      '<tfoot><tr><th colspan="4">공급가액</th><td>' + won(t.supply) + '</td></tr>' +
-      '<tr><th colspan="4">부가세 (10%)</th><td>' + won(t.vat) + '</td></tr>' +
-      '<tr class="qtotal"><th colspan="4">합계</th><td>' + won(t.total) + '</td></tr></tfoot></table>' +
+      '<tfoot><tr class="qtotal"><th colspan="4">합계 (부가세 별도)</th><td>' + won(t.supply) + '</td></tr></tfoot></table>' +
+    '<p class="qvat">※ 위 금액은 부가세 별도입니다. 부가세(10%) ' + won(t.vat) + '원, 부가세 포함 ' + won(t.total) + '원</p>' +
     (note ? '<div class="qnote"><b>안내</b><p>' + esc(note) + '</p></div>' : '') +
   '</article>';
 }
