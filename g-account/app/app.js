@@ -1091,7 +1091,7 @@ function showQuote(j) {
       $('#mSubj', el).value = '[' + b.name + '] ' + (q.title ? q.title + ' ' : '') + '견적서';
       $('#mBody', el).value = '안녕하세요. ' + b.name + '입니다.\n\n' +
         (q.title ? '「' + q.title + '」 ' : '') + '견적서를 보내 드립니다.\n첨부한 PDF를 확인해 주세요.\n\n' +
-        '견적 금액: ' + won(t.supply) + '원 (부가세 별도)\n\n감사합니다.\n' +
+        '견적 금액: ' + won(t.supply) + '원 (부가세 별도)\n부가세(10%): ' + won(t.vat) + '원\n합계 금액: ' + won(t.total) + '원 (부가세 포함)\n\n감사합니다.\n' +
         [b.name + (b.owner ? ' ' + b.owner : ''), [b.phone, b.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
     }
     call('status').then(function (st) { $('#mGrant', el).hidden = !!st.canSendMail; showFrom(st); }).catch(function () {});

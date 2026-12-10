@@ -664,9 +664,9 @@ test('화면', async (t) => {
     assert.match(text, /견 적 서/);
     assert.match(text, /하늘 프로덕션\s*귀하/);
     assert.match(text, /123-45-67890/);
-    assert.match(text, /견적 금액\s*\(부가세 별도\)\s*일금 이백만원정\s*₩2,000,000/);
-    assert.match(text, /합계 \(부가세 별도\)\s*2,000,000/);
-    assert.match(text, /부가세 별도입니다\. 부가세\(10%\) 200,000원, 부가세 포함 2,200,000원/);
+    assert.match(text, /합계 금액\s*\(부가세 포함\)\s*일금 이백이십만원정\s*₩2,200,000/);
+    assert.match(text, /공급가액 \(부가세 별도\)\s*2,000,000\s*부가세 \(10%\)\s*200,000\s*합계 \(부가세 포함\)\s*2,200,000/);
+    assert.match(text, /단가·금액은 부가세 별도이며, 부가세\(10%\)를 더해 청구합니다/);
     assert.match(text, /입금 계좌: 가상은행/);
     assert.equal(await page.locator('#qPrev .qstamp').count(), 1);
     assert.equal(await page.inputValue('#qNo'), '20261117-' + row);
@@ -753,7 +753,7 @@ test('화면', async (t) => {
     assert.equal(await page.inputValue('#mSubj'), '[예시 스튜디오] 26년 10월 작업 2 견적서');
     const body = await page.inputValue('#mBody');
     assert.match(body, /^안녕하세요\. 예시 스튜디오입니다\./);
-    assert.match(body, /견적 금액: 2,000,000원 \(부가세 별도\)/);
+    assert.match(body, /견적 금액: 2,000,000원 \(부가세 별도\)\n부가세\(10%\): 200,000원\n합계 금액: 2,200,000원 \(부가세 포함\)/);
     assert.match(body, /예시 스튜디오 홍길동\n02-000-0000$/);
     await page.waitForSelector('#mGrant:not([hidden])'); // 아직 Gmail 권한 없음
     assert.equal(await page.evaluate(() => document.activeElement.id), 'mTo');
