@@ -730,6 +730,76 @@ test('화면', async (t) => {
     await close();
   });
 
+  await t.test('견적서 메일: 「이메일 보내기」 → 권한 허용 → 받는 사람·제목·본문 → 보내기 → 견적서 「완료」, 다음엔 주소 자동', async () => {
+    const { page, errors, shot, close, google, service } = await open(browser, { before: (g) => { g.biz = [['상호', '예시 스튜디오'], ['대표자', '홍길동'], ['전화', '02-000-0000']]; } });
+    service.o.makePdf = async () => Buffer.from(await page.evaluate(() => document.querySelector('#printArea').innerHTML));
+    const title = '26년 10월 작업 2';
+    const row = google.rowOf(title);
+    const openQuote = async () => {
+      await page.click('nav [data-tab=ledger]');
+      await page.fill('#q', title);
+      await page.locator('.item', { hasText: title }).click();
+      await page.click('[data-a=quote]');
+    };
+    await openQuote();
+    // 견적서에는 「건명」 대신 「내용」
+    assert.match(await page.locator('#qPrev .qdoc').innerText(), /내용 26년 10월 작업 2/);
+    assert.doesNotMatch(await page.locator('.sheet').innerText(), /건명/);
+
+    await page.click('[data-a=mail]');
+    assert.equal(await page.isVisible('.qform'), false);
+    assert.equal(await page.isVisible('#qPrev'), true); // 미리보기는 그대로
+    assert.equal(await page.inputValue('#mSubj'), '[예시 스튜디오] 26년 10월 작업 2 견적서');
+    const body = await page.inputValue('#mBody');
+    assert.match(body, /^안녕하세요\. 예시 스튜디오입니다\./);
+    assert.match(body, /합계 금액: 2,200,000원 \(부가세 포함\)/);
+    assert.match(body, /예시 스튜디오 홍길동\n02-000-0000$/);
+    await page.waitForSelector('#mGrant:not([hidden])'); // 아직 Gmail 권한 없음
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'mTo');
+
+    // 주소 없이 보내기 → 안내
+    await page.click('[data-a=send]');
+    assert.match(await page.locator('.sheet .err').innerText(), /받는 사람 메일 주소를 입력/);
+    // 권한 없이 보내기 → 서버가 안내하고 권한 버튼이 보임
+    await page.fill('#mTo', 'pd@example.com');
+    await page.click('[data-a=send]');
+    await page.waitForFunction(() => /Gmail 권한 허용/.test(document.querySelector('.sheet .err').textContent));
+    await shot('44-mail-grant');
+    await page.click('[data-a=grant]');
+    await page.waitForSelector('#mGrant[hidden]', { state: 'attached' });
+    assert.match(await page.locator('#mFrom').innerText(), /보내는 사람: owner@example.com/);
+    await page.fill('#mCc', 'boss@example.com');
+    await shot('45-mail');
+    await page.click('[data-a=send]');
+    await done(page);
+    assert.equal(google.sent.length, 1);
+    assert.match(google.sent[0], /^To: pd@example.com\r\nCc: boss@example.com\r\n/);
+    assert.equal(google.value(row, 7), '완료');
+    assert.match(await page.locator('.toast').innerText(), /견적서를 메일로 보냈습니다 \(pd@example.com\) · 장부 견적서 「완료」/);
+    assert.deepEqual(google.mails[1], ['하늘 프로덕션', 'pd@example.com']);
+
+    // 다음에는 주소가 채워져 있고 권한 안내도 없음. 「견적서 고치기」로 돌아가면 견적서 칸이 보임
+    await page.waitForFunction(() => document.querySelector('.toast') !== null);
+    await page.locator('.item', { hasText: title }).click();
+    await page.click('[data-a=quote]');
+    await page.click('[data-a=mail]');
+    assert.equal(await page.inputValue('#mTo'), 'pd@example.com');
+    await page.waitForFunction(() => document.querySelector('#mGrant').hidden);
+    await page.click('[data-a=back]');
+    assert.equal(await page.isVisible('.qform'), true);
+    assert.equal(await page.isVisible('[data-a=pdf]'), true);
+    assert.equal(await page.isVisible('[data-a=send]'), false);
+    // 견적서 칸이 비어 있는 채로 보내려 하면 견적서 칸으로 돌아가 알려 줌
+    await page.fill('#qTo', '');
+    await page.click('[data-a=mail]');
+    await page.click('[data-a=send]');
+    assert.equal(await page.isVisible('.qform'), true);
+    assert.match(await page.locator('.sheet .err').innerText(), /받는 곳을 입력/);
+    assert.equal(google.sent.length, 1);
+    assert.deepEqual(errors, []);
+    await close();
+  });
+
   await t.test('견적서 창도 GRAY ZONE 무채색 (문서는 흰 종이·검은 글자)', async () => {
     const { page, errors, close, google } = await open(browser, { before: (g) => { g.biz = [['상호', '예시 스튜디오'], ['대표자', '홍길동']]; } });
     assert.ok(google.biz);

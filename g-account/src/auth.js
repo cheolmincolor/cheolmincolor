@@ -16,6 +16,7 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const SCOPES = ['openid', 'email', SHEETS_SCOPE];
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -56,9 +57,11 @@ class Auth {
 
   get client() { return this.store.get().client || null; }
   get signedIn() { return !!this.store.getToken(); }
+  /** 로그인할 때 Gmail 보내기 권한도 허용했는지 */
+  get canSendMail() { return this.signedIn && (this.store.get().scopes || []).includes(GMAIL_SEND_SCOPE); }
 
   setClient(client) {
-    this.store.set({ client, email: '' });
+    this.store.set({ client, email: '', scopes: [] });
     this.store.setToken(null);
     this.access = null;
   }
@@ -75,8 +78,12 @@ class Auth {
     return { ok: res.ok, data };
   }
 
-  /** 브라우저로 로그인하고 토큰을 저장합니다. 로그인한 이메일을 돌려줍니다. */
-  async signIn() {
+  /**
+   * 브라우저로 로그인하고 토큰을 저장합니다. 로그인한 이메일을 돌려줍니다.
+   * gmail=true 면 Gmail 보내기 권한도 함께 요청합니다. 이미 허용한 적이 있으면 다시 로그인해도 유지합니다.
+   */
+  async signIn({ gmail = false } = {}) {
+    const wantGmail = gmail || this.canSendMail;
     const client = this.client;
     if (!client) throw new UserError('먼저 OAuth 클라이언트 파일을 골라 주세요.');
     if (this.pending) this.pending.cancel();
@@ -115,7 +122,7 @@ class Auth {
           client_id: client.id,
           redirect_uri: redirectUri,
           response_type: 'code',
-          scope: SCOPES.join(' '),
+          scope: [...SCOPES, ...(wantGmail ? [GMAIL_SEND_SCOPE] : [])].join(' '),
           code_challenge: challenge,
           code_challenge_method: 'S256',
           state,
@@ -144,7 +151,7 @@ class Auth {
 
     const email = emailFromIdToken(data.id_token || '');
     this.store.setToken(data.refresh_token);
-    this.store.set({ email });
+    this.store.set({ email, scopes: String(data.scope || '').split(' ').filter(Boolean) });
     this.access = { token: data.access_token, expires: Date.now() + (data.expires_in || 3600) * 1000 };
     return email;
   }
@@ -177,10 +184,10 @@ class Auth {
   async signOut() {
     const refresh = this.store.getToken();
     this.store.setToken(null);
-    this.store.set({ email: '' });
+    this.store.set({ email: '', scopes: [] });
     this.access = null;
     if (refresh) await this.post(REVOKE_URL, { token: refresh }).catch(() => {});
   }
 }
 
-module.exports = { Auth, parseClientFile, SCOPES, SHEETS_SCOPE };
+module.exports = { Auth, parseClientFile, SCOPES, SHEETS_SCOPE, GMAIL_SEND_SCOPE };

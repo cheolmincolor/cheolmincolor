@@ -16,6 +16,9 @@ const ID = 'FAKE_SPREADSHEET_ID_0123456789';
 const SHEET_ID = 11;
 const VAT_ID = 15;
 const BIZ_ID = 21;
+const MAIL_ID = 22;
+const GMAIL_SEND = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -34,6 +37,11 @@ class FakeGoogle {
     this.failNext = null;
     this.vatBasis = '부가세 별도'; // 「부가세」 탭 B5. null 이면 탭이 없는 시트
     this.biz = null; // 「사업자정보」 탭의 값(행 배열). null 이면 탭이 없는 시트
+    this.mails = null; // 「거래처 이메일」 탭의 값(행 배열). null 이면 탭 없음
+    this.sent = []; // Gmail 로 보낸 메일(raw 를 푼 MIME 문자열)
+    this.scopeOf = new Map(); // 토큰 → 허용된 권한
+    this.denyGmail = false; // 동의 화면에서 Gmail 항목을 빼고 허용한 경우
+    this.gmailOff = false; // 콘솔에서 Gmail API 를 켜지 않은 경우
     this.sheetId = SHEET_ID;
     this.grantScope = 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/spreadsheets';
     this.fetch = this.fetch.bind(this);
@@ -52,6 +60,7 @@ class FakeGoogle {
     this.calls.push({ method, url });
     if (url === 'https://oauth2.googleapis.com/token') return this.token(new URLSearchParams(init.body));
     if (url === 'https://oauth2.googleapis.com/revoke') { this.refreshTokens.delete(new URLSearchParams(init.body).get('token')); return res(200, {}); }
+    if (url === GMAIL_SEND) return this.gmail(init);
     if (!url.startsWith(SHEETS)) throw new Error('가짜 구글이 모르는 주소: ' + url);
     if (this.failNext) { const f = this.failNext; this.failNext = null; return res(f.status, f.body); }
 
@@ -73,6 +82,7 @@ class FakeGoogle {
           },
           ...(this.vatBasis === null ? [] : [{ properties: { sheetId: VAT_ID, title: '부가세', gridProperties: { rowCount: 30, columnCount: 9 } } }]),
           ...(this.biz === null ? [] : [{ properties: { sheetId: BIZ_ID, title: '사업자정보', gridProperties: { rowCount: 40, columnCount: 2 } } }]),
+          ...(this.mails === null ? [] : [{ properties: { sheetId: MAIL_ID, title: '거래처 이메일', gridProperties: { rowCount: 1000, columnCount: 2 } } }]),
         ],
       });
     }
@@ -85,6 +95,13 @@ class FakeGoogle {
         if (range === "'부가세'!B5") {
           if (this.vatBasis === null) return res(400, { error: { message: 'Unable to parse range: ' + range } });
           valueRanges.push({ range, values: [[this.vatBasis]] });
+          continue;
+        }
+        if (range === "'거래처 이메일'!A1:B1000") {
+          if (this.mails === null) return res(400, { error: { message: 'Unable to parse range: ' + range } });
+          const values = this.mails.map((r) => trimRow((r || []).slice(0, 2)));
+          while (values.length && !values[values.length - 1].length) values.pop();
+          valueRanges.push({ range, values });
           continue;
         }
         if (range === "'사업자정보'!A1:B40") {
@@ -121,7 +138,7 @@ class FakeGoogle {
         return res(400, { error: { code: 400, message: e.message } });
       }
       this.batches = (this.batches || 0) + 1;
-      return res(200, { replies: requests.map((r) => (r.addSheet ? { addSheet: { properties: { sheetId: BIZ_ID, title: r.addSheet.properties.title } } } : {})) });
+      return res(200, { replies: requests.map((r) => (r.addSheet ? { addSheet: { properties: { sheetId: r.addSheet.properties.title === '사업자정보' ? BIZ_ID : MAIL_ID, title: r.addSheet.properties.title } } } : {})) });
     }
     return res(400, { error: { message: `unexpected ${method} ${url}` } });
   }
@@ -175,8 +192,16 @@ class FakeGoogle {
       return;
     }
     if (kind === 'addSheet') {
-      if (q.properties.title !== '사업자정보' || this.biz !== null) throw new Error('unexpected addSheet');
-      this.biz = [];
+      const t = q.properties.title;
+      if (t === '사업자정보' && this.biz === null) { this.biz = []; return; }
+      if (t === '거래처 이메일' && this.mails === null) { this.mails = []; return; }
+      throw new Error('unexpected addSheet ' + t);
+    }
+    if (kind === 'updateCells' && q.start && q.start.sheetId === MAIL_ID) {
+      if (this.mails === null) throw new Error('no such sheet');
+      if (q.fields !== 'userEnteredValue' || q.start.columnIndex !== 0) throw new Error('unexpected 거래처 이메일 cells');
+      q.rows.forEach((row, i) => { this.mails[q.start.rowIndex + i] = row.values.map((c) => c.userEnteredValue.stringValue); });
+      for (let i = 0; i < this.mails.length; i++) if (!this.mails[i]) this.mails[i] = [];
       return;
     }
     if (kind === 'updateCells' && q.start && q.start.sheetId === BIZ_ID) {
@@ -239,7 +264,7 @@ class FakeGoogle {
     if (deny) back.searchParams.set('error', 'access_denied');
     else {
       const code = 'code-' + crypto.randomBytes(4).toString('hex');
-      this.codes.set(code, { challenge: p.get('code_challenge'), redirect: p.get('redirect_uri'), client: p.get('client_id') });
+      this.codes.set(code, { challenge: p.get('code_challenge'), redirect: p.get('redirect_uri'), client: p.get('client_id'), scope: p.get('scope').split(' ') });
       back.searchParams.set('code', code);
     }
     const r = await fetch(back);
@@ -257,13 +282,27 @@ class FakeGoogle {
       const refresh = 'refresh-' + crypto.randomBytes(4).toString('hex');
       this.refreshTokens.add(refresh);
       const idToken = ['x', Buffer.from(JSON.stringify({ email: 'owner@example.com' })).toString('base64url'), 'y'].join('.');
-      return res(200, { ...this.access(), refresh_token: refresh, id_token: idToken, scope: this.grantScope });
+      const scope = this.grantScope + (c.scope.includes(GMAIL_SCOPE) && !this.denyGmail ? ' ' + GMAIL_SCOPE : '');
+      this.scopeOf.set(refresh, scope);
+      const a = this.access(); this.scopeOf.set(a.access_token, scope);
+      return res(200, { ...a, refresh_token: refresh, id_token: idToken, scope });
     }
     if (p.get('grant_type') === 'refresh_token') {
       if (!this.refreshTokens.has(p.get('refresh_token'))) return res(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
-      return res(200, this.access());
+      const a = this.access(); this.scopeOf.set(a.access_token, this.scopeOf.get(p.get('refresh_token')) || this.grantScope);
+      return res(200, a);
     }
     return res(400, { error: 'unsupported_grant_type' });
+  }
+
+  gmail(init) {
+    const token = ((init.headers || {}).Authorization || '').replace('Bearer ', '');
+    if (!this.valid.has(token)) return res(401, { error: { code: 401, message: 'Request had invalid authentication credentials.' } });
+    if (this.gmailOff) return res(403, { error: { code: 403, message: 'Gmail API has not been used in project 123 before or it is disabled.' } });
+    if (!String(this.scopeOf.get(token) || '').split(' ').includes(GMAIL_SCOPE)) return res(403, { error: { code: 403, message: 'Request had insufficient authentication scopes.' } });
+    const raw = JSON.parse(init.body).raw;
+    this.sent.push(Buffer.from(raw, 'base64url').toString('utf8'));
+    return res(200, { id: 'msg-' + this.sent.length, threadId: 't' });
   }
 
   access() {

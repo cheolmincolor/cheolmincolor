@@ -89,6 +89,7 @@ function start() {
     log: (e) => console.error(e),
     savePdf: (name) => saveQuotePdf(name),
     print: () => printQuote(),
+    makePdf: () => (win ? win.webContents.printToPDF(PDF_OPTIONS) : Promise.reject(new UserError('장부 창이 없습니다.'))),
   });
   ipcMain.handle('gz:call', (_e, name, args) => service.run(String(name), args));
   buildMenu();

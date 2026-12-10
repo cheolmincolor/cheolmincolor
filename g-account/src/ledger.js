@@ -28,19 +28,21 @@ class Ledger {
   }
 
   async read() {
-    const meta = await this.client.meta(core.SHEET_TITLE, core.VAT_SHEET_TITLE, core.BIZ_SHEET_TITLE);
+    const meta = await this.client.meta(core.SHEET_TITLE, core.VAT_SHEET_TITLE, core.BIZ_SHEET_TITLE, core.MAIL_SHEET_TITLE);
     const ranges = [`'${core.SHEET_TITLE}'!A1:P${meta.rowCount}`];
     if (meta.vatSheetId !== null) ranges.push(`'${core.VAT_SHEET_TITLE}'!${core.VAT_BASIS_CELL}`);
     if (meta.bizSheetId !== null) ranges.push(`'${core.BIZ_SHEET_TITLE}'!${BIZ_RANGE}`);
-    const got = await this.client.valuesBatch(ranges);
-    const values = got[0];
-    const basisCell = meta.vatSheetId !== null ? got[1] : null;
-    const bizValues = meta.bizSheetId !== null ? got[got.length - 1] : null;
+    if (meta.mailSheetId !== null) ranges.push(`'${core.MAIL_SHEET_TITLE}'!${core.MAIL_RANGE}`);
+    const got = (await this.client.valuesBatch(ranges)).slice();
+    const values = got.shift();
+    const basisCell = meta.vatSheetId !== null ? got.shift() : null;
+    const bizValues = meta.bizSheetId !== null ? got.shift() : null;
+    const mailValues = meta.mailSheetId !== null ? got.shift() : null;
     const basis = basisCell && basisCell[0] && basisCell[0][0] === core.VAT_INCLUDED ? core.VAT_INCLUDED : core.VAT_EXCLUDED;
-    return { meta, parsed: core.parseSheet(values, meta.rowCount), basis, biz: core.parseBiz(bizValues) };
+    return { meta, parsed: core.parseSheet(values, meta.rowCount), basis, biz: core.parseBiz(bizValues), mailValues };
   }
 
-  snapshot({ meta, parsed, basis, biz }) {
+  snapshot({ meta, parsed, basis, biz, mailValues }) {
     const today = this.today();
     const hidden = new Set(this.dismissed());
     const checks = core.checkLedger(parsed.jobs, today);
@@ -54,6 +56,7 @@ class Ledger {
       sheetUrl: `https://docs.google.com/spreadsheets/d/${this.client.id}/edit#gid=${meta.sheetId}`,
       vat: { basis, hasSheet: meta.vatSheetId !== null },
       biz: { ...biz, hasSheet: meta.bizSheetId !== null },
+      mails: core.parseMails(mailValues),
       checks: checks.filter((c) => !hidden.has(c.key)),
       hiddenChecks: checks.filter((c) => hidden.has(c.key)).length,
       years: { last: lastYear, next: lastYear + 1 },
@@ -171,6 +174,21 @@ class Ledger {
         sheetId = r.replies[0].addSheet.properties.sheetId;
       }
       return core.bizRequests(sheetId, biz);
+    });
+  }
+
+  /** 거래처의 견적서 받는 메일 주소를 기억합니다. 탭이 없으면 만듭니다. */
+  setMail(client, email) {
+    client = String(client || '').trim(); email = String(email || '').trim();
+    if (!client || !email) throw new core.UserError('거래처와 메일 주소가 필요합니다.');
+    return this.write(async ({ meta, mailValues }) => {
+      let sheetId = meta.mailSheetId;
+      if (sheetId === null) {
+        const r = await this.client.batchUpdate([{ addSheet: { properties: { title: core.MAIL_SHEET_TITLE, gridProperties: { rowCount: 1000, columnCount: 2 } } } }]);
+        sheetId = r.replies[0].addSheet.properties.sheetId;
+      }
+      if (core.parseMails(mailValues)[client] === email) return [];
+      return core.mailRequests(sheetId, mailValues, client, email);
     });
   }
 

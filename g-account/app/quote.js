@@ -63,7 +63,7 @@ function html(q, biz, ledger) {
     '<div class="qmeta"><span>견적번호 ' + esc(q.no) + '</span><span>견적일 ' + longDate(q.date) + '</span></div>' +
     '<div class="qtop">' +
       '<div class="qto"><p class="qname">' + esc(q.to) + ' <small>귀하</small></p>' +
-        (q.title ? '<p><b>건명</b> ' + esc(q.title) + '</p>' : '') +
+        (q.title ? '<p><b>내용</b> ' + esc(q.title) + '</p>' : '') +
         '<p class="qsay">아래와 같이 견적합니다.</p></div>' +
       '<table class="qfrom"><caption>공급자</caption>' +
         line('등록번호', esc(biz.regNo)) +

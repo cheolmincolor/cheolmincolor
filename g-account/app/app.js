@@ -39,6 +39,7 @@ function call(name, args) {
     if (r && 'ok' in r) return r.ok;
     var e = new Error((r && r.err) || '알 수 없는 오류');
     e.auth = !!(r && r.auth);
+    e.code = (r && r.code) || '';
     throw e;
   }, function (e) {
     if (--busy === 0) document.body.classList.remove('busy');
@@ -50,6 +51,7 @@ function setData(d) {
   S.jobs = d.jobs; S.today = d.today; S.sheetUrl = d.sheetUrl; S.title = d.title; S.loaded = true; S.setup = false;
   S.vat = d.vat || { basis: '부가세 별도', hasSheet: false };
   S.biz = d.biz || { hasSheet: false };
+  S.mails = d.mails || {};
   S.checks = d.checks || []; S.hiddenChecks = d.hiddenChecks || 0; S.years = d.years || null;
   document.body.classList.remove('setup');
   if (S.year === null) S.year = Number(S.today.slice(0, 4));
@@ -966,14 +968,23 @@ function showQuote(j) {
       '<div class="row"><label class="f">견적일<input type="date" id="qDate" value="' + esc(S.today) + '"></label>' +
         '<label class="f">견적번호<input id="qNo" value="' + esc(S.today.replace(/-/g, '') + '-' + j.row) + '" autocomplete="off"></label></div>' +
       '<label class="f">받는 곳 (귀하)<input id="qTo" value="' + esc(j.client) + '" autocomplete="off"></label>' +
-      '<label class="f">건명<input id="qTitle" value="' + esc(j.title) + '" autocomplete="off"></label>' +
+      '<label class="f">내용<input id="qTitle" value="' + esc(j.title) + '" autocomplete="off"></label>' +
       '<div class="qhead"><span>품목</span><span>수량</span><span>단가 (부가세 별도)</span><span></span></div>' +
       '<div id="qLines">' + lines.map(line).join('') + '</div>' +
       '<div class="btns"><button class="btn" type="button" data-a="addLine">+ 항목 추가</button></div>' +
       '<p class="note" id="qSum"></p>' +
       '<label class="f">안내 문구<textarea id="qNote">' + esc(S.biz.quoteNote || '') + '</textarea></label>' +
+    '</div><div class="qmail" hidden>' +
+      '<div class="mgrant" id="mGrant" hidden><p class="confirm-note">Gmail로 보내려면 권한이 한 번 필요합니다. 버튼을 누르면 브라우저에서 구글 로그인이 열립니다. 「Gmail로 이메일 보내기」를 허용해 주세요.</p>' +
+        '<div class="btns"><button class="btn pri" type="button" data-a="grant">Gmail 권한 허용</button></div><p class="note" id="mGrantNote"></p></div>' +
+      '<label class="f">받는 사람 (여럿이면 쉼표로)<input id="mTo" type="email" multiple inputmode="email" autocomplete="off" spellcheck="false" placeholder="name@example.com"></label>' +
+      '<label class="f">참조 (선택)<input id="mCc" type="email" multiple inputmode="email" autocomplete="off" spellcheck="false"></label>' +
+      '<label class="f">제목<input id="mSubj" autocomplete="off"></label>' +
+      '<label class="f">본문<textarea id="mBody" class="mbody"></textarea></label>' +
+      '<p class="note" id="mFrom"></p>' +
     '</div><div class="qpreview" id="qPrev" aria-label="미리보기"></div></div>' +
-    '<div class="btns"><button class="btn pri" data-a="pdf">PDF로 저장</button><button class="btn" data-a="print">인쇄</button><button class="btn" data-a="close">닫기</button></div><div class="err"></div>');
+    '<div class="btns"><button class="btn pri" data-a="pdf">PDF로 저장</button><button class="btn" data-a="mail">이메일 보내기</button><button class="btn" data-a="print">인쇄</button>' +
+      '<button class="btn pri" data-a="send" hidden>보내기</button><button class="btn" data-a="back" hidden>견적서 고치기</button><button class="btn" data-a="close">닫기</button></div><div class="err"></div>');
   el.classList.add('wide');
 
   var read = function () {
@@ -997,29 +1008,37 @@ function showQuote(j) {
 
   var out = function (kind) {
     var q = draw(), err = $('.err', el);
-    if (!q.to) { err.textContent = '받는 곳을 입력해 주세요.'; return; }
-    if (!q.items.some(function (it) { return it.name; })) { err.textContent = '품목을 하나 이상 입력해 주세요.'; return; }
-    if (!isIso(q.date)) { err.textContent = '견적일을 입력해 주세요.'; return; }
+    var bad = !q.to ? '받는 곳을 입력해 주세요.' : !q.items.some(function (it) { return it.name; }) ? '품목을 하나 이상 입력해 주세요.' : !isIso(q.date) ? '견적일을 입력해 주세요.' : '';
+    if (bad) { if (kind === 'mail') mailMode(false); err.textContent = bad; return; } // 견적서 칸이 보이게
+    var name = ['견적서', q.to, q.title, q.date].filter(Boolean).join('_');
+    var mail = kind === 'mail' ? { client: j.client, to: $('#mTo', el).value, cc: $('#mCc', el).value, subject: $('#mSubj', el).value, body: $('#mBody', el).value, fileName: name } : null;
+    if (mail && !mail.to.trim()) { err.textContent = '받는 사람 메일 주소를 입력해 주세요.'; $('#mTo', el).focus(); return; }
     var btns = el.querySelectorAll('.foot button, .btns button');
     Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
     var printArea = $('#printArea');
     printArea.innerHTML = Quote.html(q, S.biz, ledger);
-    var name = ['견적서', q.to, q.title, q.date].filter(Boolean).join('_');
     var appTitle = document.title;
     document.title = name; // PDF 문서 제목
     var restore = function () { printArea.innerHTML = ''; document.title = appTitle; Array.prototype.forEach.call(btns, function (b) { b.disabled = false; }); };
-    call(kind === 'pdf' ? 'quote:pdf' : 'quote:print', kind === 'pdf' ? [name] : []).then(function (r) {
+    var send = $('[data-a=send]', el);
+    if (mail) send.textContent = '보내는 중…';
+    call(kind === 'pdf' ? 'quote:pdf' : kind === 'mail' ? 'quote:mail' : 'quote:print', kind === 'pdf' ? [name] : mail ? [mail] : []).then(function (r) {
       restore();
+      send.textContent = '보내기';
       if (!r) return; // 취소
-      var msg = kind === 'pdf' ? '견적서 PDF를 저장했습니다' : '견적서를 인쇄로 보냈습니다';
+      var msg = kind === 'pdf' ? '견적서 PDF를 저장했습니다' : kind === 'mail' ? '견적서를 메일로 보냈습니다 (' + r.to.join(', ') + ')' : '견적서를 인쇄로 보냈습니다';
+      if (kind === 'mail' && !r.remembered) msg += '. 받는 사람을 시트에 기억하지는 못했습니다';
       closeSheet();
       var now = jobAt(j.row);
       if (now && now.quote !== '완료') {
         return patchJob(now, { quote: '완료' }, msg + ' · 장부 견적서 「완료」').catch(function (e) { if (!failed(e).auth) toastError(msg + '. 다만 장부 견적서 칸은 바꾸지 못했습니다: ' + errText(e)); });
       }
       toast(msg);
+      if (kind === 'mail') call('getData').then(setData).catch(function () {}); // 기억한 메일 주소 반영
     }, function (e) {
       restore();
+      send.textContent = '보내기';
+      if (e.code === 'gmail-scope') $('#mGrant', el).hidden = false;
       err.textContent = errText(e);
     });
   };
@@ -1040,7 +1059,44 @@ function showQuote(j) {
       sheetDirty = true; draw();
     }
     if (a === 'pdf' || a === 'print') out(a);
+    if (a === 'mail') mailMode(true);
+    if (a === 'back') mailMode(false);
+    if (a === 'send') out('mail');
+    if (a === 'grant') {
+      var g = e.target, note = $('#mGrantNote', el);
+      g.disabled = true; note.textContent = '브라우저에서 로그인을 마쳐 주세요…'; $('.err', el).textContent = '';
+      call('mail:grant').then(function (st) {
+        g.disabled = false; note.textContent = '';
+        $('#mGrant', el).hidden = true;
+        showFrom(st);
+        toast('Gmail 권한을 허용했습니다');
+      }, function (e2) { g.disabled = false; note.textContent = ''; $('.err', el).textContent = errText(e2); });
+    }
   });
+
+  var filled = false;
+  var showFrom = function (st) { $('#mFrom', el).textContent = st && st.email ? '보내는 사람: ' + st.email + ' (Gmail 보낸편지함에 남습니다)' : ''; };
+  var mailMode = function (on) {
+    $('.qform', el).hidden = on;
+    $('.qmail', el).hidden = !on;
+    ['pdf', 'mail', 'print'].forEach(function (k) { $('[data-a=' + k + ']', el).hidden = on; });
+    ['send', 'back'].forEach(function (k) { $('[data-a=' + k + ']', el).hidden = !on; });
+    $('.err', el).textContent = '';
+    el.querySelector('h3').textContent = on ? '견적서 메일 보내기' : '견적서';
+    if (!on) return;
+    var q = read(), t = Quote.totals(q.items, ledger), b = S.biz;
+    if (!filled) {
+      filled = true;
+      $('#mTo', el).value = (S.mails || {})[j.client] || (S.mails || {})[q.to] || '';
+      $('#mSubj', el).value = '[' + b.name + '] ' + (q.title ? q.title + ' ' : '') + '견적서';
+      $('#mBody', el).value = '안녕하세요. ' + b.name + '입니다.\n\n' +
+        (q.title ? '「' + q.title + '」 ' : '') + '견적서를 보내 드립니다.\n첨부한 PDF를 확인해 주세요.\n\n' +
+        '합계 금액: ' + won(t.total) + '원 (부가세 포함)\n\n감사합니다.\n' +
+        [b.name + (b.owner ? ' ' + b.owner : ''), [b.phone, b.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+    }
+    call('status').then(function (st) { $('#mGrant', el).hidden = !!st.canSendMail; showFrom(st); }).catch(function () {});
+    ($('#mTo', el).value ? $('#mSubj', el) : $('#mTo', el)).focus();
+  };
 }
 
 // ---------- 이벤트 ----------

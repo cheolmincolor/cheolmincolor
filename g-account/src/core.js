@@ -446,7 +446,34 @@ function bizRequests(sheetId, biz) {
   return [{ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows, fields: 'userEnteredValue' } }];
 }
 
+// ---------- 거래처 이메일 (시트 「거래처 이메일」 탭) ----------
+// 견적서를 메일로 보낼 때 받는 사람을 기억합니다. A열 거래처, B열 이메일(여럿이면 쉼표).
+const MAIL_SHEET_TITLE = '거래처 이메일';
+const MAIL_RANGE = 'A1:B1000';
+
+function parseMails(values) {
+  const out = {};
+  for (const r of (values || []).slice(1)) {
+    const c = String(r[0] == null ? '' : r[0]).trim(), m = String(r[1] == null ? '' : r[1]).trim();
+    if (c && m && !(c in out)) out[c] = m;
+  }
+  return out;
+}
+
+/** 거래처 한 줄을 고치거나(있으면) 아래에 붙입니다(없으면). 탭이 막 만들어졌으면 머리줄도 씁니다. */
+function mailRequests(sheetId, values, client, email) {
+  const cell = (v) => ({ userEnteredValue: { stringValue: v } });
+  const rows = values || [];
+  let i = rows.findIndex((r, k) => k > 0 && String(r[0] == null ? '' : r[0]).trim() === client);
+  const reqs = [];
+  if (!rows.length) reqs.push({ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows: [{ values: [cell('거래처'), cell('이메일')] }], fields: 'userEnteredValue' } });
+  if (i < 0) i = Math.max(1, rows.length);
+  reqs.push({ updateCells: { start: { sheetId, rowIndex: i, columnIndex: 0 }, rows: [{ values: [cell(client), cell(email)] }], fields: 'userEnteredValue' } });
+  return reqs;
+}
+
 module.exports = {
+  MAIL_SHEET_TITLE, MAIL_RANGE, parseMails, mailRequests,
   BIZ_SHEET_TITLE, BIZ_FIELDS, STAMP_MAX, emptyBiz, parseBiz, formatRegNo, cleanBiz, bizRequests,
   VAT_SHEET_TITLE, VAT_BASIS_CELL, VAT_INCLUDED, VAT_EXCLUDED, vatOf, vatQuarters,
   CHECKS, checkLedger, yearBlockRequests, MONTH_ROWS,

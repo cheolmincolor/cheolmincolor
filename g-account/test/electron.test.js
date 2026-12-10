@@ -32,7 +32,7 @@ test('Electron 앱: 창·메뉴·격리', { skip: needsDisplay && 'DISPLAY 없�
     assert.deepEqual(await win.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.gz).sort().join()]), ['undefined', 'undefined', 'call,loaded,onMenu,onUpdate']);
     const up = (await win.evaluate(() => window.gz.call('update:status'))).ok;
     assert.deepEqual([up.status, up.current], ['idle', require('../package.json').version]);
-    assert.deepEqual(await win.evaluate(() => window.gz.call('status')), { ok: { hasClient: false, signedIn: false, email: '', spreadsheetId: '', spreadsheetTitle: '' } });
+    assert.deepEqual(await win.evaluate(() => window.gz.call('status')), { ok: { hasClient: false, signedIn: false, email: '', spreadsheetId: '', spreadsheetTitle: '', canSendMail: false } });
     assert.match((await win.evaluate(() => window.gz.call('setSheet', ['nope']))).err, /시트 주소가 아닙니다/);
     assert.match((await win.evaluate(() => window.gz.call('rm -rf'))).err, /알 수 없는 요청/);
 

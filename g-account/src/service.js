@@ -7,9 +7,10 @@
 const { Auth, parseClientFile } = require('./auth');
 const { SheetsClient, AuthError, parseSpreadsheetId } = require('./sheets');
 const { Ledger } = require('./ledger');
+const { sendMail, parseAddresses } = require('./gmail');
 const { UserError, SHEET_TITLE } = require('./core');
 
-const LEDGER_CALLS = new Set(['getData', 'addJob', 'updateJob', 'deleteJob', 'setVatBasis', 'createNextYear', 'setBiz']);
+const LEDGER_CALLS = new Set(['getData', 'addJob', 'updateJob', 'deleteJob', 'setVatBasis', 'createNextYear', 'setBiz', 'setMail']);
 
 class Service {
   /**
@@ -24,6 +25,7 @@ class Service {
    * @param {() => void} [o.quit]  업데이트를 설치할 때 앱을 끝냅니다.
    * @param {(name: string) => Promise<string|null>} [o.savePdf]  견적서를 PDF로 저장. 저장한 경로(취소면 null).
    * @param {() => Promise<boolean>} [o.print]  견적서 인쇄. 인쇄했으면 true(취소면 false).
+   * @param {() => Promise<Buffer>} [o.makePdf]  견적서 PDF 내용(메일 첨부용, 파일로 저장하지 않음).
    */
   constructor(o) {
     this.o = o;
@@ -53,6 +55,7 @@ class Service {
       email: c.email || '',
       spreadsheetId: c.spreadsheetId || '',
       spreadsheetTitle: c.spreadsheetTitle || '',
+      canSendMail: this.auth.canSendMail,
     };
   }
 
@@ -62,7 +65,7 @@ class Service {
       return { ok: await this.dispatch(name, Array.isArray(args) ? args : []) };
     } catch (e) {
       if (!(e instanceof UserError) && this.o.log) this.o.log(e);
-      return { err: e instanceof UserError ? e.message : '예상하지 못한 오류: ' + e.message, auth: e instanceof AuthError };
+      return { err: e instanceof UserError ? e.message : '예상하지 못한 오류: ' + e.message, auth: e instanceof AuthError, ...(e.code ? { code: e.code } : {}) };
     }
   }
 
@@ -118,6 +121,30 @@ class Service {
         if (!this.o.savePdf) throw new UserError('이 환경에서는 PDF로 저장할 수 없습니다.');
         const name = String(args[0] || '견적서').replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 120) || '견적서';
         return this.o.savePdf(name.endsWith('.pdf') ? name : name + '.pdf');
+      }
+      case 'mail:grant':
+        // Gmail 보내기 권한을 더해 다시 로그인합니다(시트 권한은 그대로).
+        await this.auth.signIn({ gmail: true });
+        if (!this.auth.canSendMail) throw new UserError('Gmail 보내기 권한이 허용되지 않았습니다. 다시 누르고, 구글 화면에서 「Gmail로 이메일 보내기」 항목에 체크해 주세요.');
+        return this.status();
+      case 'quote:mail': {
+        // 화면에 그려 둔 견적서를 PDF로 만들어 Gmail로 보냅니다. 받는 사람은 거래처별로 시트에 기억합니다.
+        const m = args[0] || {};
+        const to = parseAddresses(m.to, '받는 사람');
+        const cc = String(m.cc || '').trim() ? parseAddresses(m.cc, '참조') : [];
+        const subject = String(m.subject || '').trim();
+        if (!subject) throw new UserError('제목을 입력해 주세요.');
+        if (!this.o.makePdf) throw new UserError('이 환경에서는 견적서 PDF를 만들 수 없습니다.');
+        const name = String(m.fileName || '견적서').replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 120) || '견적서';
+        const pdf = await this.o.makePdf();
+        const id = await sendMail({ getToken: (force) => this.auth.getAccessToken(force), fetch: this.o.fetch }, {
+          to, cc, subject, body: String(m.body || ''), fileName: name.endsWith('.pdf') ? name : name + '.pdf', pdf,
+        });
+        let remembered = true;
+        if (m.client) {
+          try { await this.getLedger().setMail(String(m.client), to.join(', ')); } catch (e) { remembered = false; if (this.o.log) this.o.log(e); }
+        }
+        return { id, to, remembered };
       }
       case 'quote:print':
         if (!this.o.print) throw new UserError('이 환경에서는 인쇄할 수 없습니다.');
