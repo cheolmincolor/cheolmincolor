@@ -254,24 +254,17 @@ const PDF_OPTIONS = { pageSize: 'A4', printBackground: true, margins: { marginTy
 
 async function saveQuotePdf(name) {
   if (!win) return null;
-  // 테스트: 저장 창 없이 이 폴더에 저장하고 열지 않습니다(개발 실행에서만).
-  const testDir = !app.isPackaged && process.env.GZ_PDF_DIR;
-  let file;
-  if (testDir) file = path.join(testDir, name);
-  else {
-    const r = await dialog.showSaveDialog(win, {
-      title: '견적서 PDF 저장',
-      buttonLabel: '저장',
-      defaultPath: path.join(app.getPath('documents'), name),
-      filters: [{ name: 'PDF', extensions: ['pdf'] }],
-    });
-    if (r.canceled || !r.filePath) return null;
-    file = r.filePath;
-  }
+  const r = await dialog.showSaveDialog(win, {
+    title: '견적서 PDF 저장',
+    buttonLabel: '저장',
+    defaultPath: path.join(app.getPath('documents'), name),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
   const data = await win.webContents.printToPDF(PDF_OPTIONS);
-  fs.writeFileSync(file, data);
-  if (!testDir) shell.openPath(file); // 바로 열어 확인할 수 있게
-  return file;
+  fs.writeFileSync(r.filePath, data);
+  shell.openPath(r.filePath); // 바로 열어 확인할 수 있게
+  return r.filePath;
 }
 
 function printQuote() {

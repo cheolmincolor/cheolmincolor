@@ -50,24 +50,38 @@ test('Electron 앱: 창·메뉴·격리', { skip: needsDisplay && 'DISPLAY 없�
   }
 });
 
-test('Electron 앱: 견적서를 실제 PDF로 저장 (A4 한 장, 견적서만)', { skip: needsDisplay && 'DISPLAY 없음 (xvfb-run 으로 실행)' }, async () => {
+test('Electron 앱: 견적서를 실제 PDF로 저장 (A4 한 장, 견적서만)', { skip: needsDisplay && 'DISPLAY 없음 (xvfb-run 으로 실행)', timeout: 90000 }, async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'gz-electron-'));
   const pdfDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gz-pdf-'));
+  const exe = process.env.GZ_EXE; // 주면 패키징된 앱으로
+  const step = (s) => console.log('[견적서 PDF]', s);
+  step('앱 띄우기 ' + (exe || '개발 실행'));
   const app = await electron.launch({
-    executablePath: require('electron'),
-    args: [...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), path.join(__dirname, '..')],
-    env: { ...process.env, GZ_USER_DATA: userData, GZ_NO_UPDATE: '1', GZ_PDF_DIR: pdfDir },
+    executablePath: exe || require('electron'),
+    args: [...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), ...(exe ? [] : [path.join(__dirname, '..')])],
+    env: { ...process.env, GZ_USER_DATA: userData, GZ_NO_UPDATE: '1' },
+    timeout: 30000,
   });
   try {
     const win = await app.firstWindow();
-    await win.waitForSelector('.steps');
+    await win.waitForSelector('.steps', { timeout: 20000 });
+    step('창 열림');
+    // 저장 창 대신 정해 둔 경로를 돌려주고, 저장한 PDF를 여는 일은 기록만 합니다(앱 코드는 그대로).
+    await app.evaluate(({ dialog, shell }, [dir, sep]) => {
+      global.__opened = [];
+      dialog.showSaveDialog = async (_w, o) => ({ canceled: false, filePath: dir + sep + o.defaultPath.split(/[\\/]/).pop() });
+      shell.openPath = async (f) => { global.__opened.push(f); return ''; };
+    }, [pdfDir, path.sep]);
     await win.evaluate(() => {
       const biz = { name: '예시 스튜디오', owner: '홍길동', regNo: '123-45-67890', address: '서울시 가상구 예시로 12', bizType: '서비스', bizItem: '영상 후반작업', phone: '02-000-0000', account: '가상은행 000-000000-00' };
       const q = { no: '20261117-102', date: '2026-11-17', to: '하늘 프로덕션', title: '가상 광고 후반작업', items: [{ name: '색보정', qty: 1, price: 1500000 }, { name: 'DI 마스터링', qty: 2, price: 250000 }], note: '유효기간: 견적일로부터 30일' };
       document.querySelector('#printArea').innerHTML = window.Quote.html(q, biz);
     });
+    step('PDF 만들기');
     const r = await win.evaluate(() => window.gz.call('quote:pdf', ['견적서_하늘 프로덕션/가상?']));
+    step('PDF 결과 ' + JSON.stringify(r));
     assert.equal(r.ok, path.join(pdfDir, '견적서_하늘 프로덕션 가상.pdf')); // 파일 이름에 못 쓰는 글자는 빈칸으로
+    assert.deepEqual(await app.evaluate(() => global.__opened), [r.ok]); // 저장한 뒤 바로 엶
     const pdf = fs.readFileSync(r.ok);
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
     if (process.platform === 'linux' && fs.existsSync('/usr/bin/pdfinfo')) {
@@ -81,10 +95,14 @@ test('Electron 앱: 견적서를 실제 PDF로 저장 (A4 한 장, 견적서만)
       assert.match(text, /DI 마스터링/);
       assert.doesNotMatch(text, /OAuth|G-Account/); // 앱 화면은 들어가지 않음
       if (process.env.SHOTS) execFileSync('pdftoppm', ['-png', '-r', '110', '-singlefile', r.ok, path.join(process.env.SHOTS, '43-quote-pdf')]);
+    } else {
+      assert.ok(pdf.length > 20000); // 글꼴이 들어간 한 장
+      assert.match(pdf.toString('latin1'), /\/Type\s*\/Page[^s]/);
     }
   } finally {
+    step('앱 닫기');
     await app.close();
     fs.rmSync(userData, { recursive: true, force: true });
-    if (!process.env.KEEP_PDF) fs.rmSync(pdfDir, { recursive: true, force: true }); else console.log("PDF", pdfDir);
+    fs.rmSync(pdfDir, { recursive: true, force: true });
   }
 });
