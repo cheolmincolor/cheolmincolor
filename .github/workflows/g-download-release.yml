@@ -128,16 +128,20 @@ jobs:
         run: |
           A="$RUNNER_TEMP/apps"; mkdir -p "$A"
           ditto "dist/G-Download-darwin-arm64/G-Download.app" "$A/G-Save.app"
-          export GDOWNLOAD_SELFTEST_SHOT="$RUNNER_TEMP/after-rename.png"
+          # it quits at once and leaves the rename to a script
           "$A/G-Save.app/Contents/MacOS/G-Download" > "$RUNNER_TEMP/rename.log" 2>&1
           cat "$RUNNER_TEMP/rename.log"
-          grep -q '\[rename\]' "$RUNNER_TEMP/rename.log"
+          grep -q '\[rename\].*after quitting' "$RUNNER_TEMP/rename.log"
+          for i in $(seq 1 30); do [ -d "$A/G-Download.app" ] && break; sleep 1; done
           [ ! -e "$A/G-Save.app" ] && [ -d "$A/G-Download.app" ] || { echo "the bundle was not renamed"; ls "$A"; exit 1; }
           codesign --verify --deep --strict "$A/G-Download.app"
-          # the copy started again from G-Download.app completes its self-test
-          for i in $(seq 1 90); do [ -s "$GDOWNLOAD_SELFTEST_SHOT" ] && break; sleep 1; done
-          [ -s "$GDOWNLOAD_SELFTEST_SHOT" ] || { echo "G-Download.app did not start again after the rename"; exit 1; }
-          echo "renamed and started again"
+          # the script opened it again from its new name
+          exe="$A/G-Download.app/Contents/MacOS/G-Download"
+          for i in $(seq 1 30); do pgrep -f "^$exe" >/dev/null && break; sleep 1; done
+          pgrep -fl "^$exe" || { echo "G-Download.app was not opened again"; exit 1; }
+          sleep 5; pgrep -f "^$exe" >/dev/null || { echo "G-Download.app quit right after opening"; exit 1; }
+          pkill -f "^$exe" || true
+          echo "renamed and opened again"
 
       - uses: actions/upload-artifact@v4
         with:

@@ -12,7 +12,7 @@ const path = require('node:path');
 const { Updater } = require('./updater');
 const { Launch } = require('./launch');
 const dl = require('./downloader');
-const { renamePlan } = require('./rename');
+const { renamePlan, renameScript } = require('./rename');
 const pkg = require('./package.json');
 
 let win = null;
@@ -461,21 +461,28 @@ async function launch() {
 }
 
 // renameFromOldName: a G-Save that updated itself to G-Download is still
-// called G-Save.app. Rename it G-Download.app and start again from there.
-// true = this copy is about to quit.
+// called G-Save.app. Quit, and let a shell script rename it G-Download.app
+// and open it again (see rename.js). true = this copy is about to quit.
 function renameFromOldName() {
   if (!app.isPackaged) return false;
-  const plan = renamePlan(process.execPath, { exists: fs.existsSync });
+  const failedMark = path.join(app.getPath('userData'), 'rename-failed');
+  const plan = renamePlan(process.execPath, { exists: fs.existsSync, failedMark });
   if (!plan) return false;
-  if (plan.blocked) { console.log('[rename] ' + plan.to + ' already exists: staying ' + plan.from); return false; }
+  if (plan.blocked) { console.log('[rename] staying ' + plan.from + ': ' + plan.blocked); return false; }
   try {
-    fs.renameSync(plan.from, plan.to);
+    fs.accessSync(path.dirname(plan.from), fs.constants.W_OK);
+    const script = path.join(app.getPath('temp'), 'gdownload-rename-' + process.pid + '.sh');
+    fs.writeFileSync(script, renameScript);
+    fs.mkdirSync(path.dirname(failedMark), { recursive: true });
+    const child = require('node:child_process').spawn('/bin/sh',
+      [script, String(process.pid), plan.from, plan.to, failedMark, 'open'],
+      { detached: true, stdio: 'ignore' });
+    child.unref();
   } catch (e) {
-    console.log('[rename] could not rename ' + plan.from + ': ' + e.message);
+    console.log('[rename] staying ' + plan.from + ': ' + e.message);
     return false;
   }
-  console.log('[rename] ' + plan.from + ' -> ' + plan.to);
-  app.relaunch({ execPath: plan.exec });
+  console.log('[rename] ' + plan.from + ' -> ' + plan.to + ' after quitting');
   app.exit(0);
   return true;
 }
