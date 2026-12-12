@@ -1,8 +1,8 @@
 'use strict';
-// G-Save main window. It shows what the app tells it and passes on what
+// G-Download main window. It shows what the app tells it and passes on what
 // the person picks; the downloading itself happens in the app (main.js).
 
-const api = window.gsave;
+const api = window.gdownload;
 const $ = (id) => document.getElementById(id);
 const BEST = 0; // "최고 화질"
 
@@ -284,7 +284,7 @@ function drawDialog() {
   $('u-notes').hidden = true;
   let title = '업데이트', text = '';
   if (s.status === 'checking') { text = '새 버전이 있는지 확인하는 중…'; }
-  else if (s.status === 'uptodate') { ic.append(icon('done')); title = '최신 버전입니다'; text = 'G-Save ' + (s.current || '') + '이 가장 새 버전입니다.'; }
+  else if (s.status === 'uptodate') { ic.append(icon('done')); title = '최신 버전입니다'; text = 'G-Download ' + (s.current || '') + '이 가장 새 버전입니다.'; }
   else if (s.status === 'error' || s.status === 'unavailable') { ic.append(icon('caution')); title = '업데이트를 확인하지 못했습니다'; text = s.message || ''; }
   else if (['available', 'downloading', 'ready'].includes(s.status)) {
     ic.append(icon('new'));
@@ -292,14 +292,14 @@ function drawDialog() {
     if (s.notes) { $('u-notes').textContent = s.notes; $('u-notes').hidden = false; }
     if (s.status === 'available') { text = '지금 버전은 ' + (s.current || '') + '입니다. ‘받기’를 누르면 새 버전을 받습니다.'; act.textContent = '받기'; act.hidden = false; act.onclick = () => api.downloadUpdate().then(renderUpdate); }
     if (s.status === 'downloading') {
-      text = '새 버전을 받는 중입니다. 받는 동안 G-Save를 그대로 쓸 수 있습니다.';
+      text = '새 버전을 받는 중입니다. 받는 동안 G-Download를 그대로 쓸 수 있습니다.';
       const pct = Math.round((s.progress || 0) * 100);
       $('u-bar').style.width = pct + '%'; $('u-pct').textContent = pct + '%'; $('u-prog').hidden = false;
     }
     if (s.status === 'ready') {
       text = jobs.some((j) => j.state === 'downloading' || j.state === 'waiting')
         ? '새 버전을 받았습니다. 영상을 다 받은 뒤에 ‘다시 시작해서 업데이트’를 누르세요.'
-        : '새 버전을 받았습니다. ‘다시 시작해서 업데이트’를 누르면 G-Save가 다시 열립니다.';
+        : '새 버전을 받았습니다. ‘다시 시작해서 업데이트’를 누르면 G-Download가 다시 열립니다.';
       act.textContent = '다시 시작해서 업데이트'; act.hidden = false;
       act.onclick = async () => { const r = await api.installUpdate(); if (r && r.message) $('u-text').textContent = r.message; };
     }

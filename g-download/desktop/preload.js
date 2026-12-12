@@ -5,7 +5,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('gsave', {
+contextBridge.exposeInMainWorld('gdownload', {
   info: () => ipcRenderer.invoke('info'),
   probe: (url) => ipcRenderer.invoke('probe', url),             // → { title, channel, duration, heights } or { error }
   add: (req) => ipcRenderer.invoke('add', req),                 // { url, title, channel, height } → { id, folder } | { cancelled } | { error }

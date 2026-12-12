@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the G-Save desktop app for each target: the Electron app with its
+# Builds the G-Download desktop app for each target: the Electron app with its
 # own yt-dlp and ffmpeg inside, zipped and ready to hand out.
 #
 #   bash package.sh                         # macOS: Apple Silicon and Intel
@@ -42,29 +42,29 @@ for target in $TARGETS; do
   chmod 755 tools/yt-dlp tools/ffmpeg
 
   # 2. the app: code in app.asar, tools next to it in the resources folder
-  npx electron-packager . G-Save --platform="$os" --arch="$arch" --out="$OUT" --overwrite \
+  npx electron-packager . G-Download --platform="$os" --arch="$arch" --out="$OUT" --overwrite \
     --asar --extra-resource=tools --icon=build/icon \
-    --app-bundle-id=app.gsave.desktop --app-version="$VERSION" \
+    --app-bundle-id=app.gdownload.desktop --app-version="$VERSION" \
     --app-category-type=public.app-category.utilities --extend-info=build/mac-info.plist \
     --ignore='^/(dist|tools|test|\.tools-cache|package\.sh|make-release\.mjs|RELEASE_NOTES\.md|README\.md)($|/)' --ignore='^/build/(?!icon\.png$).+' --quiet
   rm -rf tools
 
   # 3. zip it
-  dir="$OUT/G-Save-$os-$arch"
+  dir="$OUT/G-Download-$os-$arch"
   if [ "$os" = darwin ]; then
     # Apple Silicon refuses to run code without a signature. An "ad-hoc"
     # signature needs no Apple account and is enough to run the app.
     if [ "$(uname)" = Darwin ]; then
-      codesign --force --deep --sign - "$dir/G-Save.app"
+      codesign --force --deep --sign - "$dir/G-Download.app"
     elif command -v rcodesign >/dev/null; then
-      rcodesign sign "$dir/G-Save.app" >/dev/null 2>&1 || { echo "   signing failed" >&2; exit 1; }
+      rcodesign sign "$dir/G-Download.app" >/dev/null 2>&1 || { echo "   signing failed" >&2; exit 1; }
     else
       echo "   warning: rcodesign not found, app left unsigned. It may not run on Apple Silicon." >&2
     fi
-    zip="$OUT/G-Save-$VERSION-mac-$arch.zip"
-    rm -f "$zip"; (cd "$dir" && zip -qry "$zip" G-Save.app)   # -y keeps the symlinks inside the app
+    zip="$OUT/G-Download-$VERSION-mac-$arch.zip"
+    rm -f "$zip"; (cd "$dir" && zip -qry "$zip" G-Download.app)   # -y keeps the symlinks inside the app
   else
-    name="G-Save-$VERSION-$os-$arch"
+    name="G-Download-$VERSION-$os-$arch"
     rm -rf "${OUT:?}/$name" "$OUT/$name.zip"; mv "$dir" "$OUT/$name"
     (cd "$OUT" && zip -qry "$name.zip" "$name")
     zip="$OUT/$name.zip"

@@ -1,4 +1,6 @@
-# G-Save
+# G-Download
+
+0.3.0까지의 이름은 G-Save였습니다.
 
 YouTube 영상을 **원하는 화질로** 저장하는 GRAY ZONE 앱입니다.
 
@@ -11,19 +13,19 @@ YouTube 영상을 **원하는 화질로** 저장하는 GRAY ZONE 앱입니다.
 
 ## 설치
 
-zip을 풀고 `G-Save.app`을 응용 프로그램 폴더로 옮긴 뒤 실행합니다.
+zip을 풀고 `G-Download.app`을 응용 프로그램 폴더로 옮긴 뒤 실행합니다.
 
 | Mac 종류 | 받을 파일 |
 |---|---|
-| Apple Silicon (M1 이후) | `G-Save-버전-mac-arm64.zip` |
-| Intel | `G-Save-버전-mac-x64.zip` |
+| Apple Silicon (M1 이후) | `G-Download-버전-mac-arm64.zip` |
+| Intel | `G-Download-버전-mac-x64.zip` |
 
 처음 열 때 "확인되지 않은 개발자" 경고가 나오면 **시스템 설정 > 개인정보 보호 및 보안 > 그래도 열기**를 누릅니다.
 Apple 개발자 계정으로 공증하지 않은 앱이라서 나오는 경고입니다.
 
 ## 받지 못할 때
 
-YouTube는 자주 바뀝니다. 영상을 받지 못하면 먼저 G-Save를 최신 버전으로 업데이트하세요.
+YouTube는 자주 바뀝니다. 영상을 받지 못하면 먼저 G-Download를 최신 버전으로 업데이트하세요.
 새 버전에는 그때의 최신 yt-dlp가 들어갑니다.
 
 ## 직접 만들기
@@ -31,7 +33,7 @@ YouTube는 자주 바뀝니다. 영상을 받지 못하면 먼저 G-Save를 최�
 Node.js, curl, zip이 필요합니다. Linux와 macOS에서 됩니다.
 
 ```sh
-cd g-save/desktop
+cd g-download/desktop
 npm ci
 npm test               # 단위 테스트
 npm start              # 개발 실행 (시스템의 yt-dlp, ffmpeg 사용)
@@ -42,7 +44,7 @@ bash package.sh        # dist/ 에 Mac용 zip 두 개 (Apple Silicon, Intel)
 
 ## 릴리스
 
-`g-save/desktop/package.json`의 버전을 올리고 `RELEASE_NOTES.md`에 바뀐 점을 적은 뒤 커밋·푸시합니다.
+`g-download/desktop/package.json`의 버전을 올리고 `RELEASE_NOTES.md`에 바뀐 점을 적은 뒤 커밋·푸시합니다.
 GitHub Actions가 Mac에서 빌드·테스트하고 릴리스를 올립니다. 업데이트 서명에는 저장소 시크릿 `GSAVE_UPDATE_KEY`(`desktop/update-key.pem`과 짝인 개인 키)가 필요합니다.
 
 ## 구성

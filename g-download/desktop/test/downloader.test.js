@@ -19,20 +19,20 @@ test('buildFormat: joins picture and sound with ffmpeg, single files without', (
 });
 
 test('parseLine: progress, chosen format, saved file and stages', () => {
-  const p = d.parseLine('GSAVE:{"d":50,"t":200,"e":null,"s":1000,"st":"downloading","f":"137","v":"avc1","tmp":"/x/a.part","file":"/x/a"}');
+  const p = d.parseLine('GDOWNLOAD:{"d":50,"t":200,"e":null,"s":1000,"st":"downloading","f":"137","v":"avc1","tmp":"/x/a.part","file":"/x/a"}');
   assert.strictEqual(p.type, 'progress');
   assert.strictEqual(p.fraction, 0.25);
   assert.strictEqual(p.audio, false);
   assert.strictEqual(p.tmp, '/x/a.part');
-  const est = d.parseLine('GSAVE:{"d":50,"t":null,"e":100,"s":null,"st":"downloading","f":"140","v":"none","tmp":null,"file":null}');
+  const est = d.parseLine('GDOWNLOAD:{"d":50,"t":null,"e":100,"s":null,"st":"downloading","f":"140","v":"none","tmp":null,"file":null}');
   assert.strictEqual(est.fraction, 0.5);
   assert.strictEqual(est.audio, true);
-  assert.deepStrictEqual(d.parseLine('GSAVEFORMAT:137+140'), { type: 'format', streams: 2 });
-  assert.deepStrictEqual(d.parseLine('GSAVEFORMAT:18'), { type: 'format', streams: 1 });
-  assert.deepStrictEqual(d.parseLine('GSAVEFILE:/Users/a/제목 [1080p].mp4'), { type: 'file', path: '/Users/a/제목 [1080p].mp4' });
+  assert.deepStrictEqual(d.parseLine('GDOWNLOADFORMAT:137+140'), { type: 'format', streams: 2 });
+  assert.deepStrictEqual(d.parseLine('GDOWNLOADFORMAT:18'), { type: 'format', streams: 1 });
+  assert.deepStrictEqual(d.parseLine('GDOWNLOADFILE:/Users/a/제목 [1080p].mp4'), { type: 'file', path: '/Users/a/제목 [1080p].mp4' });
   assert.deepStrictEqual(d.parseLine('[Merger] Merging formats into "x.mp4"'), { type: 'stage', stage: 'merging' });
   assert.strictEqual(d.parseLine('[youtube] abc: Downloading webpage'), null);
-  assert.strictEqual(d.parseLine('GSAVE:{broken'), null);
+  assert.strictEqual(d.parseLine('GDOWNLOAD:{broken'), null);
 });
 
 test('Progress: two streams add up, and never go back', () => {
@@ -62,7 +62,7 @@ test('isVideoUrl', () => {
 
 test('folderProblem: missing, not a folder, read-only, fine', (t) => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsave-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gdownload-'));
   t.after(() => { fs.chmodSync(path.join(dir, 'ro'), 0o755); fs.rmSync(dir, { recursive: true, force: true }); });
   assert.strictEqual(d.folderProblem(dir), '');
   assert.match(d.folderProblem(''), /정해지지/);
@@ -101,9 +101,9 @@ test('movArgs: copies H.264/AAC, converts the rest, always a .mov', () => {
 });
 
 test('movName: the .mov name, never over an existing file', () => {
-  assert.strictEqual(d.movName('/a/제목 [2160p].gsave.mkv', () => false), '/a/제목 [2160p].mov');
+  assert.strictEqual(d.movName('/a/제목 [2160p].gdownload.mkv', () => false), '/a/제목 [2160p].mov');
   const taken = new Set(['/a/x [1080p].mov', '/a/x [1080p] 2.mov']);
-  assert.strictEqual(d.movName('/a/x [1080p].gsave.mkv', (p) => taken.has(p)), '/a/x [1080p] 3.mov');
+  assert.strictEqual(d.movName('/a/x [1080p].gdownload.mkv', (p) => taken.has(p)), '/a/x [1080p] 3.mov');
   assert.strictEqual(d.movName('/a/v1.2 [720p].webm', () => false), '/a/v1.2 [720p].mov');
 });
 
@@ -112,11 +112,11 @@ test('toMov: AV1 and VP9 with Opus become H.264 + AAC .mov; H.264 is only repack
   const ffmpeg = d.findTools().ffmpeg;
   if (!ffmpeg) return t.skip('no ffmpeg');
   const enc = await d.h264Encoder(ffmpeg);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsave-mov-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gdownload-mov-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const info = (f) => new Promise((r) => require('node:child_process').execFile(ffmpeg, ['-hide_banner', '-i', f], (_e, _o, err) => r(d.mediaInfo(err))));
   for (const name of ['av1-opus.webm', 'vp9-opus.webm']) {
-    const src = path.join(dir, name.replace('.webm', '.gsave.webm'));
+    const src = path.join(dir, name.replace('.webm', '.gdownload.webm'));
     fs.copyFileSync(path.join(__dirname, 'fixtures', name), src);
     const stages = [];
     const out = await d.toMov({ ffmpeg, h264: enc }, src, d.movName(src), (e) => { if (e.type === 'stage') stages.push(e.stage); }).promise;
@@ -127,7 +127,7 @@ test('toMov: AV1 and VP9 with Opus become H.264 + AAC .mov; H.264 is only repack
     assert.strictEqual(i.audio, 'aac', name);
     assert.deepStrictEqual(stages, ['converting']);
     // and once more from the H.264 file: only repacked
-    const again = path.join(dir, 'again.gsave.mp4');
+    const again = path.join(dir, 'again.gdownload.mp4');
     fs.copyFileSync(out, again);
     const st2 = [];
     const out2 = await d.toMov({ ffmpeg, h264: enc }, again, d.movName(again), (e) => { if (e.type === 'stage') st2.push(e.stage); }).promise;

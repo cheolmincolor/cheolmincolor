@@ -1,6 +1,6 @@
 'use strict';
 
-// Everything G-Save does with yt-dlp. Plain Node (no Electron), so it can
+// Everything G-Download does with yt-dlp. Plain Node (no Electron), so it can
 // be tested on its own.
 //
 // Tools: yt-dlp downloads, ffmpeg joins the picture and the sound (needed
@@ -34,7 +34,7 @@ function buildFormat(height, hasFfmpeg) {
 
 // buildSort: of the formats allowed, take the tallest picture, and at that
 // height H.264 and AAC first. YouTube offers H.264 up to 1080p: those are
-// only repacked into .mov. Above that only VP9/AV1 exist, which G-Save
+// only repacked into .mov. Above that only VP9/AV1 exist, which G-Download
 // turns into H.264 (QuickTime on most Macs shows no picture for AV1).
 function buildSort(height) {
   return (height ? `res:${height}` : 'res') + ',vcodec:h264,acodec:aac';
@@ -79,10 +79,10 @@ function movArgs(src, dst, info, encoder) {
   return args;
 }
 
-// movName: the final name for a downloaded file ("….gsave.mkv" → "….mov"),
+// movName: the final name for a downloaded file ("….gdownload.mkv" → "….mov"),
 // not taking the place of a file already there.
 function movName(file, exists = fs.existsSync) {
-  const tmp = /\.gsave\.[^./\\]+$/;
+  const tmp = /\.gdownload\.[^./\\]+$/;
   const base = tmp.test(file) ? file.replace(tmp, '') : file.replace(/\.[^./\\]+$/, '');
   let out = base + '.mov', n = 2;
   while (exists(out)) out = `${base} ${n++}.mov`;
@@ -90,10 +90,10 @@ function movName(file, exists = fs.existsSync) {
 }
 
 // The line yt-dlp prints for each progress step (see --progress-template).
-const MARK = 'GSAVE:';
+const MARK = 'GDOWNLOAD:';
 const PROGRESS_TEMPLATE = 'download:' + MARK + '{"d":%(progress.downloaded_bytes)j,"t":%(progress.total_bytes)j,"e":%(progress.total_bytes_estimate)j,"s":%(progress.speed)j,"st":%(progress.status)j,"f":%(info.format_id)j,"v":%(info.vcodec)j,"tmp":%(progress.tmpfilename)j,"file":%(progress.filename)j}';
-const FILE_MARK = 'GSAVEFILE:';
-const FORMAT_MARK = 'GSAVEFORMAT:';
+const FILE_MARK = 'GDOWNLOADFILE:';
+const FORMAT_MARK = 'GDOWNLOADFORMAT:';
 
 // parseLine turns one line of yt-dlp output into an event, or null.
 function parseLine(line) {
@@ -182,10 +182,10 @@ function folderProblem(folder) {
 // ── tools ────────────────────────────────────────────────────────────────
 
 // findTools: where yt-dlp and ffmpeg are. The app carries its own copies
-// in <resources>/tools; GSAVE_TOOLS points elsewhere (tests); otherwise
+// in <resources>/tools; GDOWNLOAD_TOOLS points elsewhere (tests); otherwise
 // the system's (development).
 function findTools({ toolsDir, nodePath, env = process.env } = {}) {
-  const dir = env.GSAVE_TOOLS || toolsDir;
+  const dir = env.GDOWNLOAD_TOOLS || toolsDir;
   const pick = (name) => {
     if (dir) {
       const p = path.join(dir, name);
@@ -328,7 +328,7 @@ function download(tools, { url, height, folder }, onEvent = () => {}) {
     '--format', buildFormat(height, hasFfmpeg),
     '--format-sort', buildSort(height),
     '--paths', folder,
-    '--output', hasFfmpeg ? '%(title).150B%(height& [{}p]|)s.gsave.%(ext)s' : '%(title).150B%(height& [{}p]|)s.%(ext)s',
+    '--output', hasFfmpeg ? '%(title).150B%(height& [{}p]|)s.gdownload.%(ext)s' : '%(title).150B%(height& [{}p]|)s.%(ext)s',
     '--no-mtime', '--no-part', '--newline', '--progress',
     '--progress-template', PROGRESS_TEMPLATE,
     '--print', 'before_dl:' + FORMAT_MARK + '%(format_id)s',
@@ -363,7 +363,7 @@ function download(tools, { url, height, folder }, onEvent = () => {}) {
 
   let mov = null; // the .mov step, once it runs
   const fetched = new Promise((resolve, reject) => {
-    child.once('error', (e) => reject(Object.assign(new Error('다운로드 도구를 실행하지 못했습니다. G-Save를 다시 설치하세요.'), { detail: e.message })));
+    child.once('error', (e) => reject(Object.assign(new Error('다운로드 도구를 실행하지 못했습니다. G-Download를 다시 설치하세요.'), { detail: e.message })));
     child.once('close', (code) => {
       if (buf) handle(buf);
       if (cancelled) {

@@ -1,7 +1,7 @@
 {
-  "name": "gsave-desktop",
-  "productName": "G-Save",
-  "version": "0.3.0",
+  "name": "gdownload-desktop",
+  "productName": "G-Download",
+  "version": "0.4.0",
   "description": "Saves YouTube videos at the quality you choose",
   "private": true,
   "main": "main.js",
@@ -14,5 +14,5 @@
     "@electron/packager": "20.3.0",
     "electron": "45.3.3"
   },
-  "updateFeed": "https://github.com/cheolmincolor/cheolmincolor/releases/download/g-save-updates"
+  "updateFeed": "https://github.com/cheolmincolor/cheolmincolor/releases/download/g-download-updates"
 }

@@ -7,7 +7,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 
-const ZONE = 1;          // G-Save's zone in the GRAYZONE family (I)
+const ZONE = 1;          // G-Download's zone in the GRAYZONE family (I)
 const STEPS = 11;        // one wedge cell each
 const MIN_SHOWN_MS = 1000;
 

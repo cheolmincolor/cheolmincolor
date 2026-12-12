@@ -1,6 +1,6 @@
 'use strict';
 
-// G-Save desktop app: saves YouTube videos at the quality you choose.
+// G-Download desktop app: saves YouTube videos at the quality you choose.
 //
 // The window (index.html) only asks; this process does the work with the
 // yt-dlp and ffmpeg the app carries (downloader.js), one video at a time.
@@ -29,7 +29,25 @@ let awake = -1;
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { folder: '', quality: 1080, askEachTime: false };
 
+// The app was called G-Save until 0.4.0: its settings and update choice
+// are taken over once, so the save folder stays as it was.
+function takeOverOldSettings() {
+  const from = path.join(app.getPath('appData'), 'G-Save');
+  const to = app.getPath('userData');
+  for (const name of ['settings.json', 'updater.json']) {
+    const src = path.join(from, name), dst = path.join(to, name);
+    try {
+      if (fs.existsSync(src) && !fs.existsSync(dst)) {
+        fs.mkdirSync(to, { recursive: true });
+        fs.copyFileSync(src, dst);
+        console.log('[settings] took over ' + name + ' from G-Save');
+      }
+    } catch (e) { console.log('[settings] could not take over ' + name + ': ' + e.message); }
+  }
+}
+
 function loadSettings() {
+  takeOverOldSettings();
   try { Object.assign(settings, JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))); } catch { /* first start */ }
   if (!settings.folder || !fs.existsSync(settings.folder)) settings.folder = app.getPath('downloads');
 }
@@ -119,7 +137,7 @@ function busy() { return jobs.some((j) => j.state === 'downloading' || j.state =
 function createWindow() {
   win = new BrowserWindow({
     width: 960, height: 680, minWidth: 640, minHeight: 480,
-    title: 'G-Save',
+    title: 'G-Download',
     backgroundColor: '#121212', // same as the page: no white flash
     autoHideMenuBar: true,
     show: false,                // shown when the launch screen is done
@@ -168,8 +186,8 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(isMac ? [{
       label: app.name,
-      submenu: [{ role: 'about', label: 'G-Save에 관하여' }, { type: 'separator' }, ...updates, { type: 'separator' },
-        { role: 'services', label: '서비스' }, { type: 'separator' }, { role: 'hide', label: 'G-Save 가리기' }, { role: 'hideOthers', label: '기타 가리기' }, { role: 'unhide', label: '모두 보기' }, { type: 'separator' }, { role: 'quit', label: 'G-Save 종료' }],
+      submenu: [{ role: 'about', label: 'G-Download에 관하여' }, { type: 'separator' }, ...updates, { type: 'separator' },
+        { role: 'services', label: '서비스' }, { type: 'separator' }, { role: 'hide', label: 'G-Download 가리기' }, { role: 'hideOthers', label: '기타 가리기' }, { role: 'unhide', label: '모두 보기' }, { type: 'separator' }, { role: 'quit', label: 'G-Download 종료' }],
     }] : []),
     { role: 'editMenu', label: '편집' },   // copy and paste in the link field need this on macOS
     { role: 'windowMenu', label: '윈도우' },
@@ -193,7 +211,7 @@ async function checkForUpdates() {
 function startUpdater() {
   try {
     updater = new Updater({
-      feed: process.env.GSAVE_UPDATE_FEED || pkg.updateFeed,
+      feed: process.env.GDOWNLOAD_UPDATE_FEED || pkg.updateFeed,
       publicKeyPath: path.join(__dirname, 'update-key.pem'),
       onChange: sendUpdate,
       log: (m) => console.log('[update] ' + m),
@@ -209,7 +227,7 @@ function startUpdater() {
 // The update check every start makes (a GRAY ZONE rule): it waits for the
 // answer, but never more than 5 seconds, and a failed check never stops
 // the app.
-const UPDATE_WAIT_MS = Number(process.env.GSAVE_UPDATE_WAIT_MS) || 5000;
+const UPDATE_WAIT_MS = Number(process.env.GDOWNLOAD_UPDATE_WAIT_MS) || 5000;
 async function checkAtLaunch(ui) {
   startUpdater();
   if (!updater) { console.log('[update] skipped at launch: updates are disabled in this build'); return; }
@@ -346,21 +364,21 @@ function ffmpegWorks(p) {
 
 function launchProblem(e) {
   const m = String(e && e.message || e);
-  if (/yt-dlp not found|ENOENT/.test(m)) return '다운로드 도구가 없습니다. G-Save를 다시 설치하세요.';
-  if (/EACCES|EPERM/.test(m)) return '다운로드 도구를 실행할 수 없습니다. G-Save를 다시 설치하세요.';
-  if (/ETIMEDOUT|timed out|killed/.test(m)) return '다운로드 도구가 응답하지 않습니다. G-Save를 다시 여세요.';
-  if (/could not be loaded/.test(m)) return 'G-Save 화면을 불러오지 못했습니다. 다시 여세요.';
-  return 'G-Save를 시작하지 못했습니다. 다시 열거나 다시 설치하세요.';
+  if (/yt-dlp not found|ENOENT/.test(m)) return '다운로드 도구가 없습니다. G-Download를 다시 설치하세요.';
+  if (/EACCES|EPERM/.test(m)) return '다운로드 도구를 실행할 수 없습니다. G-Download를 다시 설치하세요.';
+  if (/ETIMEDOUT|timed out|killed/.test(m)) return '다운로드 도구가 응답하지 않습니다. G-Download를 다시 여세요.';
+  if (/could not be loaded/.test(m)) return 'G-Download 화면을 불러오지 못했습니다. 다시 여세요.';
+  return 'G-Download를 시작하지 못했습니다. 다시 열거나 다시 설치하세요.';
 }
 
 // launch: one start-up step per cell of the launch screen's wedge.
 async function launch() {
   const screen = new Launch();
-  const selfTest = process.env.GSAVE_SELFTEST_SHOT || '';
+  const selfTest = process.env.GDOWNLOAD_SELFTEST_SHOT || '';
   const ui = screen;
   try {
     await screen.open();
-    ui.doing('G-Save를 시작하는 중');
+    ui.doing('G-Download를 시작하는 중');
     ui.done(1);                                   // 1 the app itself is up
 
     ui.doing('메뉴를 만드는 중');
@@ -423,15 +441,15 @@ async function launch() {
     await ui.finish();
     launching = false;
     if (win) win.show();
-    if (process.env.GSAVE_MAIN_SHOT) {
+    if (process.env.GDOWNLOAD_MAIN_SHOT) {
       await new Promise((r) => setTimeout(r, 800));
-      fs.writeFileSync(process.env.GSAVE_MAIN_SHOT, (await win.webContents.capturePage()).toPNG());
+      fs.writeFileSync(process.env.GDOWNLOAD_MAIN_SHOT, (await win.webContents.capturePage()).toPNG());
     }
     if (selfTest) { console.log('[launch] self-test passed'); quitting = true; app.quit(); }
   } catch (e) {
     console.log('[launch] ' + e.message);
     if (!screen.win) {
-      dialog.showErrorBox('G-Save를 시작하지 못했습니다', launchProblem(e));
+      dialog.showErrorBox('G-Download를 시작하지 못했습니다', launchProblem(e));
       app.exit(1);
       return;
     }

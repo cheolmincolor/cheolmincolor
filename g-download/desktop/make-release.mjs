@@ -6,8 +6,8 @@
 //   latest.json      version, notes and, per Mac type, url + sha256 + size
 //   latest.json.sig  Ed25519 signature of latest.json (base64)
 //
-// The private key comes from GSAVE_UPDATE_KEY (the PEM text) or from the
-// file named by GSAVE_UPDATE_KEY_FILE. It must match update-key.pem, the
+// The private key comes from GDOWNLOAD_UPDATE_KEY (the PEM text) or from the
+// file named by GDOWNLOAD_UPDATE_KEY_FILE. It must match update-key.pem, the
 // public key built into the app; the script refuses to sign otherwise.
 
 import crypto from 'node:crypto';
@@ -22,8 +22,8 @@ if (!dist || !baseUrl) {
 const here = path.dirname(new URL(import.meta.url).pathname);
 const { version } = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'));
 
-const pem = process.env.GSAVE_UPDATE_KEY || (process.env.GSAVE_UPDATE_KEY_FILE && fs.readFileSync(process.env.GSAVE_UPDATE_KEY_FILE, 'utf8'));
-if (!pem) { console.error('Set GSAVE_UPDATE_KEY or GSAVE_UPDATE_KEY_FILE to the signing key.'); process.exit(2); }
+const pem = process.env.GDOWNLOAD_UPDATE_KEY || (process.env.GDOWNLOAD_UPDATE_KEY_FILE && fs.readFileSync(process.env.GDOWNLOAD_UPDATE_KEY_FILE, 'utf8'));
+if (!pem) { console.error('Set GDOWNLOAD_UPDATE_KEY or GDOWNLOAD_UPDATE_KEY_FILE to the signing key.'); process.exit(2); }
 const privateKey = crypto.createPrivateKey(pem);
 const publicKey = crypto.createPublicKey(fs.readFileSync(path.join(here, 'update-key.pem')));
 const probe = Buffer.from('g-copy key check');
@@ -32,11 +32,11 @@ if (!crypto.verify(null, probe, publicKey, crypto.sign(null, probe, privateKey))
   process.exit(1);
 }
 
-// zips are named G-Save-<version>-mac-arm64.zip, …-mac-x64.zip, …-linux-x64.zip
+// zips are named G-Download-<version>-mac-arm64.zip, …-mac-x64.zip, …-linux-x64.zip
 const keyFor = { 'mac-arm64': 'darwin-arm64', 'mac-x64': 'darwin-x64', 'linux-x64': 'linux-x64' };
 const files = {};
 for (const name of fs.readdirSync(dist)) {
-  const m = name.match(/^G-Save-(.+)-(mac-arm64|mac-x64|linux-x64)\.zip$/);
+  const m = name.match(/^G-Download-(.+)-(mac-arm64|mac-x64|linux-x64)\.zip$/);
   if (!m) continue;
   if (m[1] !== version) { console.error(`${name} is not version ${version}`); process.exit(1); }
   const data = fs.readFileSync(path.join(dist, name));
@@ -46,10 +46,10 @@ for (const name of fs.readdirSync(dist)) {
     size: data.length,
   };
 }
-if (!Object.keys(files).length) { console.error('No G-Save zips found in ' + dist); process.exit(1); }
+if (!Object.keys(files).length) { console.error('No G-Download zips found in ' + dist); process.exit(1); }
 
 const manifest = {
-  app: 'G-Save', // the app checks this, so a manifest for another app is never installed
+  app: 'G-Download', // the app checks this, so a manifest for another app is never installed
   version,
   date: new Date().toISOString(),
   notes: notesFile ? fs.readFileSync(notesFile, 'utf8').trim() : '',

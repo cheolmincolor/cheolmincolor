@@ -1,6 +1,6 @@
 'use strict';
 
-// Self-update for G-Save.
+// Self-update for G-Download.
 //
 // The app is not signed by Apple, so Electron's built-in updater (which
 // needs a Developer ID signature) cannot be used. Instead:
@@ -8,11 +8,11 @@
 //   1. latest.json and latest.json.sig are fetched from the release feed.
 //   2. The signature is checked against the public key built into the app
 //      (update-key.pem). Without the matching private key nobody can make
-//      G-Save install anything.
+//      G-Download install anything.
 //   3. If the version is newer, the zip for this Mac is downloaded and its
 //      SHA-256 compared with the signed manifest, then unpacked and its
 //      version checked again.
-//   4. When G-Save quits (or the user clicks "Restart to Update"), a small
+//   4. When G-Download quits (or the user clicks "Restart to Update"), a small
 //      helper waits for the app to exit, swaps the old app for the new one
 //      (keeping the old one until the new one is in place) and, if asked,
 //      starts it again.
@@ -70,17 +70,17 @@ class Updater {
   // Where this app lives, and whether it can be replaced there.
   location() {
     const appPath = process.platform === 'darwin'
-      ? path.resolve(process.execPath, '..', '..', '..')   // …/G-Save.app
+      ? path.resolve(process.execPath, '..', '..', '..')   // …/G-Download.app
       : path.dirname(process.execPath);
-    if (!app.isPackaged && !process.env.GSAVE_UPDATE_FEED) return { appPath, why: '소스 코드로 실행 중이라 업데이트하지 않습니다.' };
+    if (!app.isPackaged && !process.env.GDOWNLOAD_UPDATE_FEED) return { appPath, why: '소스 코드로 실행 중이라 업데이트하지 않습니다.' };
     if (appPath.includes('/AppTranslocation/') || appPath.startsWith('/Volumes/')) {
-      return { appPath, why: 'G-Save를 응용 프로그램 폴더로 옮기면 업데이트할 수 있습니다.' };
+      return { appPath, why: 'G-Download를 응용 프로그램 폴더로 옮기면 업데이트할 수 있습니다.' };
     }
     try {
       fs.accessSync(path.dirname(appPath), fs.constants.W_OK);
       fs.accessSync(appPath, fs.constants.W_OK);
     } catch {
-      return { appPath, why: 'G-Save가 있는 폴더에 쓸 권한이 없어 업데이트할 수 없습니다.' };
+      return { appPath, why: 'G-Download가 있는 폴더에 쓸 권한이 없어 업데이트할 수 없습니다.' };
     }
     return { appPath, why: '' };
   }
@@ -129,7 +129,7 @@ class Updater {
       const ok = crypto.verify(null, Buffer.from(text, 'utf8'), this.key, Buffer.from(sig.trim(), 'base64'));
       if (!ok) throw new Error('업데이트 정보의 서명이 맞지 않아 무시했습니다.');
       const man = JSON.parse(text);
-      if (man.app !== 'G-Save') throw new Error('다른 앱의 업데이트 정보라서 무시했습니다.');
+      if (man.app !== 'G-Download') throw new Error('다른 앱의 업데이트 정보라서 무시했습니다.');
       if (!newer(man.version, app.getVersion())) { this.set({ status: 'uptodate', latest: man.version }); decided({ result: 'uptodate', version: man.version }); return this.state; }
       decided({ result: 'newer', version: man.version });
       if (announceOnly) { // automatic updates are off: say that there is one, download when asked
@@ -141,7 +141,7 @@ class Updater {
       const file = man.files && man.files[key];
       if (!file || typeof file.url !== 'string' || !/^[0-9a-f]{64}$/.test(file.sha256 || '')) throw new Error('이 Mac에 맞는 업데이트 파일이 없습니다 (' + key + ').');
       const u = new URL(file.url);
-      const loopbackTest = process.env.GSAVE_UPDATE_FEED && u.protocol === 'http:' && u.hostname === '127.0.0.1';
+      const loopbackTest = process.env.GDOWNLOAD_UPDATE_FEED && u.protocol === 'http:' && u.hostname === '127.0.0.1';
       if (u.protocol !== 'https:' && !loopbackTest) throw new Error('업데이트 주소가 안전하지 않습니다 (https 아님).');
 
       this.set({ status: 'downloading', version: man.version, notes: String(man.notes || ''), progress: 0 });
@@ -208,7 +208,7 @@ class Updater {
     const script = path.join(this.dir, 'swap.sh');
     fs.writeFileSync(script, [
       '#!/bin/sh',
-      '# Waits for G-Save to quit, then puts the new version in place of the old one.',
+      '# Waits for G-Download to quit, then puts the new version in place of the old one.',
       'PID="$1"; OLD="$2"; NEW="$3"; RELAUNCH="$4"',
       'while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done',
       'BACKUP="$OLD.previous"',
@@ -221,7 +221,7 @@ class Updater {
       '  mv "$BACKUP" "$OLD"   # put the old version back',
       'fi',
       'if [ "$RELAUNCH" = 1 ]; then',
-      '  if [ "$(uname)" = Darwin ]; then open "$OLD"; else "$OLD/G-Save" $GSAVE_RELAUNCH_ARGS >/dev/null 2>&1 & fi',
+      '  if [ "$(uname)" = Darwin ]; then open "$OLD"; else "$OLD/G-Download" $GDOWNLOAD_RELAUNCH_ARGS >/dev/null 2>&1 & fi',
       'fi',
       '',
     ].join('\n'), { mode: 0o755 });

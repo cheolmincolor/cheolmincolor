@@ -1,29 +1,30 @@
-# G-Save: build and test on a real Mac on every push, and publish a release
-# whenever the version in g-save/desktop/package.json has not been released
+# G-Download: build and test on a real Mac on every push, and publish a release
+# whenever the version in g-download/desktop/package.json has not been released
 # yet. Installed apps then pick it up through their automatic update check.
 #
-# To release: raise the version in g-save/desktop/package.json, describe the
-# changes in g-save/desktop/RELEASE_NOTES.md, commit and push. Nothing else.
+# To release: raise the version in g-download/desktop/package.json, describe the
+# changes in g-download/desktop/RELEASE_NOTES.md, commit and push. Nothing else.
 #
-# Needs one repository secret, GSAVE_UPDATE_KEY: the private signing key
-# (the whole PEM text) that matches g-save/desktop/update-key.pem.
+# Needs one repository secret, GSAVE_UPDATE_KEY (the app's name was G-Save
+# until 0.4.0): the private signing key (the whole PEM text) that matches
+# g-download/desktop/update-key.pem.
 
-name: G-Save
+name: G-Download
 
 on:
   push:
     paths:
-      - 'g-save/**'
-      - '.github/workflows/g-save-release.yml'
+      - 'g-download/**'
+      - '.github/workflows/g-download-release.yml'
   workflow_dispatch:
 
 concurrency:
-  group: g-save-${{ github.ref }}
+  group: g-download-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
   run:
-    working-directory: g-save/desktop
+    working-directory: g-download/desktop
 
 jobs:
   mac:
@@ -49,7 +50,7 @@ jobs:
       - name: The built apps are signed
         run: |
           for arch in arm64 x64; do
-            codesign --verify --deep --strict "dist/G-Save-darwin-$arch/G-Save.app"
+            codesign --verify --deep --strict "dist/G-Download-darwin-$arch/G-Download.app"
             echo "$arch: signature ok"
           done
 
@@ -58,7 +59,7 @@ jobs:
       # "site" is made here, so the test does not depend on YouTube.
       - name: The bundled tools save and join a video on this Mac
         run: |
-          app="$PWD/dist/G-Save-darwin-arm64/G-Save.app"
+          app="$PWD/dist/G-Download-darwin-arm64/G-Download.app"
           T="$app/Contents/Resources/tools"
           M="$RUNNER_TEMP/media"; O="$RUNNER_TEMP/saved"
           mkdir -p "$M" "$O"
@@ -69,21 +70,21 @@ jobs:
           python3 -m http.server 8766 --bind 127.0.0.1 > /dev/null 2>&1 &
           sleep 1
           ELECTRON_RUN_AS_NODE=1 "$T/yt-dlp" --ignore-config --no-warnings \
-            --js-runtimes "node:$app/Contents/MacOS/G-Save" --ffmpeg-location "$F" \
+            --js-runtimes "node:$app/Contents/MacOS/G-Download" --ffmpeg-location "$F" \
             -f 'bestvideo[height<=1080]+bestaudio/best' --merge-output-format mp4 \
             -P "$O" -o 'test.%(ext)s' http://127.0.0.1:8766/master.m3u8
           streams=$("$F" -hide_banner -i "$O/test.mp4" 2>&1 | grep -E 'Stream #' || true)
           echo "$streams"
           echo "$streams" | grep -q 'Video: h264' && echo "$streams" | grep -q 'Audio: aac'
           # Electron answers as Node (yt-dlp's JavaScript runtime for YouTube)
-          ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/G-Save" -e 'console.log("node " + process.version)'
+          ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/G-Download" -e 'console.log("node " + process.version)'
 
       # YouTube gives AV1 or VP9 with Opus above 1080p (and sometimes below).
       # The app's own ffmpeg must turn those into an H.264 + AAC .mov that
       # QuickTime plays, with the Mac's hardware encoder when it has one.
       - name: The bundled ffmpeg makes H.264 MOV from AV1 and VP9 on this Mac
         run: |
-          ff="$PWD/dist/G-Save-darwin-arm64/G-Save.app/Contents/Resources/tools/ffmpeg"
+          ff="$PWD/dist/G-Download-darwin-arm64/G-Download.app/Contents/Resources/tools/ffmpeg"
           FF="$ff" node -e '
             const d = require("./downloader"), fs = require("fs"), os = require("os"), path = require("path");
             const { execFileSync } = require("child_process");
@@ -93,7 +94,7 @@ jobs:
               if (!enc) throw new Error("no H.264 encoder");
               const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mov-"));
               for (const name of ["av1-opus.webm", "vp9-opus.webm"]) {
-                const src = path.join(dir, name.replace(".webm", ".gsave.webm"));
+                const src = path.join(dir, name.replace(".webm", ".gdownload.webm"));
                 fs.copyFileSync(path.join("test/fixtures", name), src);
                 const out = await d.toMov({ ffmpeg, h264: enc }, src, d.movName(src)).promise;
                 let err = ""; try { execFileSync(ffmpeg, ["-hide_banner", "-i", out], { stdio: "pipe" }); } catch (e) { err = String(e.stderr); }
@@ -107,9 +108,9 @@ jobs:
       # screen's wedge reaches 11 of 11) and it must quit cleanly.
       - name: The app launches on this Mac
         run: |
-          export GSAVE_SELFTEST_SHOT="$RUNNER_TEMP/launch-screen.png"
+          export GDOWNLOAD_SELFTEST_SHOT="$RUNNER_TEMP/launch-screen.png"
           log="$RUNNER_TEMP/launch.log"
-          "dist/G-Save-darwin-arm64/G-Save.app/Contents/MacOS/G-Save" > "$log" 2>&1 &
+          "dist/G-Download-darwin-arm64/G-Download.app/Contents/MacOS/G-Download" > "$log" 2>&1 &
           pid=$!
           for i in $(seq 1 90); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
           if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; echo "the app did not finish starting within 90 seconds:"; cat "$log"; exit 1; fi
@@ -118,18 +119,18 @@ jobs:
           [ "$code" = 0 ] || { echo "the app exited with $code:"; cat "$log"; exit 1; }
           grep -q '11/11 준비 완료' "$log" && grep -q 'self-test passed' "$log"
           grep -q 'ffmpeg at' "$log" || { echo "the app did not find its ffmpeg"; exit 1; }
-          [ -s "$GSAVE_SELFTEST_SHOT" ] && cp "$GSAVE_SELFTEST_SHOT" dist/launch-screen.png
+          [ -s "$GDOWNLOAD_SELFTEST_SHOT" ] && cp "$GDOWNLOAD_SELFTEST_SHOT" dist/launch-screen.png
 
       - uses: actions/upload-artifact@v4
         with:
-          name: g-save-mac
-          path: g-save/desktop/dist/G-Save-*-mac-*.zip
+          name: g-download-mac
+          path: g-download/desktop/dist/G-Download-*-mac-*.zip
           retention-days: 14
 
       - uses: actions/upload-artifact@v4
         with:
-          name: g-save-launch-screen
-          path: g-save/desktop/dist/launch-screen.png
+          name: g-download-launch-screen
+          path: g-download/desktop/dist/launch-screen.png
           retention-days: 14
 
   release:
@@ -144,8 +145,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: g-save-mac
-          path: g-save/desktop/dist
+          name: g-download-mac
+          path: g-download/desktop/dist
 
       - name: Is this version new?
         env:
@@ -153,16 +154,16 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           echo "VERSION=$v" >> "$GITHUB_ENV"
-          echo "TAG=g-save-v$v" >> "$GITHUB_ENV"
-          if gh release view "g-save-v$v" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.json; then
-            echo "G-Save $v is already released; nothing to do."
+          echo "TAG=g-download-v$v" >> "$GITHUB_ENV"
+          if gh release view "g-download-v$v" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.json; then
+            echo "G-Download $v is already released; nothing to do."
             echo "SKIP=1" >> "$GITHUB_ENV"
           fi
 
       - name: Write and sign the update manifest
         if: env.SKIP != '1'
         env:
-          GSAVE_UPDATE_KEY: ${{ secrets.GSAVE_UPDATE_KEY }}
+          GDOWNLOAD_UPDATE_KEY: ${{ secrets.GSAVE_UPDATE_KEY }}
         run: node make-release.mjs dist "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" RELEASE_NOTES.md
 
       - name: Publish
@@ -170,24 +171,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files="dist/G-Save-$VERSION-mac-arm64.zip dist/G-Save-$VERSION-mac-x64.zip dist/latest.json dist/latest.json.sig"
+          files="dist/G-Download-$VERSION-mac-arm64.zip dist/G-Download-$VERSION-mac-x64.zip dist/latest.json dist/latest.json.sig"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $files --clobber
           else
             # --latest=false: the other apps in this repository keep their "latest"
             gh release create "$TAG" $files --target "$GITHUB_SHA" \
-              --title "G-Save $VERSION" --notes-file RELEASE_NOTES.md --latest=false
+              --title "G-Download $VERSION" --notes-file RELEASE_NOTES.md --latest=false
           fi
 
       # The installed apps read latest.json from this one fixed place.
-      - name: Update the G-Save update channel
+      - name: Update the G-Download update channel
         if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view g-save-updates >/dev/null 2>&1; then
-            gh release create g-save-updates --target "$GITHUB_SHA" --prerelease --latest=false \
-              --title "G-Save update channel" --notes "Read by G-Save's automatic updates. Do not delete."
+          if ! gh release view g-download-updates >/dev/null 2>&1; then
+            gh release create g-download-updates --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "G-Download update channel" --notes "Read by G-Download's automatic updates. Do not delete."
           fi
-          gh release upload g-save-updates dist/latest.json dist/latest.json.sig --clobber
-          echo "Released G-Save $VERSION"
+          gh release upload g-download-updates dist/latest.json dist/latest.json.sig --clobber
+          echo "Released G-Download $VERSION"
