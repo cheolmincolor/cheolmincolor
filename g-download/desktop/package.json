@@ -1,7 +1,7 @@
 {
   "name": "gdownload-desktop",
   "productName": "G-Download",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Saves YouTube videos at the quality you choose",
   "private": true,
   "main": "main.js",

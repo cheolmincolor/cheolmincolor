@@ -15,6 +15,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const [dist, baseUrl, notesFile] = process.argv.slice(2);
+// MANIFEST_APP=G-Save MANIFEST_OUT=<folder>: the same release, announced to
+// apps still called G-Save (they read app "G-Save" on their own channel).
+const manifestApp = process.env.MANIFEST_APP || 'G-Download';
+const outDir = process.env.MANIFEST_OUT || dist;
 if (!dist || !baseUrl) {
   console.error('usage: node make-release.mjs <dist-folder> <base-url> [notes-file]');
   process.exit(2);
@@ -49,13 +53,14 @@ for (const name of fs.readdirSync(dist)) {
 if (!Object.keys(files).length) { console.error('No G-Download zips found in ' + dist); process.exit(1); }
 
 const manifest = {
-  app: 'G-Download', // the app checks this, so a manifest for another app is never installed
+  app: manifestApp, // the app checks this, so a manifest for another app is never installed
   version,
   date: new Date().toISOString(),
   notes: notesFile ? fs.readFileSync(notesFile, 'utf8').trim() : '',
   files,
 };
 const text = JSON.stringify(manifest, null, 2) + '\n';
-fs.writeFileSync(path.join(dist, 'latest.json'), text);
-fs.writeFileSync(path.join(dist, 'latest.json.sig'), crypto.sign(null, Buffer.from(text), privateKey).toString('base64') + '\n');
+fs.mkdirSync(outDir, { recursive: true });
+fs.writeFileSync(path.join(outDir, 'latest.json'), text);
+fs.writeFileSync(path.join(outDir, 'latest.json.sig'), crypto.sign(null, Buffer.from(text), privateKey).toString('base64') + '\n');
 console.log(`latest.json for ${version}: ${Object.keys(files).join(', ')}`);

@@ -1,2 +1,2 @@
-- 앱 이름을 G-Save에서 G-Download로 바꿨습니다.
+- G-Save로 설치해 둔 앱도 자동 업데이트로 G-Download가 됩니다. 처음 열릴 때 앱 이름이 G-Save.app에서 G-Download.app으로 바뀌고 한 번 다시 열립니다.
 - 저장 폴더 같은 설정은 G-Save에서 쓰던 그대로 이어집니다.

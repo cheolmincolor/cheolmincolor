@@ -12,6 +12,7 @@ const path = require('node:path');
 const { Updater } = require('./updater');
 const { Launch } = require('./launch');
 const dl = require('./downloader');
+const { renamePlan } = require('./rename');
 const pkg = require('./package.json');
 
 let win = null;
@@ -459,6 +460,26 @@ async function launch() {
   }
 }
 
+// renameFromOldName: a G-Save that updated itself to G-Download is still
+// called G-Save.app. Rename it G-Download.app and start again from there.
+// true = this copy is about to quit.
+function renameFromOldName() {
+  if (!app.isPackaged) return false;
+  const plan = renamePlan(process.execPath, { exists: fs.existsSync });
+  if (!plan) return false;
+  if (plan.blocked) { console.log('[rename] ' + plan.to + ' already exists: staying ' + plan.from); return false; }
+  try {
+    fs.renameSync(plan.from, plan.to);
+  } catch (e) {
+    console.log('[rename] could not rename ' + plan.from + ': ' + e.message);
+    return false;
+  }
+  console.log('[rename] ' + plan.from + ' -> ' + plan.to);
+  app.relaunch({ execPath: plan.exec });
+  app.exit(0);
+  return true;
+}
+
 // ── app lifecycle ────────────────────────────────────────────────────────
 
 if (!app.requestSingleInstanceLock()) {
@@ -466,7 +487,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', showWindow);
   app.on('activate', showWindow);
-  app.whenReady().then(launch);
+  app.whenReady().then(() => { if (!renameFromOldName()) launch(); });
   app.on('window-all-closed', () => app.quit());
 
   app.on('before-quit', (e) => {

@@ -121,6 +121,24 @@ jobs:
           grep -q 'ffmpeg at' "$log" || { echo "the app did not find its ffmpeg"; exit 1; }
           [ -s "$GDOWNLOAD_SELFTEST_SHOT" ] && cp "$GDOWNLOAD_SELFTEST_SHOT" dist/launch-screen.png
 
+      # A G-Save (0.3.0 and before) that updates itself leaves G-Download in
+      # a bundle still named G-Save.app. On its first start it must rename
+      # itself G-Download.app, start again from there and work as usual.
+      - name: An updated G-Save.app renames itself G-Download.app
+        run: |
+          A="$RUNNER_TEMP/apps"; mkdir -p "$A"
+          ditto "dist/G-Download-darwin-arm64/G-Download.app" "$A/G-Save.app"
+          export GDOWNLOAD_SELFTEST_SHOT="$RUNNER_TEMP/after-rename.png"
+          "$A/G-Save.app/Contents/MacOS/G-Download" > "$RUNNER_TEMP/rename.log" 2>&1
+          cat "$RUNNER_TEMP/rename.log"
+          grep -q '\[rename\]' "$RUNNER_TEMP/rename.log"
+          [ ! -e "$A/G-Save.app" ] && [ -d "$A/G-Download.app" ] || { echo "the bundle was not renamed"; ls "$A"; exit 1; }
+          codesign --verify --deep --strict "$A/G-Download.app"
+          # the copy started again from G-Download.app completes its self-test
+          for i in $(seq 1 90); do [ -s "$GDOWNLOAD_SELFTEST_SHOT" ] && break; sleep 1; done
+          [ -s "$GDOWNLOAD_SELFTEST_SHOT" ] || { echo "G-Download.app did not start again after the rename"; exit 1; }
+          echo "renamed and started again"
+
       - uses: actions/upload-artifact@v4
         with:
           name: g-download-mac
@@ -192,3 +210,18 @@ jobs:
           fi
           gh release upload g-download-updates dist/latest.json dist/latest.json.sig --clobber
           echo "Released G-Download $VERSION"
+
+      # Apps still called G-Save (0.3.0 and before) read their own channel
+      # and accept only a manifest for "G-Save". Announce the same signed zips
+      # there, so they update themselves to G-Download.
+      - name: Update the old G-Save update channel
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GDOWNLOAD_UPDATE_KEY: ${{ secrets.GSAVE_UPDATE_KEY }}
+          MANIFEST_APP: G-Save
+          MANIFEST_OUT: dist/g-save
+        run: |
+          node make-release.mjs dist "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" RELEASE_NOTES.md
+          gh release upload g-save-updates dist/g-save/latest.json dist/g-save/latest.json.sig --clobber
+          echo "G-Save apps will update to G-Download $VERSION"

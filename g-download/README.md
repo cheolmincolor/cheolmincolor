@@ -1,6 +1,6 @@
 # G-Download
 
-0.3.0까지의 이름은 G-Save였습니다.
+0.3.0까지의 이름은 G-Save였습니다. 설치된 G-Save는 자동 업데이트로 G-Download가 되고, 처음 열릴 때 앱 이름도 G-Download.app으로 바뀝니다.
 
 YouTube 영상을 **원하는 화질로** 저장하는 GRAY ZONE 앱입니다.
 
