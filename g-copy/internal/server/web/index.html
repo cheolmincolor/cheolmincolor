@@ -35,8 +35,8 @@
     <span class="tagline" id="tagline">Copy · Verify · Copies only what is new</span>
   </div>
   <div class="top-actions">
+    <button class="update-pill" id="update-pill" type="button" aria-label="Update ready" hidden><span class="dot" aria-hidden="true"></span><span class="lbl" id="update-pill-text">Update ready</span></button>
     <span class="gz-mark">© GRAY ZONE</span>
-    <button class="btn update-pill" id="update-pill" type="button" aria-label="Update ready" hidden><span class="dot" aria-hidden="true"></span><span class="lbl" id="update-pill-text">Update ready</span></button>
     <button class="btn ghost" id="btn-schedules" type="button" aria-label="Schedules" title="Schedules"><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg><span class="lbl">Schedules<span class="next-run" id="next-run"></span></span></button>
     <button class="btn ghost" id="btn-history" type="button" aria-label="History" title="History"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span class="lbl">History</span></button>
   </div>
@@ -108,24 +108,32 @@
 
   <!-- while running -->
   <section class="panel run-only" id="run-bar" aria-live="off">
-    <div class="run-head">
-      <div class="run-title">
-        <ol class="steps" id="run-steps" aria-label="Progress">
-          <li data-step="scanning">Scan</li>
-          <li data-step="comparing">Compare</li>
-          <li data-step="copying" id="step-copy">Copy &amp; verify</li>
-          <li data-step="report">Report</li>
-        </ol>
-        <strong id="run-phase">Preparing</strong>
-      </div>
-      <span class="pct" id="run-pct"></span>
+    <div class="run-title">
+      <span class="lab" id="run-phase">Preparing</span>
+      <strong id="run-name"></strong>
     </div>
-    <div class="bar" id="run-track"><div class="fill" id="run-fill"></div></div>
+    <div class="zone-scale">
+      <div id="run-wedge" data-wedge="big" data-label="Backup progress"></div>
+      <div class="zone-names" aria-hidden="true"><span>0</span><span>I</span><span>II</span><span class="mine">III</span><span>IV</span><span>V</span><span>VI</span><span>VII</span><span>VIII</span><span>IX</span><span>X</span></div>
+    </div>
+    <dl class="metrics">
+      <div class="lead"><dt>Progress</dt><dd id="run-pct">—</dd></div>
+      <div><dt>Copied</dt><dd id="m-copied">—</dd></div>
+      <div><dt>Speed</dt><dd id="m-speed">—</dd></div>
+      <div><dt>Time left</dt><dd id="m-left">—</dd><dd class="sub" id="m-left-at"></dd></div>
+      <div><dt>Files</dt><dd id="m-files">—</dd></div>
+    </dl>
+    <div class="steps-row">
+      <ol class="steps" id="run-steps" aria-label="Steps">
+        <li data-step="scanning">Scan</li>
+        <li data-step="comparing">Compare</li>
+        <li data-step="copying" id="step-copy">Copy &amp; verify</li>
+        <li data-step="report">Report</li>
+      </ol>
+      <p class="file" id="run-file"></p>
+    </div>
     <div class="run-foot">
-      <div class="run-text">
-        <p class="stats" id="run-stats"></p>
-        <p class="file" id="run-file"></p>
-      </div>
+      <p class="stats" id="run-stats"></p>
       <div class="run-actions">
         <button class="btn ghost" id="btn-add-job" type="button" title="Set up another backup. It waits in the queue and starts when this one has finished."><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add Another Backup</button>
         <button class="btn ghost" id="btn-pause" type="button" hidden><svg class="ico" aria-hidden="true"><use id="pause-icon" href="#i-pause"/></svg><span id="pause-text">Pause</span></button>
@@ -278,7 +286,7 @@
     <p class="up-sub" id="up-sub"></p>
     <div class="up-notes" id="up-notes"></div>
     <div class="up-progress" id="up-progress" hidden>
-      <div class="bar"><div class="fill" id="up-fill"></div></div>
+      <div id="up-wedge" data-wedge="small" data-label="Download progress"></div>
       <span class="up-pct" id="up-pct"></span>
     </div>
     <p class="formerr" id="up-err" role="alert" hidden></p>

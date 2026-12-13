@@ -64,6 +64,14 @@ function fmtLeft(job) {
   return left + ' left · done around ' + String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0');
 }
 
+function fmtLeftParts(job) {
+  if (!job.finishAt || !(job.eta > 0)) return ['Estimating…', ''];
+  const m = Math.round(job.eta / 60);
+  const left = job.eta < 50 ? 'Under a minute' : m < 60 ? 'About ' + m + ' min' : 'About ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+  const end = new Date(job.finishAt);
+  return [left, 'done around ' + String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0')];
+}
+
 function baseName(p) {
   const parts = p.split(/[\\/]+/).filter(Boolean);
   return parts.length ? parts[parts.length - 1] : p;
@@ -165,34 +173,46 @@ function options() {
 
 // ── lanes ───────────────────────────────────────────────────────────────
 
-// ring: a circular gauge. While setting up it shows how full the disk is;
-// while copying, that destination's own progress.
-const RING_R = 22, RING_LEN = 2 * Math.PI * RING_R;
-function ringEl() {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 52 52');
-  for (const cls of ['track', 'arc']) {
-    const c = document.createElementNS(SVG, 'circle');
-    c.setAttribute('class', cls);
-    c.setAttribute('cx', '26'); c.setAttribute('cy', '26'); c.setAttribute('r', String(RING_R));
-    if (cls === 'arc') { c.setAttribute('stroke-dasharray', String(RING_LEN)); c.setAttribute('stroke-dashoffset', String(RING_LEN)); }
-    svg.append(c);
-  }
-  return h('span', { class: 'ring', 'data-state': 'cap' }, svg, h('span', { class: 'ring-c' }));
+// ── the zone wedge: 11 cells, filled 0 → X with the zone greys ───────────
+// It replaces progress bars and rings. A cell being filled shows its share;
+// failed work is hatched instead of grey. G-Copy is zone III.
+const ZONE_GREYS = ['#000000', '#1B1B1B', '#303030', '#474747', '#5E5E5E', '#777777', '#919191', '#ABABAB', '#C6C6C6', '#E0E0E0', '#FFFFFF'];
+const ZONE_NAMES = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+function wedgeEl(size, label) {
+  const w = h('div', { class: 'wedge ' + size, role: 'progressbar', 'aria-label': label || 'Progress', 'aria-valuemin': '0', 'aria-valuemax': '100' });
+  ZONE_GREYS.forEach((g, i) => { const c = h('span', { class: 'cell', 'data-i': String(i) }, h('i')); c.style.setProperty('--z', g); w.append(c); });
+  return w;
 }
-
-// setRing(d, fraction 0..1, state, centre: text or icon name)
-function setRing(d, frac, state, centre) {
-  const r = d.ringEl;
-  if (!r) return;
-  r.dataset.state = state;
+function setWedge(w, frac, state) {
+  if (!w) return;
   const f = Math.max(0, Math.min(1, Number(frac) || 0));
-  r.querySelector('.arc').setAttribute('stroke-dashoffset', String(RING_LEN * (1 - f)));
-  const c = r.querySelector('.ring-c');
-  const key = state + '|' + centre;
-  if (c.dataset.key === key) return;
-  c.dataset.key = key;
-  c.replaceChildren(centre && centre.startsWith('#') ? icon(centre.slice(1)) : (centre || ''));
+  const n = f * 11;
+  w.dataset.state = state || '';
+  w.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+  [...w.children].forEach((c, i) => {
+    const part = Math.max(0, Math.min(1, n - i));
+    c.classList.toggle('full', part >= 1);
+    c.firstChild.style.width = (part >= 1 ? 100 : part * 100) + '%';
+  });
+}
+// wedges written in the page as placeholders
+for (const slot of document.querySelectorAll('[data-wedge]')) {
+  const w = wedgeEl(slot.dataset.wedge, slot.dataset.label);
+  w.id = slot.id;
+  slot.replaceWith(w);
+}
+setWedge(document.getElementById('run-wedge'), 0, 'wait');
+
+// A tally dot: 8px, the only colour on the screen. tone: now, ok, warn, bad, idle (hollow).
+const tally = (tone) => h('span', { class: 'tally', 'data-tone': tone || 'idle', 'aria-hidden': 'true' });
+
+// setRing(d, fraction 0..1, state, value): a row's wedge, dot and figure.
+// state: cap (disk space, setting up), wait, run, ok, warn, bad
+function setRing(d, frac, state, value) {
+  if (!d.wedgeEl) return;
+  setWedge(d.wedgeEl, frac, state === 'bad' ? 'fail' : state);
+  if (d.dotEl) d.dotEl.dataset.tone = { run: 'now', ok: 'ok', warn: 'warn', bad: 'bad' }[state] || 'idle';
+  if (d.metaEl && value != null) d.metaEl.textContent = value;
 }
 
 function card(item, kind, index) {
@@ -200,18 +220,24 @@ function card(item, kind, index) {
   const cap = h('div', { class: 'cap', hidden: true });
   item.extraEl = extra;
   item.capEl = cap;
+  item.metaEl = h('span', { class: 'meta' });
+  item.wedgeEl = null; item.dotEl = null;
   let lead;
   if (kind === 'dst') {
-    lead = item.ringEl = ringEl();
+    lead = item.dotEl = tally('idle');
+    item.wedgeEl = wedgeEl('small', 'Progress on ' + baseName(item.path));
     const used = item.total > 0 ? 1 - item.free / item.total : 0;
-    setRing(item, used, 'cap', '#' + (item.isVolume ? 'disk' : 'folder'));
+    setRing(item, used, 'cap');
   } else {
-    lead = h('span', { class: 'glyph' }, icon(item.isVolume ? 'disk' : 'folder'));
+    lead = h('span', { class: 'glyph', title: item.isVolume ? 'Disk' : 'Folder' }, icon(item.isVolume ? 'disk' : 'folder'));
   }
-  return item.cardEl = h('li', { class: 'card' },
+  return item.cardEl = h('li', { class: 'card ' + kind },
     lead,
-    h('span', { class: 'name', title: item.path }, baseName(item.path)),
-    h('span', { class: 'path', title: item.path }, tailPath(item.path)),
+    h('span', { class: 'who' },
+      h('span', { class: 'name', title: item.path }, baseName(item.path)),
+      h('span', { class: 'path', title: item.path }, tailPath(item.path))),
+    item.wedgeEl,
+    item.metaEl,
     h('span', { class: 'card-acts' },
       h('button', {
         class: 'iconbtn remove', type: 'button', 'aria-label': 'Remove ' + baseName(item.path),
@@ -363,17 +389,17 @@ function renderDestProgress(job) {
     if (d.cardEl) d.cardEl.classList.toggle('failed', finished && job.status === 'failed' && !s.complete);
     if (finished) {
       // copied but not verified: complete, yet never shown with the "verified" tick
-      if (s.complete && (s.unverified > 0 || (unverified && s.copied > 0))) { setRing(d, 1, 'warn', '#alert'); return ''; }
-      if (s.complete) { setRing(d, 1, 'ok', '#check'); return 'ok'; }
-      if (job.status === 'cancelled') { setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'warn', '#stop'); return ''; }
-      setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'bad', '#alert');
+      if (s.complete && (s.unverified > 0 || (unverified && s.copied > 0))) { setRing(d, 1, 'warn', 'Not verified'); return ''; }
+      if (s.complete) { setRing(d, 1, 'ok', unverified ? 'Done' : 'Verified'); return 'ok'; }
+      if (job.status === 'cancelled') { setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'warn', 'Cancelled'); return ''; }
+      setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'bad', 'Failed');
       return 'bad';
     }
-    if (job.status !== 'copying') { setRing(d, 0.25, 'wait', ''); return ''; }
-    if (job.paused && s.workTotal && s.workDone < s.workTotal) { setRing(d, s.workDone / s.workTotal, 'cap', '#pause'); return ''; }
-    if (!s.workTotal) { setRing(d, 1, s.unverified > 0 ? 'warn' : 'ok', s.unverified > 0 ? '#alert' : '#check'); return s.unverified > 0 ? '' : 'ok'; } // nothing to copy here
+    if (job.status !== 'copying') { setRing(d, 0, 'wait', 'Waiting'); return ''; }
+    if (job.paused && s.workTotal && s.workDone < s.workTotal) { setRing(d, s.workDone / s.workTotal, 'cap', 'Paused · ' + Math.floor((s.workDone / s.workTotal) * 100) + '%'); return ''; }
+    if (!s.workTotal) { setRing(d, 1, s.unverified > 0 ? 'warn' : 'ok', s.unverified > 0 ? 'Not verified' : 'Up to date'); return s.unverified > 0 ? '' : 'ok'; } // nothing to copy here
     const f = s.workDone / s.workTotal;
-    setRing(d, f, s.stopped ? 'bad' : 'run', s.stopped ? '#alert' : Math.floor(f * 100) + '%');
+    setRing(d, f, s.stopped ? 'bad' : 'run', s.stopped ? 'Stopped' : Math.floor(f * 100) + '%');
     return s.stopped ? 'bad' : f >= 1 ? 'ok' : 'live';
   });
   drawFlow();
@@ -391,12 +417,15 @@ function renderSetup() {
   for (const s of state.sources) {
     const e = sizes.get(s.path);
     s.capEl.hidden = true;
-    s.extraEl.replaceChildren(...(!e || e.pending ? [h('span', {}, 'Checking size…')] : e.failed ? [] : [h('span', {}, plural(e.files, 'file') + ' · ' + fmtBytes(e.bytes))]));
+    s.extraEl.replaceChildren();
+    s.metaEl.textContent = !e || e.pending ? 'Checking size…' : e.failed ? '' : plural(e.files, 'file') + ' · ' + fmtBytes(e.bytes);
   }
   for (const d of state.dests) {
     d.capEl.hidden = true;
-    if (d.free == null) continue;
-    const kids = [h('span', {}, fmtBytes(d.free) + ' free' + (d.total > 0 ? ' of ' + fmtBytes(d.total) : ''))];
+    if (d.free == null) { d.metaEl.textContent = ''; continue; }
+    d.metaEl.textContent = fmtBytes(d.free) + ' free' + (d.total > 0 ? ' of ' + fmtBytes(d.total) : '');
+    setRing(d, d.total > 0 ? 1 - d.free / d.total : 0, 'cap');
+    const kids = [];
     if (need.checking) kids.push(h('span', {}, 'Checking size…'));
     else if (need.known && need.bytes > d.free) kids.push(h('span', { class: 'space', title: 'The source holds ' + fmtBytes(need.bytes) + '. Files already on this destination are not copied again, so it may still fit.' }, icon('alert'), 'Not enough space for this source'));
     d.extraEl.replaceChildren(...kids);
@@ -469,7 +498,7 @@ function capBar(parts) { // [class, bytes, key label]
   const total = parts.reduce((n, p) => n + Math.max(0, p[1]), 0) || 1;
   const bar = h('div', { class: 'capbar', role: 'img', 'aria-label': parts.map((p) => p[2] + ' ' + fmtBytes(p[1])).join(', ') });
   for (const [cls, bytes] of parts) { const seg = h('i', { class: cls }); seg.style.width = (Math.max(0, bytes) / total) * 100 + '%'; if (bytes > 0) seg.style.minWidth = '3px'; bar.append(seg); } // a small share still shows
-  const colour = { used: '#5E5E5E', copy: '#E0E0E0', have: '#777777', free: '#303030', over: '#C6C6C6' };
+  const colour = { used: '#5E5E5E', copy: '#ABABAB', have: '#777777', free: '#303030', over: '#9A9A9A' };
   const key = h('div', { class: 'cap-key' }, ...parts.filter((p) => p[1] > 0).map((p) => { const k = h('span', {}, p[2]); k.style.setProperty('--k', colour[p[0]]); return k; }));
   return [bar, key];
 }
@@ -555,31 +584,33 @@ async function reveal(d) {
 // ── running ─────────────────────────────────────────────────────────────
 
 function renderRun(job) {
-  const track = $('run-track');
-  const scanned = plural(job.scanFiles, 'file') + ' · ' + fmtBytes(job.scanBytes);
-  let phase, pct = '', stats, file = '';
+  let phase, pct = '', file = '', notes = [];
+  const sum = (k) => (job.sources || []).reduce((n, x) => n + (x[k] || 0), 0);
+  const m = { copied: '—', speed: '—', left: '—', leftAt: '', files: '—' };
 
   if (job.status === 'scanning') {
-    phase = 'Reading the source'; stats = scanned;
+    phase = 'Reading the source';
+    m.files = num(job.scanFiles); m.copied = fmtBytes(job.scanBytes) + ' found';
   } else if (job.status === 'comparing') {
-    phase = 'Comparing with the destinations'; stats = scanned;
+    phase = 'Comparing with the destinations';
+    m.files = num(job.scanFiles); m.copied = fmtBytes(job.scanBytes) + ' found';
   } else {
     phase = job.options.noVerify ? 'Copying (not verifying)' : 'Copying and verifying';
     const p = job.workTotal > 0 ? Math.min(99, Math.floor((job.workDone / job.workTotal) * 100)) : 0;
     pct = p + '%';
-    $('run-fill').style.width = (job.workTotal > 0 ? (job.workDone / job.workTotal) * 100 : 0) + '%';
-    const parts = [fmtBytes(job.speed) + '/s'];
-    parts.push(fmtLeft(job));
-    parts.push(num(job.filesCopied) + ' copied');
-    if (job.filesSkipped) parts.push(num(job.filesSkipped) + ' skipped');
-    if (job.filesVerified) parts.push(num(job.filesVerified) + ' re-checked');
-    if (job.filesFailed) parts.push(num(job.filesFailed) + ' failed');
-    stats = parts.join(' · ');
-    if (job.current.length) file = job.current[0] + (job.current.length > 1 ? '  and ' + (job.current.length - 1) + ' more' : '');
+    const toCopy = sum('copyBytes'), toFiles = sum('copyFiles');
+    m.copied = fmtBytes(job.bytesCopied) + (toCopy > 0 ? ' / ' + fmtBytes(toCopy) : '');
+    m.files = num(job.filesCopied) + (toFiles > 0 ? ' / ' + num(toFiles) : '');
+    m.speed = fmtBytes(job.speed) + '/s';
+    [m.left, m.leftAt] = fmtLeftParts(job);
+    if (job.filesSkipped) notes.push(num(job.filesSkipped) + ' skipped');
+    if (job.filesVerified) notes.push(num(job.filesVerified) + ' re-checked');
+    if (job.filesFailed) notes.push(num(job.filesFailed) + ' failed');
+    if (job.current.length) file = (job.options.noVerify ? 'Copying ' : 'Copying and verifying ') + job.current[0] + (job.current.length > 1 ? '  and ' + (job.current.length - 1) + ' more' : '');
   }
-  if (job.paused) { phase = 'Paused'; stats = 'Paused — nothing is being read or written. ' + num(job.filesCopied) + ' copied so far.'; file = ''; }
-  track.classList.toggle('busy', job.status !== 'copying');
-  track.classList.toggle('paused', !!job.paused);
+  let stats = notes.join(' · ');
+  if (job.paused) { phase = 'Paused'; stats = 'Paused — nothing is being read or written. ' + num(job.filesCopied) + ' copied so far.'; file = ''; m.speed = '—'; m.left = '—'; m.leftAt = ''; }
+  setWedge($('run-wedge'), job.status === 'copying' && job.workTotal > 0 ? job.workDone / job.workTotal : 0, job.paused ? 'paused' : job.status !== 'copying' ? 'wait' : 'run');
   $('btn-pause').hidden = job.status !== 'copying';
   $('pause-text').textContent = job.paused ? 'Resume' : 'Pause';
   $('pause-icon').setAttribute('href', job.paused ? '#i-play' : '#i-pause');
@@ -593,7 +624,13 @@ function renderRun(job) {
   }
   $('step-copy').textContent = job.options.noVerify ? 'Copy' : 'Copy & verify';
   $('run-phase').textContent = phase;
-  $('run-pct').textContent = pct;
+  $('run-name').textContent = job.options.sources.map(baseName).join(', ');
+  $('run-pct').textContent = pct || '—';
+  $('m-copied').textContent = m.copied;
+  $('m-speed').textContent = m.speed;
+  $('m-left').textContent = m.left;
+  $('m-left-at').textContent = m.leftAt;
+  $('m-files').textContent = m.files;
   $('run-stats').textContent = stats;
   $('run-file').textContent = file;
   document.title = (job.paused ? 'Paused — ' : pct ? pct + ' — ' : '') + 'G-Copy';
@@ -932,8 +969,8 @@ async function startJob(opts) {
   try {
     const job = await api('/api/job', opts);
     store.set('opts', { verify: !opts.noVerify, subfolder: opts.subfolder, reverify: wantRecheck(), mirror: !!opts.mirror });
-    $('run-fill').style.width = '0%';
-    $('run-pct').textContent = ''; // not the last run's number
+    setWedge($('run-wedge'), 0, 'wait');
+    $('run-pct').textContent = '—'; // not the last run's number
     applyJob(job);
     schedule(250);
   } catch (e) {
@@ -962,7 +999,7 @@ function renderQueue() {
   const act = async (path) => { try { state.queue = (await api(path, {})).queue; renderQueue(); } catch { /* shown by api() */ } };
   const editingHere = (it) => state.editing === it.id;
   $('queue-list').replaceChildren(...q.map((it, i) => h('li', { class: [it.error && 'failed', it.held && 'held'].filter(Boolean).join(' ') },
-    h('span', { class: 'q-n' }, String(i + 1)),
+    h('span', { class: 'q-n', title: 'Number ' + (i + 1) + ' in the queue' }, tally(it.error ? 'bad' : 'idle')),
     h('span', { class: 'q-name', title: it.options.sources.concat(it.options.destinations).join('\n') }, it.name + fmtQueueOpts(it.options)),
     h('span', { class: 'q-acts' },
       i > 0 && !it.error ? h('button', { class: 'btn small', type: 'button', 'aria-label': 'Move ' + it.name + ' up', onclick: () => act('/api/queue/' + it.id + '/up') }, 'Move Up') : null,
@@ -1172,7 +1209,7 @@ function volButton(name, meta, path, ico, used, ejectable) {
     icon(ico),
     h('span', { class: 'vname' }, name),
     meta ? h('span', { class: 'vmeta' }, meta) : null,
-    used != null ? (() => { const m = h('span', { class: 'meter' }, h('i')); m.firstChild.style.width = used + '%'; return m; })() : null,
+    used != null ? (() => { const w = wedgeEl('small meter', name + ' used'); setWedge(w, used / 100, 'cap'); return w; })() : null,
   ));
 }
 
@@ -1710,7 +1747,7 @@ function renderUpdateDialog() {
   } else if (st.status === 'downloading') {
     show('up-progress', true);
     const p = Math.floor((st.progress || 0) * 100);
-    $('up-fill').style.width = p + '%';
+    setWedge($('up-wedge'), p / 100, 'run');
     $('up-pct').textContent = p + '%';
     btn.textContent = 'Restart to Update'; btn.disabled = true;
     $('up-hint').textContent = 'Downloading and checking the update…';
