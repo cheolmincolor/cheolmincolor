@@ -12,7 +12,7 @@
   <span class="appdesc">YouTube 영상을 고른 화질로 저장합니다</span>
   <span class="spacer"></span>
   <button class="btn small update-note" id="update-note" type="button" hidden>
-    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="4" fill="#5B8CFF"/></svg>
+    <span class="dot new" aria-hidden="true"></span>
     <span id="update-note-text">새 버전</span>
   </button>
   <span class="copyright">© GRAY ZONE</span>
@@ -20,19 +20,19 @@
 
 <main class="main">
   <section class="block">
-    <label class="caps" for="url">영상 주소</label>
+    <label class="label" for="url">영상 주소</label>
     <form class="row" id="url-form" autocomplete="off">
       <input id="url" class="field" type="text" placeholder="YouTube 주소를 붙여 넣으세요" spellcheck="false">
       <button class="btn" id="load" type="submit">불러오기</button>
     </form>
     <div class="problem" id="probe-error" role="alert" hidden>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#FF6B6B" stroke-width="1.6" role="img" aria-label="오류"><path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/></svg>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#D2564A" stroke-width="1.6" role="img" aria-label="오류"><path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/></svg>
       <p id="probe-error-text"></p>
     </div>
   </section>
 
   <section class="block">
-    <span class="caps">저장 폴더</span>
+    <span class="label">저장 폴더</span>
     <div class="folder-row">
       <svg class="folder-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M1.5 4.5v8h13v-6.5h-6l-1.5-1.5z"/></svg>
       <span class="path" id="folder"></span>
@@ -45,13 +45,13 @@
   <section class="block video" id="video" hidden>
     <div class="video-head">
       <h1 id="v-title"></h1>
-      <span class="muted" id="v-meta"></span>
     </div>
-    <div class="caps">화질</div>
+    <div class="readout" id="v-meta"></div>
+    <div class="label">화질</div>
     <div class="choices" id="qualities" role="radiogroup" aria-label="화질"></div>
     <p class="format-note">H.264 MOV로 저장합니다. 1440p 이상은 YouTube가 H.264로 주지 않아 받은 뒤 변환하므로 시간이 더 걸립니다.</p>
     <div class="note" id="no-ffmpeg" hidden>
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#F2B84B" stroke-width="1.6" role="img" aria-label="주의"><path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/></svg>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#D8A24E" stroke-width="1.6" role="img" aria-label="주의"><path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/></svg>
       <span>영상과 소리를 합치는 도구가 없어 720p보다 높은 화질은 받을 수 없습니다. G-Download를 다시 설치하세요.</span>
     </div>
     <div class="save-row">
@@ -63,15 +63,32 @@
     </div>
   </section>
 
+  <section class="block current" id="current" hidden aria-live="polite">
+    <div class="cur-head">
+      <div class="cur-name">
+        <div class="label" id="cur-stage">받는 중</div>
+        <div class="cur-title" id="cur-title"></div>
+      </div>
+    </div>
+    <div class="wedge big" id="cur-wedge" aria-hidden="true"></div>
+    <div class="zones" aria-hidden="true"><span>0</span><span class="mine">I</span><span>II</span><span>III</span><span>IV</span><span>V</span><span>VI</span><span>VII</span><span>VIII</span><span>IX</span><span>X</span></div>
+    <div class="readout wide">
+      <div class="cell lead"><div class="label">진행</div><div class="value big" id="cur-pct">0%</div></div>
+      <div class="cell"><div class="label">화질</div><div class="value" id="cur-q"></div></div>
+      <div class="cell"><div class="label">속도</div><div class="value" id="cur-speed">—</div></div>
+      <div class="cell"><div class="label">대기</div><div class="value" id="cur-wait">0개</div></div>
+    </div>
+  </section>
+
   <section class="block list">
     <div class="list-head">
-      <span class="caps">저장 목록</span>
+      <span class="label">저장 목록</span>
       <span class="spacer"></span>
       <button class="btn small" id="clear" type="button">끝난 항목 지우기</button>
     </div>
     <table>
       <colgroup><col class="c-icon"><col><col class="c-q"><col class="c-prog"><col class="c-state"><col class="c-act"></colgroup>
-      <thead><tr><th><span class="sr">상태 아이콘</span></th><th>영상</th><th class="num">화질</th><th>진행</th><th>상태</th><th><span class="sr">동작</span></th></tr></thead>
+      <thead><tr><th><span class="sr">상태 점</span></th><th>영상</th><th class="num">화질</th><th>진행</th><th>상태</th><th><span class="sr">동작</span></th></tr></thead>
       <tbody id="jobs"></tbody>
     </table>
     <p class="empty" id="empty">아직 저장한 영상이 없습니다. 위에 주소를 넣고 ‘불러오기’를 누르세요.</p>
@@ -94,7 +111,7 @@
     </div>
     <p class="u-text" id="u-text"></p>
     <pre class="u-notes" id="u-notes" hidden></pre>
-    <div class="prog" id="u-prog" hidden><div class="bar"><i id="u-bar"></i></div><span class="pct" id="u-pct"></span></div>
+    <div class="prog" id="u-prog" hidden><div class="wedge" id="u-bar" aria-hidden="true"></div><span class="pct" id="u-pct"></span></div>
     <div class="dialog-foot">
       <button class="btn" id="u-later" type="button">닫기</button>
       <button class="btn primary" id="u-action" type="button" hidden></button>

@@ -6,28 +6,42 @@ const api = window.gdownload;
 const $ = (id) => document.getElementById(id);
 const BEST = 0; // "최고 화질"
 
-const SVG = 'http://www.w3.org/2000/svg';
-function icon(kind) {
-  const s = document.createElementNS(SVG, 'svg');
-  s.setAttribute('width', kind === 'error' ? '18' : '16');
-  s.setAttribute('height', kind === 'error' ? '18' : '16');
-  s.setAttribute('viewBox', '0 0 16 16');
-  s.setAttribute('role', 'img');
-  const draw = {
-    done: ['완료', 'none', '#42D392', '<path d="M3 8.5l3.2 3.2L13 4.8" stroke-linecap="round" stroke-linejoin="round"/>'],
-    error: ['오류', 'none', '#FF6B6B', '<path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/>'],
-    caution: ['주의', 'none', '#F2B84B', '<path d="M8 2l6.5 11.5h-13z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.4" stroke-linecap="round"/>'],
-    running: ['받는 중', 'none', '#E8E8E8', '<path d="M8 2.5v8M4.8 7.6L8 10.8l3.2-3.2M3.5 13.5h9" stroke-linecap="round" stroke-linejoin="round"/>'],
-    waiting: ['대기', 'none', '#9A9A9A', '<circle cx="8" cy="8" r="4.5"/>'],
-    cancelled: ['취소', 'none', '#9A9A9A', '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round"/>'],
-    new: ['새 버전', '#5B8CFF', 'none', '<circle cx="8" cy="8" r="4"/>'],
-  }[kind];
-  s.setAttribute('aria-label', draw[0]);
-  s.setAttribute('fill', draw[1]);
-  s.setAttribute('stroke', draw[2]);
-  s.setAttribute('stroke-width', '1.6');
-  s.innerHTML = draw[3];
-  return s;
+// Tally dot: 8px, coloured only for done / running / caution / failed, and
+// always next to words that say the same (the dot itself is not read out).
+function dot(kind) {
+  const d = document.createElement('span');
+  d.className = 'dot ' + kind;
+  d.setAttribute('aria-hidden', 'true');
+  return d;
+}
+
+// Zone wedge: 11 cells; as the work goes on each cell fills with its own
+// zone grey (0 black … X white). G-Download is zone I, so that cell's edge
+// is light. failed: the filled part is hatched.
+const ZONES = ['#000000', '#1B1B1B', '#303030', '#474747', '#5E5E5E', '#777777', '#919191', '#ABABAB', '#C6C6C6', '#E0E0E0', '#FFFFFF'];
+const MY_ZONE = 1;
+function drawWedge(w, fraction, { failed = false, mine = false } = {}) {
+  if (w.children.length !== 11) {
+    w.textContent = '';
+    ZONES.forEach((c, i) => { const cell = document.createElement('i'); cell.className = 'z' + i; const b = document.createElement('b'); b.style.background = c; cell.append(b); w.append(cell); });
+  }
+  const f = Math.max(0, Math.min(1, fraction || 0)) * 11;
+  [...w.children].forEach((cell, i) => {
+    const part = Math.max(0, Math.min(1, f - i));
+    cell.firstChild.style.width = 'calc(' + (part * 100) + '% + 2px)';
+    cell.firstChild.style.display = part ? 'block' : 'none';
+    cell.classList.toggle('full', part === 1);
+    cell.classList.toggle('mine', mine && i === MY_ZONE);
+  });
+  w.classList.toggle('failed', failed);
+}
+function wedge(fraction, opts) { const w = document.createElement('div'); w.className = 'wedge'; w.setAttribute('aria-hidden', 'true'); drawWedge(w, fraction, opts); return w; }
+
+// a readout cell: name small above, value below
+function cell(name, value) {
+  const c = el('div', 'cell');
+  c.append(el('div', 'label', name), el('div', 'value', value));
+  return c;
 }
 
 function el(tag, cls, text) {
@@ -93,7 +107,10 @@ async function load() {
 function showVideo() {
   $('v-title').textContent = video.title || video.url;
   $('v-title').title = video.title || '';
-  $('v-meta').textContent = [video.channel, duration(video.duration)].filter(Boolean).join(' · ');
+  const meta = $('v-meta'); meta.textContent = '';
+  if (video.channel) meta.append(cell('채널', video.channel));
+  if (duration(video.duration)) meta.append(cell('길이', duration(video.duration)));
+  meta.hidden = !meta.children.length;
   // the last quality used, or the nearest one below it
   const pref = info.quality || BEST;
   chosen = pref === BEST ? BEST : (video.heights.find((h) => h <= pref) || BEST);
@@ -191,8 +208,8 @@ function renderJobs(list) {
   for (const j of [...list].reverse()) { // newest first
     const failed = j.state === 'failed';
     const tr = el('tr', failed ? 'error top' : '');
-    const kind = { done: 'done', failed: 'error', downloading: 'running', waiting: 'waiting', cancelled: 'cancelled' }[j.state];
-    const ic = el('td', 'icon'); ic.append(icon(kind)); tr.append(ic);
+    const kind = { done: 'done', failed: 'failed', downloading: 'running', waiting: 'waiting', cancelled: 'cancelled' }[j.state];
+    const ic = el('td', 'icon'); ic.append(dot(kind)); tr.append(ic);
 
     const name = el('td');
     name.append(el('span', 'fname', j.title || j.url));
@@ -204,13 +221,11 @@ function renderJobs(list) {
 
     const pct = Math.round((j.fraction || 0) * 100);
     const prog = el('td');
-    const p = el('div', 'prog'); const bar = el('div', 'bar' + (j.state === 'done' ? ' done' : '')); const fill = el('i');
-    fill.style.width = pct + '%';
-    bar.append(fill); p.append(bar, el('span', 'pct', pct + '%')); prog.append(p);
+    const p = el('div', 'prog');
+    p.append(wedge(j.fraction, { failed }), el('span', 'pct', pct + '%')); prog.append(p);
     tr.append(prog);
 
-    let state = j.state === 'downloading' ? (STAGE[j.stage] || '받는 중') : STATE[j.state];
-    if (j.state === 'downloading' && j.speed && (j.stage === 'picture' || j.stage === 'sound' || j.stage === 'downloading')) state += ' · ' + speedText(j.speed);
+    const state = j.state === 'downloading' ? (STAGE[j.stage] || '받는 중') : STATE[j.state];
     tr.append(el('td', 'state' + (j.state === 'done' || j.state === 'cancelled' ? ' muted' : ''), state));
 
     const act = el('td', 'act');
@@ -243,15 +258,30 @@ function renderJobs(list) {
   $('clear').disabled = !list.some((j) => j.state === 'done' || j.state === 'cancelled');
 
   const count = (s) => list.filter((j) => j.state === s).length;
-  const parts = [];
-  if (count('waiting')) parts.push('대기 ' + count('waiting'));
-  if (count('done')) parts.push('저장 ' + count('done'));
-  if (count('failed')) parts.push('오류 ' + count('failed'));
-  $('counts').textContent = parts.join(' · ');
+  const counts = $('counts'); counts.textContent = '';
+  for (const [name, s] of [['대기', 'waiting'], ['저장', 'done'], ['오류', 'failed']]) {
+    if (!count(s)) continue;
+    const c = el('span', '', name); c.append(el('b', '', String(count(s)))); counts.append(c);
+  }
+
+  // the download now running, large
+  const now = list.find((j) => j.state === 'downloading');
+  $('current').hidden = !now;
+  if (now) {
+    $('cur-stage').textContent = STAGE[now.stage] || '받는 중';
+    $('cur-title').textContent = now.title || now.url;
+    $('cur-title').title = now.title || now.url;
+    drawWedge($('cur-wedge'), now.fraction, { mine: true });
+    $('cur-pct').textContent = Math.round((now.fraction || 0) * 100) + '%';
+    $('cur-q').textContent = now.height ? now.height + 'p' : '최고 화질';
+    const moving = now.speed && ['picture', 'sound', 'downloading'].includes(now.stage);
+    $('cur-speed').textContent = moving ? speedText(now.speed) : '—';
+    $('cur-wait').textContent = count('waiting') + '개';
+  }
 
   if (probing || video) return; // the link part is talking
   const cur = list.find((j) => j.state === 'downloading');
-  if (cur) setStatus((STAGE[cur.stage] || '받는 중') + ' — ' + Math.round(cur.fraction * 100) + '%', count('waiting') ? '다음 영상 ' + count('waiting') + '개가 기다립니다.' : '다른 주소를 넣어 이어서 받을 수 있습니다.');
+  if (cur) setStatus((STAGE[cur.stage] || '받는 중') + ', ' + Math.round(cur.fraction * 100) + '%', count('waiting') ? '다음 영상 ' + count('waiting') + '개가 기다립니다.' : '다른 주소를 넣어 이어서 받을 수 있습니다.');
   else if (count('failed')) setStatus('저장하지 못한 영상이 있습니다.', '목록의 ‘다시 시도’를 누르면 다시 받습니다.');
   else if (count('done')) setStatus('모두 저장했습니다.', '‘Finder에서 보기’를 누르면 저장한 파일이 보입니다.');
   else setStatus('준비됨', '주소를 붙여 넣으면 받을 수 있는 화질이 나옵니다.');
@@ -284,17 +314,17 @@ function drawDialog() {
   $('u-notes').hidden = true;
   let title = '업데이트', text = '';
   if (s.status === 'checking') { text = '새 버전이 있는지 확인하는 중…'; }
-  else if (s.status === 'uptodate') { ic.append(icon('done')); title = '최신 버전입니다'; text = 'G-Download ' + (s.current || '') + '이 가장 새 버전입니다.'; }
-  else if (s.status === 'error' || s.status === 'unavailable') { ic.append(icon('caution')); title = '업데이트를 확인하지 못했습니다'; text = s.message || ''; }
+  else if (s.status === 'uptodate') { ic.append(dot('done')); title = '최신 버전입니다'; text = 'G-Download ' + (s.current || '') + '이 가장 새 버전입니다.'; }
+  else if (s.status === 'error' || s.status === 'unavailable') { ic.append(dot('caution')); title = '업데이트를 확인하지 못했습니다'; text = s.message || ''; }
   else if (['available', 'downloading', 'ready'].includes(s.status)) {
-    ic.append(icon('new'));
+    ic.append(dot('new'));
     title = '새 버전 ' + s.version;
     if (s.notes) { $('u-notes').textContent = s.notes; $('u-notes').hidden = false; }
     if (s.status === 'available') { text = '지금 버전은 ' + (s.current || '') + '입니다. ‘받기’를 누르면 새 버전을 받습니다.'; act.textContent = '받기'; act.hidden = false; act.onclick = () => api.downloadUpdate().then(renderUpdate); }
     if (s.status === 'downloading') {
       text = '새 버전을 받는 중입니다. 받는 동안 G-Download를 그대로 쓸 수 있습니다.';
       const pct = Math.round((s.progress || 0) * 100);
-      $('u-bar').style.width = pct + '%'; $('u-pct').textContent = pct + '%'; $('u-prog').hidden = false;
+      drawWedge($('u-bar'), s.progress); $('u-pct').textContent = pct + '%'; $('u-prog').hidden = false;
     }
     if (s.status === 'ready') {
       text = jobs.some((j) => j.state === 'downloading' || j.state === 'waiting')
