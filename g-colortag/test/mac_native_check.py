@@ -211,6 +211,13 @@ def chrome_checks(js):
     step(f"신호등 {btn} · 앱 아이콘 {g['logo']} · 여백 {g['pad']}")
     out.append((f"신호등은 기본 자리(위 28pt 안), 앱 아이콘과 겹치지 않음 (신호등 끝 x={right:.0f}, 아이콘 시작 x={g['logo'][0]:.0f})",
                 len(btn) == 3 and top28 and right < g["logo"][0] and g["pad"] == "78px" and g["mac"]))
+    fr0 = on_main(lambda: win.frame())
+
+    def to_top():  # 화면 맨 위(메뉴 막대 아래)에 붙여 아래로 끌 자리를 만듦
+        vf = AppKit.NSScreen.screens()[0].visibleFrame()
+        win.setFrameTopLeftPoint_(AppKit.NSMakePoint(vf.origin.x, vf.origin.y + vf.size.height))
+    on_main(to_top)
+    time.sleep(0.5)
     fr = on_main(lambda: win.frame())
     capture_window(win.windowNumber(), os.path.join(OUT, "chrome_normal.png"))
     scr_h = on_main(lambda: AppKit.NSScreen.screens()[0].frame().size.height)
@@ -224,13 +231,15 @@ def chrome_checks(js):
     mouse("move", sx, sy)
     mouse("down", sx, sy)
     for k in range(1, 11):
-        mouse("drag", sx + 12 * k, sy + 6 * k)
-    mouse("up", sx + 120, sy + 60)
+        mouse("drag", sx + 12 * k, sy + 3 * k)
+    mouse("up", sx + 120, sy + 30)
     time.sleep(0.8)
     fr2 = on_main(lambda: win.frame())
     dx, dy = fr2.origin.x - fr.origin.x, fr2.origin.y - fr.origin.y
-    step(f"빈 곳 끌기: 창 이동 ({dx:.0f}, {-dy:.0f}) (기대 약 120, 60)")
-    out.append((f"상단 바의 빈 곳을 끌면 창이 옮겨짐 (이동 {dx:.0f}, {-dy:.0f})", abs(dx - 120) <= 12 and abs(-dy - 60) <= 12))
+    room = on_main(lambda: fr.origin.y - AppKit.NSScreen.screens()[0].visibleFrame().origin.y)
+    step(f"빈 곳 끌기: 창 이동 ({dx:.0f}, {-dy:.0f}) (기대 약 120, 30 · 아래로 내려갈 자리 {room:.0f}pt)")
+    out.append((f"상단 바의 빈 곳을 끌면 창이 옮겨짐 (오른쪽 {dx:.0f}, 아래 {-dy:.0f})",
+                abs(dx - 120) <= 12 and abs(-dy - min(30, room)) <= 12))
     # 2) 버튼은 그대로 눌림 (태그 안내 버튼 → 안내 화면)
     b = g["guide"]
     bx, by = to_screen(fr2, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
@@ -246,18 +255,26 @@ def chrome_checks(js):
     time.sleep(0.6)
     # 3) 빈 곳 두 번 누르기 → 맥 설정대로 확대 (기본: 확대)
     act = (AppKit.NSUserDefaults.standardUserDefaults().persistentDomainForName_("NSGlobalDomain") or {}).get("AppleActionOnDoubleClick")
-    sx, sy = to_screen(fr3, ex, ey)
-    mouse("move", sx, sy)
-    for c in (1, 2):
-        mouse("down", sx, sy, c)
-        mouse("up", sx, sy, c)
-    time.sleep(1.5)
-    fr4 = on_main(lambda: win.frame())
-    grew = fr4.size.width > fr3.size.width + 50 or fr4.size.height > fr3.size.height + 50
-    step(f"두 번 누르기 (맥 설정 {act}): 창 {fr3.size.width:.0f}×{fr3.size.height:.0f} → {fr4.size.width:.0f}×{fr4.size.height:.0f}")
-    out.append((f"빈 곳을 두 번 누르면 맥 설정대로 확대 (설정 {act or '기본값'})",
-                grew if str(act) not in ("Minimize", "None") else True))
-    on_main(lambda: win.setFrame_display_(fr, True))  # 원래 자리·크기로
+    act = str(act) if act is not None else "설정 없음 = 확대"
+
+    def dbl(f):
+        x, y = to_screen(f, ex, ey)
+        mouse("move", x, y)
+        for c in (1, 2):
+            mouse("down", x, y, c)
+            mouse("up", x, y, c)
+        time.sleep(1.5)
+        return on_main(lambda: win.frame())
+    key = lambda f: (round(f.origin.x), round(f.origin.y), round(f.size.width), round(f.size.height))  # noqa: E731
+    fr4 = dbl(fr3)
+    fr5 = dbl(fr4)
+    step(f"두 번 누르기 (맥 설정 {act}): {key(fr3)} → {key(fr4)} → 다시 {key(fr5)}")
+    if act in ("Minimize", "None"):
+        out.append((f"빈 곳을 두 번 누르면 맥 설정대로 ({act}) — 이 설정은 확인하지 않음", True))
+    else:
+        out.append((f"빈 곳을 두 번 누르면 확대되고, 다시 두 번 누르면 원래대로 (맥 설정 {act})",
+                    key(fr4) != key(fr3) and abs(key(fr5)[2] - key(fr3)[2]) <= 2 and abs(key(fr5)[3] - key(fr3)[3]) <= 2))
+    on_main(lambda: win.setFrame_display_(fr0, True))  # 원래 자리·크기로
     time.sleep(0.8)
     # 4) 가장 작은 창: © GRAY ZONE 과 버튼이 겹치지 않음
     on_main(lambda: win.setContentSize_(AppKit.NSMakeSize(1020, 700)))
@@ -281,7 +298,7 @@ def chrome_checks(js):
     step(f"전체 화면: 여백 {pad} (전체 화면 {st2.get('fullscreen')}) → 나온 뒤 {pad2}")
     out.append((f"맥 전체 화면에서는 앱 이름이 왼쪽 16pt, 나오면 다시 78pt ({pad} → {pad2})",
                 bool(st2.get("fullscreen")) and pad == "16px" and pad2 == "78px"))
-    on_main(lambda: win.setFrame_display_(fr, True))
+    on_main(lambda: win.setFrame_display_(fr0, True))
     time.sleep(1.0)
     return out
 
