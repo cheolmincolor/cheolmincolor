@@ -77,13 +77,15 @@ const SAMPLE = {
   storage: { pct: 60, level: 'ok' },
 };
 
-test('PALETTE holds the spec\'s values', () => {
-  assert.equal(PALETTE.g1, '#5B8CFF');
-  assert.equal(PALETTE.g2, '#F2B84B');
-  assert.equal(PALETTE.g3, '#B388FF');
-  assert.equal(PALETTE.ok, '#42D392');
-  assert.equal(PALETTE.warn, '#F2B84B');
-  assert.equal(PALETTE.bad, '#FF6B6B');
+test('PALETTE holds the spec\'s values (the film point colours, 2026-12)', () => {
+  assert.equal(PALETTE.g1, '#6FA8C9'); // slide cyan
+  assert.equal(PALETTE.g2, '#D8A24E'); // edge amber
+  assert.equal(PALETTE.g3, '#6DB394'); // negative green
+  assert.equal(PALETTE.level, '#C6C6C6'); // zone VIII: a level bar that needs no attention
+  assert.equal(PALETTE.warn, '#D8A24E');
+  assert.equal(PALETTE.bad, '#D2564A'); // darkroom red
+  assert.equal(PALETTE.ok, undefined, 'no green level: a fine battery or volume is grey');
+  for (const old of ['#42D392', '#5B8CFF', '#F2B84B', '#FF6B6B', '#B388FF']) assert.ok(!Object.values(PALETTE).includes(old), 'the old accent ' + old + ' is gone');
   assert.equal(PALETTE.empty, '#303030');
   assert.equal(PALETTE.grid, '#333333');
   assert.equal(PALETTE.label, '#8A8A8A');
@@ -91,7 +93,7 @@ test('PALETTE holds the spec\'s values', () => {
   assert.deepEqual(WIDTH, { cpu: 32, gpu: 32, memory: 32, network: 32, diskio: 32, battery: 26, storage: 26 });
   assert.equal(HEIGHT, 18);
   assert.equal(MAX_SAMPLES, 40);
-  assert.deepEqual(rgbOf('#5B8CFF'), [0x5B, 0x8C, 0xFF]);
+  assert.deepEqual(rgbOf('#6FA8C9'), [0x6F, 0xA8, 0xC9]);
 });
 
 test('crc32: the standard check value', () => {
@@ -230,14 +232,14 @@ test('network and diskio: two lines, --g1 down/read and --g2 up/write, on the wi
   assert.equal(idle.pixel(10, idle.h - 4)[3], 0);
 });
 
-test('battery: the level colour — ok ≥ 20, warn 10–19, bad < 10', () => {
+test('battery: the level — grey ≥ 20, amber 10–19, red < 10', () => {
   assert.equal(batteryLevel(100), 'ok');
   assert.equal(batteryLevel(20), 'ok');
   assert.equal(batteryLevel(19.9), 'warn');
   assert.equal(batteryLevel(10), 'warn');
   assert.equal(batteryLevel(9.9), 'bad');
   assert.equal(batteryLevel(0), 'bad');
-  for (const [pct, hex] of [[87, PALETTE.ok], [15, PALETTE.warn], [7, PALETTE.bad], [20, PALETTE.ok], [19, PALETTE.warn], [10, PALETTE.warn], [9, PALETTE.bad]]) {
+  for (const [pct, hex] of [[87, PALETTE.level], [15, PALETTE.warn], [7, PALETTE.bad], [20, PALETTE.level], [19, PALETTE.warn], [10, PALETTE.warn], [9, PALETTE.bad]]) {
     const img = decode(render('battery', { pct, charging: pct === 15 }));
     // the fill starts at 1x x=3: its first device pixels at 2× are 6–7, inside the fill's rounded corner from y 14–21
     const px = img.pixel(7, 18);
@@ -245,11 +247,11 @@ test('battery: the level colour — ok ≥ 20, warn 10–19, bad < 10', () => {
     const set = colours(img, 250);
     assert.ok(set.has(PALETTE.label), 'the outline is the label grey');
     assert.ok(set.has(PALETTE.empty) || pct === 100, 'the empty track shows');
-    for (const other of [PALETTE.ok, PALETTE.warn, PALETTE.bad]) if (other !== hex) assert.ok(!set.has(other), pct + '% has no ' + other);
+    for (const other of [PALETTE.level, PALETTE.warn, PALETTE.bad, PALETTE.g1]) if (other !== hex) assert.ok(!set.has(other), pct + '% has no ' + other);
   }
   // full: the fill reaches the right end of the track; 0 %: no fill at all
   const full = decode(render('battery', { pct: 100 }));
-  assert.ok(sameRGB(full.pixel(40, 18), PALETTE.ok), 'full fill reaches the right: ' + full.pixel(40, 18));
+  assert.ok(sameRGB(full.pixel(40, 18), PALETTE.level), 'full fill reaches the right: ' + full.pixel(40, 18));
   const half = decode(render('battery', { pct: 50 }));
   assert.ok(sameRGB(half.pixel(40, 18), PALETTE.empty), 'half: the right end is the track: ' + half.pixel(40, 18));
   const zero = decode(render('battery', { pct: 0 }));
@@ -258,8 +260,8 @@ test('battery: the level colour — ok ≥ 20, warn 10–19, bad < 10', () => {
   assert.ok(sameRGB(full.pixel(48, 18), PALETTE.label), 'nub: ' + full.pixel(48, 18));
 });
 
-test('storage: --g1 while ok, --g2 at warn, --g-bad at bad', () => {
-  for (const [level, hex] of [['ok', PALETTE.g1], ['warn', PALETTE.g2], ['bad', PALETTE.bad], ['', PALETTE.g1], ['odd', PALETTE.g1]]) {
+test('storage: grey while ok, edge amber at warn, darkroom red at bad', () => {
+  for (const [level, hex] of [['ok', PALETTE.level], ['warn', PALETTE.warn], ['bad', PALETTE.bad], ['', PALETTE.level], ['odd', PALETTE.level]]) {
     const img = decode(render('storage', { pct: 60, level }));
     const px = img.pixel(10, 18);
     assert.ok(sameRGB(px, hex) && px[3] === 255, level + ' is ' + hex + ': ' + px);
@@ -319,7 +321,7 @@ test('a graph with nothing to show stays visible on a dark and on a light menu b
 });
 
 test('cpu at low load: the --g1 user edge is drawn over the --g2 system edge', () => {
-  // 4 % user + 2 % system: the edges nearly coincide; the blue one must stay visible
+  // 4 % user + 2 % system: the edges nearly coincide; the cyan one must stay visible
   const img = decode(render('cpu', { user: seq(40, () => 4), sys: seq(40, () => 2) }));
   const x = img.w - 10;
   const col = seq(img.h, (y) => img.pixel(x, y));
@@ -394,4 +396,19 @@ test('speed: well under the spec\'s 1 ms per item at 2× (20 ms bound for CI)', 
     assert.ok(ms < 20, kind + ' renders in ' + ms.toFixed(2) + ' ms');
   }
   console.log('# render timing (avg of ' + N + ', scale 2): ' + report.join(', '));
+});
+
+test('the ordinary state: a fine battery and a fine volume draw only greys, visible on any menu bar', () => {
+  const grey = (hex) => hex.slice(1, 3) === hex.slice(3, 5) && hex.slice(3, 5) === hex.slice(5, 7);
+  for (const [kind, data] of [['battery', { pct: 87 }], ['battery', { pct: 20, charging: true }], ['storage', { pct: 60, level: 'ok' }], ['storage', { pct: 79 }]]) {
+    const set = colours(decode(render(kind, data)), 1);
+    for (const c of set) assert.ok(grey(c), kind + ' ' + JSON.stringify(data) + ' draws only grey, not ' + c);
+    assert.ok(set.has(PALETTE.level), kind + ' shows its level');
+  }
+  // the level stands out of its dark track, and the outline shows on a light and a dark menu bar
+  assert.ok(contrast(rgbOf(PALETTE.level), PALETTE.empty) >= 4.5, 'level on track ' + contrast(rgbOf(PALETTE.level), PALETTE.empty).toFixed(2));
+  for (const bg of [...MENU_BARS.dark, ...MENU_BARS.light]) assert.ok(contrast(rgbOf(PALETTE.label), bg) >= 2.5, 'outline on ' + bg);
+  // amber and red show only past the thresholds
+  assert.ok(colours(decode(render('storage', { pct: 85, level: 'warn' })), 250).has(PALETTE.warn));
+  assert.ok(colours(decode(render('battery', { pct: 8 })), 250).has(PALETTE.bad));
 });

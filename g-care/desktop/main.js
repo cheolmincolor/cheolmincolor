@@ -216,7 +216,7 @@ function createWindow(url) {
   win = new BrowserWindow({
     width: 1120, height: 800, minWidth: 860, minHeight: 560,
     title: 'G-Care',
-    backgroundColor: '#151515', // same as the page, so there is no white flash while it loads
+    backgroundColor: '#121212', // same as the page (--bg), so there is no white flash while it loads
     autoHideMenuBar: true,
     show: false, // shown when the launch screen is done
     webPreferences: webPreferences(),

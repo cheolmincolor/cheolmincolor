@@ -67,7 +67,7 @@
     <section class="screen" id="screen-dashboard" aria-labelledby="h-dashboard">
       <h2 class="sr-only" id="h-dashboard" data-i18n="nav.dashboard">Dashboard</h2>
       <div class="health" id="health" data-level="ok">
-        <svg class="ico" aria-hidden="true"><use id="health-icon" href="#i-check"/></svg>
+        <i class="td" id="health-dot" aria-hidden="true"></i>
         <span class="health-text" id="health-text" data-i18n="health.waiting">Waiting for the first reading</span>
         <span class="health-when" id="health-when"></span>
       </div>
@@ -89,9 +89,10 @@
     </section>
 
     <!-- ── Monitor ───────────────────────────────────────── -->
-    <!-- Graph-centred cards (v0.4): a 96px history graph with x ticks, a
-         legend (colour dot · name · current value) and the header figures.
-         Colour lives only in the graphs, legend dots and bar fills. -->
+    <!-- Graph-centred cards (v0.4): the headline figure (36 / 300), a 96px
+         history graph with x ticks, a legend (colour dot, name, current
+         value) and readouts (name above, value below). Colour lives only in
+         the graphs, the legend dots and the memory breakdown bar. -->
     <section class="screen" id="screen-monitor" aria-labelledby="h-monitor" hidden>
       <div class="screen-head">
         <h2 id="h-monitor" data-i18n="nav.monitor">Monitor</h2>
@@ -99,22 +100,23 @@
       </div>
       <div class="mon-grid" id="mon-grid" data-wait="1">
         <section class="card mon" id="mon-cpu" aria-labelledby="mon-cpu-h">
-          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-cpu"/></svg><span class="card-name" id="mon-cpu-h" data-i18n="mon.cpu">CPU usage</span><span class="card-kind" id="mon-cpu-load"></span></div>
-          <div class="card-big"><span id="mon-cpu-pct">—</span><small id="mon-cpu-us"></small></div>
+          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-cpu"/></svg><span class="card-name" id="mon-cpu-h" data-i18n="mon.cpu">CPU usage</span><span class="card-kind" id="mon-cpu-cores"></span></div>
+          <div class="card-big"><span id="mon-cpu-pct">—</span></div>
           <div class="graph" id="graph-cpu"></div>
           <ul class="legend" id="mon-cpu-legend">
             <li><i class="legend-dot c1"></i><span data-i18n="legend.user">User</span><b id="mon-cpu-user">—</b></li>
             <li><i class="legend-dot c2"></i><span data-i18n="legend.sys">System</span><b id="mon-cpu-sys">—</b></li>
             <li><i class="legend-dot off"></i><span data-i18n="legend.idle">Idle</span><b id="mon-cpu-idle">—</b></li>
           </ul>
-          <div class="card-sub mon-sub"><span><span data-i18n="mon.load1">1 min</span> <b id="mon-cpu-load1">—</b></span><span><span data-i18n="mon.load5">5 min</span> <b id="mon-cpu-load5">—</b></span><span><span data-i18n="mon.load15">15 min</span> <b id="mon-cpu-load15">—</b></span></div>
+          <dl class="ro"><div><dt data-i18n="mon.loadAvg1">Load, 1 min</dt><dd id="mon-cpu-load1">—</dd></div><div><dt data-i18n="mon.load5">5 min</dt><dd id="mon-cpu-load5">—</dd></div><div><dt data-i18n="mon.load15">15 min</dt><dd id="mon-cpu-load15">—</dd></div></dl>
         </section>
 
         <!-- v0.6: the GPU, only when the engine reads one (hidden on Linux, a
              virtual Mac, an older engine). The busiest GPU's figure with its
-             name · cores, the history (one --g1 line), and renderer · tiler ·
-             GPU memory as far as they were read; with two or more GPUs a
-             row each. A figure that was not read is left out, never 0. -->
+             name, the history (one --g1 line), and a readout of cores,
+             renderer, tiler and GPU memory as far as they were read; with
+             two or more GPUs a row each. A figure that was not read is left
+             out, never 0. -->
         <section class="card mon" id="mon-gpu" aria-labelledby="mon-gpu-h" hidden>
           <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-gpu"/></svg><span class="card-name" id="mon-gpu-h" data-i18n="mon.gpu">GPU usage</span><span class="card-kind" id="mon-gpu-kind"></span></div>
           <div class="card-big"><span id="mon-gpu-pct">—</span></div>
@@ -122,11 +124,12 @@
           <ul class="legend two">
             <li><i class="legend-dot c1"></i><span data-i18n="gpu.title">GPU</span><b id="mon-gpu-now">—</b></li>
           </ul>
-          <div class="card-sub mon-sub" id="mon-gpu-facts">
-            <span id="mon-gpu-renderer-f"><span data-i18n="gpu.renderer">Renderer</span> <b id="mon-gpu-renderer">—</b></span>
-            <span id="mon-gpu-tiler-f"><span data-i18n="gpu.tiler">Tiler</span> <b id="mon-gpu-tiler">—</b></span>
-            <span id="mon-gpu-mem-f"><span data-i18n="gpu.memory">GPU memory</span> <b id="mon-gpu-mem">—</b></span>
-          </div>
+          <dl class="ro" id="mon-gpu-facts">
+            <div id="mon-gpu-cores-f"><dt data-i18n="gpu.coresL">Cores</dt><dd id="mon-gpu-cores">—</dd></div>
+            <div id="mon-gpu-renderer-f"><dt data-i18n="gpu.renderer">Renderer</dt><dd id="mon-gpu-renderer">—</dd></div>
+            <div id="mon-gpu-tiler-f"><dt data-i18n="gpu.tiler">Tiler</dt><dd id="mon-gpu-tiler">—</dd></div>
+            <div id="mon-gpu-mem-f"><dt data-i18n="gpu.memory">GPU memory</dt><dd id="mon-gpu-mem">—</dd></div>
+          </dl>
           <table class="mini gpus" id="mon-gpu-list" hidden>
             <thead><tr><th data-i18n="gpu.title">GPU</th><th class="num">%</th><th class="num" data-i18n="gpu.memory">GPU memory</th></tr></thead>
             <tbody id="mon-gpu-rows"></tbody>
@@ -134,7 +137,7 @@
         </section>
 
         <section class="card mon" id="mon-mem" aria-labelledby="mon-mem-h">
-          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-memory"/></svg><span class="card-name" id="mon-mem-h" data-i18n="mon.memory">Memory</span><span class="card-kind" id="mon-mem-pressure"></span></div>
+          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-memory"/></svg><span class="card-name" id="mon-mem-h" data-i18n="mon.memory">Memory</span><span class="tally" id="mon-mem-pressure"><i class="td" id="mon-mem-pressure-dot" aria-hidden="true"></i><span id="mon-mem-pressure-t"></span></span></div>
           <div class="card-big"><span id="mon-mem-pct">—</span><small id="mon-mem-of"></small></div>
           <div class="graph" id="graph-mem"></div>
           <div class="stack" id="mon-mem-stack" aria-hidden="true"><i class="seg c1"></i><i class="seg c2"></i><i class="seg c3"></i></div>
@@ -142,22 +145,23 @@
             <li><i class="legend-dot c1"></i><span data-i18n="legend.app">App</span><b id="mon-mem-app">—</b></li>
             <li><i class="legend-dot c2"></i><span data-i18n="legend.wired">Wired</span><b id="mon-mem-wired">—</b></li>
             <li><i class="legend-dot c3"></i><span data-i18n="legend.compressed">Compressed</span><b id="mon-mem-comp">—</b></li>
-            <li><i class="legend-dot off"></i><span data-i18n="legend.free">Free</span><b id="mon-mem-free">—</b></li>
+            <li><i class="legend-dot off"></i><span data-i18n="legend.free">Available</span><b id="mon-mem-free">—</b></li>
           </ul>
-          <div class="card-sub mon-sub"><span id="mon-mem-swap"></span></div>
+          <dl class="ro" id="mon-mem-swap"><div><dt data-i18n="mon.swapIn">Swap in</dt><dd id="mon-mem-swapin">—</dd></div><div><dt data-i18n="mon.swapOut">Swap out</dt><dd id="mon-mem-swapout">—</dd></div></dl>
         </section>
 
         <!-- v0.5: the apps using the most memory (helper processes added to
              their app), read every liveSec while the Monitor is on view.
-             Rows: grey app glyph · name / process count · bar (--g1, relative
-             to the first) · "~3.2 GB" · a grey Quit button or the reason. -->
+             Rows: grey app glyph, name over the process count, a row wedge
+             (relative to the first), "~3.2 GB", a grey Quit button or the
+             reason. -->
         <section class="card mon wide" id="mon-apps" aria-labelledby="mon-apps-h">
           <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-apps"/></svg><span class="card-name" id="mon-apps-h" data-i18n="mem.apps">Apps using the most memory</span></div>
           <ul class="mapps" id="mon-apps-list"></ul>
           <p class="mapps-empty" id="mon-apps-empty" data-i18n="mem.loading">Listing the running apps…</p>
           <div class="mq" id="mon-apps-status" role="status" aria-live="polite" hidden>
             <svg class="ico" aria-hidden="true"><use id="mon-apps-status-icon" href="#i-clock"/></svg>
-            <span class="mq-text"><span id="mon-apps-status-text"></span><span class="mq-how" id="mon-apps-how" hidden> · <span data-i18n="mem.deniedHow">Allow G-Care in System Settings › Privacy &amp; Security › Automation.</span></span></span>
+            <span class="mq-text"><span id="mon-apps-status-text"></span><span class="mq-how" id="mon-apps-how" data-i18n="mem.deniedHow" hidden>Allow G-Care in System Settings › Privacy &amp; Security › Automation.</span></span>
             <button class="btn small" id="mon-apps-settings" type="button" data-i18n="mem.openSettings" hidden>Open Settings</button>
             <button class="iconbtn" id="mon-apps-status-close" type="button" aria-label="Close" data-i18n-aria="dlg.close"><svg class="ico"><use href="#i-x"/></svg></button>
           </div>
@@ -166,27 +170,31 @@
 
         <section class="card mon" id="mon-net" aria-labelledby="mon-net-h">
           <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-net"/></svg><span class="card-name" id="mon-net-h" data-i18n="mon.network">Network</span></div>
-          <div class="rates">
-            <div><span class="r-label"><span class="arrow">↓</span><span data-i18n="legend.down">Download</span></span><span class="r-val" id="mon-net-down">—</span></div>
-            <div><span class="r-label"><span class="arrow">↑</span><span data-i18n="legend.up">Upload</span></span><span class="r-val" id="mon-net-up">—</span></div>
+          <div class="rates-box">
+            <div class="rates">
+              <div><span class="r-label"><span class="arrow">↓</span><span data-i18n="legend.down">Download</span></span><span class="r-val" id="mon-net-down">—</span></div>
+              <div><span class="r-label"><span class="arrow">↑</span><span data-i18n="legend.up">Upload</span></span><span class="r-val" id="mon-net-up">—</span></div>
+            </div>
           </div>
           <div class="graph" id="graph-net"></div>
           <ul class="legend two">
             <li><i class="legend-dot c1"></i><span data-i18n="legend.down">Download</span><b id="mon-net-down-l">—</b></li>
             <li><i class="legend-dot c2"></i><span data-i18n="legend.up">Upload</span><b id="mon-net-up-l">—</b></li>
           </ul>
-          <div class="card-sub mon-sub"><span id="mon-net-session"></span></div>
+          <dl class="ro" id="mon-net-session"><div><dt data-i18n="mon.sessionDown">Downloaded this session</dt><dd id="mon-net-total-down">—</dd></div><div><dt data-i18n="mon.sessionUp">Uploaded this session</dt><dd id="mon-net-total-up">—</dd></div></dl>
           <table class="mini" id="mon-net-ifaces" hidden>
-            <thead><tr><th data-i18n="mon.iface">Interface</th><th class="num">↓</th><th class="num">↑</th></tr></thead>
+            <thead><tr><th data-i18n="mon.iface">Interface</th><th class="num" data-i18n="legend.down">Download</th><th class="num" data-i18n="legend.up">Upload</th></tr></thead>
             <tbody id="mon-net-iface-rows"></tbody>
           </table>
         </section>
 
         <section class="card mon" id="mon-disk" aria-labelledby="mon-disk-h">
           <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-disk"/></svg><span class="card-name" id="mon-disk-h" data-i18n="mon.diskio">Disk I/O</span></div>
-          <div class="rates">
-            <div><span class="r-label"><span class="arrow">R</span><span data-i18n="legend.read">Read</span></span><span class="r-val" id="mon-disk-read">—</span></div>
-            <div><span class="r-label"><span class="arrow">W</span><span data-i18n="legend.write">Write</span></span><span class="r-val" id="mon-disk-write">—</span></div>
+          <div class="rates-box">
+            <div class="rates">
+              <div><span class="r-label"><span class="arrow">R</span><span data-i18n="legend.read">Read</span></span><span class="r-val" id="mon-disk-read">—</span></div>
+              <div><span class="r-label"><span class="arrow">W</span><span data-i18n="legend.write">Write</span></span><span class="r-val" id="mon-disk-write">—</span></div>
+            </div>
           </div>
           <div class="graph" id="graph-disk"></div>
           <ul class="legend two">
@@ -194,26 +202,26 @@
             <li><i class="legend-dot c2"></i><span data-i18n="legend.write">Write</span><b id="mon-disk-write-l">—</b></li>
           </ul>
           <table class="mini" id="mon-disk-disks" hidden>
-            <thead><tr><th data-i18n="mon.disk">Disk</th><th class="num">R</th><th class="num">W</th></tr></thead>
+            <thead><tr><th data-i18n="mon.disk">Disk</th><th class="num" data-i18n="legend.read">Read</th><th class="num" data-i18n="legend.write">Write</th></tr></thead>
             <tbody id="mon-disk-disk-rows"></tbody>
           </table>
         </section>
 
         <section class="card mon" id="mon-bat" aria-labelledby="mon-bat-h" hidden>
-          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-battery"/></svg><span class="card-name" id="mon-bat-h" data-i18n="mon.battery">Battery</span><span class="card-kind" id="mon-bat-state"></span></div>
-          <div class="card-big"><span id="mon-bat-pct">—</span><small id="mon-bat-time"></small></div>
+          <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-battery"/></svg><span class="card-name" id="mon-bat-h" data-i18n="mon.battery">Battery</span><span class="tally" id="mon-bat-low" hidden><i class="td" id="mon-bat-low-dot" aria-hidden="true"></i><span id="mon-bat-low-t"></span></span><span class="card-kind" id="mon-bat-state"></span></div>
+          <div class="card-big"><span id="mon-bat-pct">—</span></div>
           <div class="graph" id="graph-bat"></div>
           <ul class="legend two">
-            <li><i class="legend-dot c-ok" id="mon-bat-dot"></i><span data-i18n="legend.level">Level</span><b id="mon-bat-level">—</b></li>
+            <li><i class="legend-dot c1"></i><span data-i18n="legend.level">Level</span><b id="mon-bat-level">—</b></li>
           </ul>
-          <div class="card-sub mon-sub"><span><span data-i18n="mon.cycles">Cycles</span> <b id="mon-bat-cycles">—</b></span><span><span data-i18n="mon.health">Health</span> <b id="mon-bat-health">—</b></span></div>
+          <dl class="ro"><div id="mon-bat-time-f"><dt id="mon-bat-time-l"></dt><dd id="mon-bat-time">—</dd></div><div><dt data-i18n="mon.cycles">Cycles</dt><dd id="mon-bat-cycles">—</dd></div><div><dt data-i18n="mon.health">Health</dt><dd id="mon-bat-health">—</dd></div></dl>
         </section>
 
         <section class="card mon wide" id="mon-procs" aria-labelledby="mon-procs-h">
           <div class="card-head"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span class="card-name" id="mon-procs-h" data-i18n="mon.procs">Top processes</span></div>
           <table class="ptable">
             <colgroup><col class="p-name"><col class="p-cpu"><col class="p-mem"></colgroup>
-            <thead><tr><th data-i18n="mon.proc">Process</th><th class="num" data-i18n="mon.procCpu">CPU</th><th class="num" data-i18n="mon.procMem">Memory</th></tr></thead>
+            <thead><tr><th data-i18n="mon.proc">Process</th><th class="num" data-i18n="mon.procCpu" data-i18n-title="mon.procScale">CPU</th><th class="num" data-i18n="mon.procMem">Memory</th></tr></thead>
             <tbody id="mon-proc-rows"></tbody>
           </table>
           <p class="p-empty" id="mon-proc-empty" data-i18n="health.waiting">Waiting for the first reading</p>
@@ -249,13 +257,12 @@
           <!-- while scanning -->
           <section class="panel" id="scan-run" hidden aria-live="off">
             <div class="run-head">
-              <div class="run-title">
-                <strong id="scan-phase" data-i18n="scan.phase">Scanning…</strong>
-                <p class="stats" id="scan-stats"></p>
-              </div>
+              <div class="run-title"><i class="td now" aria-hidden="true"></i><strong id="scan-phase" data-i18n="scan.phase">Scanning…</strong></div>
               <button class="btn ghost" id="btn-scan-cancel" type="button" data-i18n="scan.cancel">Cancel</button>
             </div>
-            <div class="bar" id="scan-track"><div class="fill" id="scan-fill"></div></div>
+            <div class="wedge big" id="scan-track" aria-hidden="true"></div>
+            <div class="wedge-scale" aria-hidden="true"></div>
+            <dl class="ro run-ro"><div class="big"><dt data-i18n="ro.modules">Modules</dt><dd id="scan-mods">—</dd></div><div><dt data-i18n="ro.items">Items</dt><dd id="scan-items">—</dd></div><div><dt data-i18n="ro.found">Found</dt><dd id="scan-bytes">—</dd></div></dl>
             <p class="file" id="scan-file"></p>
           </section>
 
@@ -264,7 +271,7 @@
             <div class="results-head">
               <div class="results-sum">
                 <strong id="results-title"></strong>
-                <p id="results-sub"></p>
+                <div id="results-sub"></div>
               </div>
               <label class="check"><input type="checkbox" id="sel-safe" checked><span data-i18n="results.selectSafe">Select safe items</span></label>
               <button class="btn ghost" id="btn-rescan" type="button" data-i18n="results.scanAgain">Scan Again</button>
@@ -281,22 +288,19 @@
           <!-- applying -->
           <section class="panel" id="apply-run" hidden aria-live="off">
             <div class="run-head">
-              <div class="run-title">
-                <strong id="apply-phase" data-i18n="apply.moving">Moving to the Trash…</strong>
-                <p class="stats" id="apply-stats"></p>
-              </div>
-              <span class="pct" id="apply-pct"></span>
+              <div class="run-title"><i class="td now" aria-hidden="true"></i><strong id="apply-phase" data-i18n="apply.moving">Moving to the Trash…</strong></div>
             </div>
-            <div class="bar" id="apply-track"><div class="fill" id="apply-fill"></div></div>
+            <div class="wedge big" id="apply-track" aria-hidden="true"></div>
+            <div class="wedge-scale" aria-hidden="true"></div>
+            <dl class="ro run-ro"><div class="big"><dt data-i18n="ro.progress">Progress</dt><dd id="apply-pct">—</dd></div><div><dt data-i18n="ro.done">Done</dt><dd id="apply-done-n">—</dd></div><div><dt data-i18n="ro.size">Size</dt><dd id="apply-bytes">—</dd></div></dl>
             <p class="file" id="apply-file"></p>
           </section>
 
           <!-- result -->
           <section class="panel" id="apply-done" hidden aria-live="polite">
             <div class="verdict">
-              <span class="badge" id="res-badge"><svg class="ico"><use id="res-icon" href="#i-check"/></svg></span>
               <div class="verdict-text">
-                <h2 id="res-title"></h2>
+                <h2><i class="td" id="res-dot" aria-hidden="true"></i><span id="res-title"></span></h2>
                 <p id="res-sub"></p>
               </div>
               <div class="verdict-actions">
@@ -304,9 +308,10 @@
                 <button class="btn primary" id="btn-res-done" type="button" data-i18n="applied.done">Done</button>
               </div>
             </div>
-            <dl class="facts" id="res-facts"></dl>
+            <div class="wedge-line"><i class="td" id="res-wdot" aria-hidden="true" hidden></i><div class="wedge" id="res-wedge" aria-hidden="true"></div></div>
+            <dl class="ro facts" id="res-facts"></dl>
             <div class="errors" id="res-errors-wrap" hidden>
-              <h3 id="res-errors-title"></h3>
+              <h3><i class="td bad" aria-hidden="true"></i><span id="res-errors-title"></span></h3>
               <ul id="res-errors"></ul>
             </div>
           </section>
@@ -343,9 +348,8 @@
             <div class="results-head app-head">
               <div class="results-sum">
                 <strong id="app-title"></strong>
-                <p id="app-sub"></p>
+                <div id="app-sub"></div>
               </div>
-              <span class="app-total" id="app-total"></span>
             </div>
             <p class="formerr" id="app-err" role="alert" hidden></p>
             <div class="banner" id="app-blocked" data-tone="warn" role="status" hidden>
@@ -364,31 +368,29 @@
           <!-- removing -->
           <section class="panel" id="app-run" hidden aria-live="off">
             <div class="run-head">
-              <div class="run-title">
-                <strong id="app-apply-phase" data-i18n="apply.moving">Moving to the Trash…</strong>
-                <p class="stats" id="app-apply-stats"></p>
-              </div>
-              <span class="pct" id="app-apply-pct"></span>
+              <div class="run-title"><i class="td now" aria-hidden="true"></i><strong id="app-apply-phase" data-i18n="apply.moving">Moving to the Trash…</strong></div>
             </div>
-            <div class="bar" id="app-apply-track"><div class="fill" id="app-apply-fill"></div></div>
+            <div class="wedge big" id="app-apply-track" aria-hidden="true"></div>
+            <div class="wedge-scale" aria-hidden="true"></div>
+            <dl class="ro run-ro"><div class="big"><dt data-i18n="ro.progress">Progress</dt><dd id="app-apply-pct">—</dd></div><div><dt data-i18n="ro.done">Done</dt><dd id="app-apply-done-n">—</dd></div><div><dt data-i18n="ro.size">Size</dt><dd id="app-apply-bytes">—</dd></div></dl>
             <p class="file" id="app-apply-file"></p>
           </section>
 
           <!-- result -->
           <section class="panel" id="app-done" hidden aria-live="polite">
             <div class="verdict">
-              <span class="badge" id="app-res-badge"><svg class="ico"><use id="app-res-icon" href="#i-check"/></svg></span>
               <div class="verdict-text">
-                <h2 id="app-res-title"></h2>
+                <h2><i class="td" id="app-res-dot" aria-hidden="true"></i><span id="app-res-title"></span></h2>
                 <p id="app-res-sub"></p>
               </div>
               <div class="verdict-actions">
                 <button class="btn primary" id="btn-app-done" type="button" data-i18n="applied.done">Done</button>
               </div>
             </div>
-            <dl class="facts" id="app-res-facts"></dl>
+            <div class="wedge-line"><i class="td" id="app-res-wdot" aria-hidden="true" hidden></i><div class="wedge" id="app-res-wedge" aria-hidden="true"></div></div>
+            <dl class="ro facts" id="app-res-facts"></dl>
             <div class="errors" id="app-res-errors-wrap" hidden>
-              <h3 id="app-res-errors-title"></h3>
+              <h3><i class="td bad" aria-hidden="true"></i><span id="app-res-errors-title"></span></h3>
               <ul id="app-res-errors"></ul>
             </div>
           </section>
@@ -516,7 +518,7 @@
     <button class="iconbtn" data-close type="button" aria-label="Close" data-i18n-aria="dlg.close"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <div class="cf-body">
-    <p class="cf-sum" id="cf-sum"></p>
+    <div class="cf-sum" id="cf-sum"></div>
     <ul class="cf-list" id="cf-list"></ul>
     <p class="cf-note" id="cf-note"></p>
   </div>
@@ -590,7 +592,7 @@
     <p class="up-sub" id="up-sub"></p>
     <div class="up-notes" id="up-notes"></div>
     <div class="up-progress" id="up-progress" hidden>
-      <div class="bar"><div class="fill" id="up-fill"></div></div>
+      <div class="wedge" id="up-wedge" aria-hidden="true"></div>
       <span class="up-pct" id="up-pct"></span>
     </div>
     <p class="formerr" id="up-err" role="alert" hidden></p>

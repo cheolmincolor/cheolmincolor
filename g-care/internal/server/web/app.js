@@ -32,6 +32,54 @@ function icon(name, cls) {
   return svg;
 }
 
+// ── zone wedges, readouts and tally dots (GRAY ZONE "surround and edge") ─
+//
+// A zone wedge shows a share or a progress as 11 cells, zone 0 → X: the
+// filled cells in their own zone grey, the cell in progress filled from the
+// left by its fraction, the empty ones outlined (style.css .wedge). It is
+// grey only: a warning level is told by a tally dot and words next to it.
+// A readout is a row of cells, the name above (12px) and the value below.
+
+const ZONES = 11;
+const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+// wedgeCells gives an empty .wedge box its 11 cells (once).
+function wedgeCells(el) {
+  if (el && !el.children.length) for (let i = 0; i < ZONES; i++) el.append(h('i', {}, h('b')));
+  return el;
+}
+// wedge(kind) builds one: '' (14px), 'big' (28px) or 'slim' (8px, in list rows).
+const wedge = (kind) => wedgeCells(h('div', { class: 'wedge' + (kind ? ' ' + kind : ''), 'aria-hidden': 'true' }));
+
+// setWedge fills it to frac (0–1); failed hatches the filled cells.
+// Only the cells whose fill changed are written, so nothing flickers.
+function setWedge(el, frac, failed) {
+  if (!el) return;
+  wedgeCells(el);
+  const f = Math.max(0, Math.min(1, Number(frac) || 0)) * ZONES;
+  el.classList.toggle('failed', !!failed);
+  [...el.children].forEach((cell, i) => {
+    const part = Math.max(0, Math.min(1, f - i));
+    const w = Math.round(part * 1000) / 10 + '%';
+    if (cell.firstChild.style.width !== w) cell.firstChild.style.width = w;
+    cell.classList.toggle('on', part >= 1);
+  });
+}
+
+// ro(cells) builds a readout; a cell is [name, value, { big, sep, id }],
+// null cells are left out. The value may be a node or an array of nodes.
+function ro(cells, cls) {
+  return h('dl', { class: 'ro' + (cls ? ' ' + cls : '') }, cells.filter(Boolean).map(([name, value, o]) => {
+    o = o || {};
+    return h('div', { class: [o.big ? 'big' : '', o.sep ? 'sep' : ''].filter(Boolean).join(' ') || null, id: o.id || null }, h('dt', {}, name), h('dd', {}, value));
+  }));
+}
+
+// tally(tone, text): an 8px dot (ok | now | warn | bad, or '' for the
+// hollow grey circle) next to the words that say what it means.
+const tally = (tone, text) => h('span', { class: 'tally', 'data-tone': tone || 'idle' }, h('i', { class: 'td' + (tone ? ' ' + tone : ''), 'aria-hidden': 'true' }), h('span', {}, text));
+const setDot = (el, tone) => { if (el) el.className = 'td' + (tone ? ' ' + tone : ''); };
+
 // ── language ────────────────────────────────────────────────────────────
 //
 // Every user-visible string lives here. A value is either a string with
@@ -56,6 +104,7 @@ const STRINGS = {
     'update.availableV': 'Update {v} available',
     'update.clickDownload': 'Click to download it',
     'update.downloadingV': 'Downloading {v}',
+    'update.downloadingPct': 'Downloading {v}, {pct}%',
 
     'health.waiting': 'Waiting for the first reading',
     'health.fine': 'Everything looks fine',
@@ -82,59 +131,82 @@ const STRINGS = {
     'card.system': 'System',
     'card.external': 'External',
     'card.nas': 'NAS',
-    'card.notConnected': 'Not connected · last seen {ago}',
+    'card.notConnected': 'Not connected',
+    'card.lastSeen': 'Last seen',
+    'card.levelOk': 'Normal',
+    'card.levelWarn': 'Running low',
+    'card.levelBad': 'Almost full',
     'card.forget': 'Forget',
     'card.used': 'used',
+    'card.usedOf': 'used of {total}',
     'card.ofTotal': '{used} of {total}',
-    'card.free': '{n} free',
     'card.disks': 'Disks',
     'card.memory': 'Memory',
     'card.pressureBad': 'Pressure critical',
-    'card.pressureWarn': 'Pressure raised',
+    'card.pressureWarn': 'Pressure high',
     'card.pressureOK': 'Pressure normal',
     'card.cpu': 'CPU load',
     'card.cpuUsage': 'CPU usage',
     'card.now': 'now',
-    'card.userSys': 'user {u}% · sys {s}%',
-    'card.load': 'Load {load} on {cores}',
     'card.oneMin': '1 min',
-    'card.loadOnCores': '{load} on {cores}',
-    'card.fiveMin': '5 min {v}',
-    'card.fifteenMin': '15 min {v}',
     'card.uptime': 'Uptime',
     'card.lastClean': 'Last cleanup',
     'card.noneYet': 'None yet',
     'card.view': 'View',
     'card.nothingCleaned': 'Nothing has been cleaned up on this Mac yet.',
+    'ro.used': 'Used',
+    'ro.free': 'Free',
+    'ro.user': 'User',
+    'ro.system': 'System',
+    'ro.load1': 'Load, 1 min',
+    'ro.since': 'Running since',
+    'ro.items': 'Items',
+    'ro.files': 'Files',
+    'ro.when': 'When',
+    'ro.modules': 'Modules',
+    'ro.found': 'Found',
+    'ro.progress': 'Progress',
+    'ro.done': 'Done',
+    'ro.size': 'Size',
+    'ro.canGo': 'Can go',
+    'results.scannedAt': 'Scanned {when}',
+    'ro.selected': 'Selected',
+    'ro.finished': 'Finished',
+    'ro.bundleId': 'Bundle ID',
+    'ro.version': 'Version',
+    'ro.inAll': 'In all',
     'dash.scan': 'Scan for Junk',
     'dash.hint': 'Nothing is removed without showing you the list first. Items go to the Trash.',
 
-    'bar.cleaning': 'Cleaning up · {done} of {total}',
+    'bar.cleaning': 'Cleaning up',
+    'bar.progress': '{done} of {total}',
     'bar.scanningPath': 'Scanning {path}…',
     'bar.scanning': 'Scanning…',
     'bar.connecting': 'Connecting…',
-    'bar.watchingWait': 'Watching · waiting for the first reading',
-    'bar.watching': 'Watching · sampled {ago}',
-    'bar.disk': 'Disk ',
-    'bar.memory': ' · Memory ',
-    'bar.cpu': ' · CPU ',
+    'bar.watchingWait': 'Waiting for the first reading',
+    'bar.watching': 'Watching',
+    'bar.sampled': 'Sampled {ago}',
+    'bar.disk': 'Disk',
+    'bar.memory': 'Memory',
+    'bar.cpu': 'CPU',
 
-    'mon.sub': 'Updated every {n} · the last {span}',
+    'mon.sub': 'Updated every {n}, showing the last {span}',
     'mon.cpu': 'CPU usage',
     'mon.user': 'user',
     'mon.sys': 'sys',
     'mon.idle': 'idle',
-    'mon.load': 'load {load} · {cores}',
     'mon.memory': 'Memory',
     'mon.app': 'App memory',
     'mon.wired': 'Wired',
     'mon.compressed': 'Compressed',
     'mon.free': 'Free',
-    'mon.swap': 'Swap in {in} · out {out}',
+    'mon.swapIn': 'Swap in',
+    'mon.swapOut': 'Swap out',
     'mon.network': 'Network',
     'mon.down': 'Download',
     'mon.up': 'Upload',
-    'mon.session': 'This session ↓ {down} · ↑ {up}',
+    'mon.sessionDown': 'Downloaded this session',
+    'mon.sessionUp': 'Uploaded this session',
     'mon.diskio': 'Disk I/O',
     'mon.read': 'Read',
     'mon.write': 'Write',
@@ -144,19 +216,23 @@ const STRINGS = {
     'mon.bat.charged': 'Charged',
     'mon.bat.ac': 'On power',
     'mon.bat.finishing': 'Finishing charge',
-    'mon.timeLeft': '{t} remaining',
-    'mon.timeToFull': '{t} to full',
+    'mon.timeLeftL': 'Time remaining',
+    'mon.timeToFullL': 'Time to full',
+    'mon.batLow': 'Battery low',
+    'mon.batVeryLow': 'Battery very low',
     'mon.calculating': 'calculating…',
     'mon.cycles': 'Cycles',
     'mon.health': 'Health',
     'mon.procs': 'Top processes',
     'mon.proc': 'Process',
     'mon.procCpu': 'CPU',
+    'mon.procScale': 'Each wedge is CPU against the busiest process listed',
     'mon.procMem': 'Memory',
     'mon.peak': 'peak {v}',
     'mon.load1': '1 min',
     'mon.load5': '5 min',
     'mon.load15': '15 min',
+    'mon.loadAvg1': 'Load, 1 min',
     'mon.iface': 'Interface',
     'mon.disk': 'Disk',
     'mon.cpuHistory': 'CPU usage over time',
@@ -171,6 +247,7 @@ const STRINGS = {
     'gpu.renderer': 'Renderer',
     'gpu.tiler': 'Tiler',
     'gpu.memory': 'GPU memory',
+    'gpu.coresL': 'Cores',
     'gpu.cores': { one: '{n} core', other: '{n} cores' },
     'legend.user': 'User',
     'legend.sys': 'System',
@@ -178,7 +255,7 @@ const STRINGS = {
     'legend.app': 'App',
     'legend.wired': 'Wired',
     'legend.compressed': 'Compressed',
-    'legend.free': 'Free',
+    'legend.free': 'Available',
     'legend.down': 'Download',
     'legend.up': 'Upload',
     'legend.read': 'Read',
@@ -206,7 +283,7 @@ const STRINGS = {
     'mem.confirmMem': 'Memory',
     'mem.confirmProcs': 'Processes',
     'mem.quitting': "Quitting '{name}'…",
-    'mem.freed': "'{name}' quit · freed about {bytes}",
+    'mem.freed': "'{name}' quit, about {bytes} freed",
     'mem.freedNone': "'{name}' quit",
     'mem.stillRunning': "'{name}' is still running — check the app’s save dialog",
     'mem.denied': 'Automation permission is needed',
@@ -257,12 +334,10 @@ const STRINGS = {
     'idle.scan': 'Scan',
     'scan.failed': 'The scan failed.',
     'scan.phase': 'Scanning…',
-    'scan.stats': '{items} · {bytes} · module {i} of {total}',
     'scan.cancel': 'Cancel',
 
     'results.canGo': '{bytes} can go',
     'results.nothing': 'Nothing to clean up',
-    'results.sub': '{items} · {modules} · {when}',
     'results.nothingSub': 'The modules switched on found nothing to remove. Scanned {when}.',
     'results.selectSafe': 'Select safe items',
     'results.scanAgain': 'Scan Again',
@@ -272,7 +347,6 @@ const STRINGS = {
     'results.nothingReadable': 'Nothing readable was found.',
     'results.nothingFound': 'Nothing found.',
     'results.problems': '{problems} while reading: {err}',
-    'results.selected': '{items} selected · {bytes}',
     'results.noneSelected': 'Nothing selected',
     'results.deletePermN': 'Delete {items} permanently',
     'results.moveToTrash': 'Move to Trash',
@@ -280,8 +354,6 @@ const STRINGS = {
     'confirm.deleteQ': 'Delete {items} permanently?',
     'confirm.moveQ': 'Move {items} to the Trash?',
     'confirm.title': 'Move to the Trash?',
-    'confirm.sum': '{bytes} in {items}',
-    'confirm.line': '{name} · {items}',
     'confirm.deletedPerm': 'deleted permanently',
     'confirm.noteAllPerm': 'They are deleted at once and cannot be put back.',
     'confirm.noteSomePerm': 'Items from {names} are deleted permanently. The rest go to the Trash, where you can put them back.',
@@ -292,13 +364,12 @@ const STRINGS = {
 
     'apply.deleting': 'Deleting…',
     'apply.moving': 'Moving to the Trash…',
-    'apply.stats': '{done} of {items} · {bytes}',
     'applied.stopped': 'Cleanup stopped',
     'applied.nothing': 'Nothing could be removed',
     'applied.deleted': 'Deleted {items}',
     'applied.moved': 'Moved {items} to the Trash',
     'applied.cleaned': 'Cleaned up {items}',
-    'applied.failedPart': '{items} could not be removed · ',
+    'applied.failedPart': '{items} could not be removed. ',
     'applied.freed': '{bytes} freed',
     'applied.onceEmptied': ' once the Trash is emptied',
     'applied.factTrashed': 'Moved to Trash',
@@ -316,23 +387,23 @@ const STRINGS = {
     'trash.empty': 'The Trash is empty.',
     'trash.note': 'Everything in the Trash is deleted for good. This cannot be undone.',
     'trash.go': 'Empty Trash',
-    'trash.emptied': 'Emptied the Trash · {bytes}',
+    'trash.emptied': 'Emptied the Trash, {bytes} freed',
 
     'history.sub': 'Every cleanup G-Care has done, newest first.',
     'history.empty': 'No history yet. Finished cleanups appear here.',
-    'history.toTrash': '{bytes} to Trash',
+    'history.trash': 'Emptied the Trash',
     'history.deletedPerm': '{items} deleted permanently',
-    'history.cleaned': 'Cleaned {modules} · {what}',
+    'history.cleaned': 'Cleaned {modules}',
     'history.nothingRemoved': 'nothing removed',
-    'history.failedPart': '{items} failed · ',
+    'history.failedPart': '{items} failed',
     'history.noDetails': 'No details were kept.',
-    'history.uninstalled': "Uninstalled '{app}' · {files} · {bytes} to the Trash",
+    'history.uninstalled': "Uninstalled '{app}'",
 
     'apps.sub': 'Move an app and the files it left in your Library to the Trash.',
     'apps.listAria': 'Installed apps',
     'apps.search': 'Search apps',
     'apps.refresh': 'Refresh',
-    'apps.count': '{apps} · listed {ago}',
+    'apps.count': '{apps}, listed {ago}',
     'apps.loading': 'Listing apps…',
     'apps.none': 'No apps found',
     'apps.noMatch': 'No app matches',
@@ -347,8 +418,6 @@ const STRINGS = {
     'apps.idleTitle': 'Choose an app',
     'apps.idleText': 'G-Care lists the app and the files it keeps in your Library before anything is moved. Nothing outside your home folder is touched.',
     'apps.finding': 'Looking for the app’s files…',
-    'apps.detailSub': '{id} · version {v}',
-    'apps.total': '{bytes} in all',
     'apps.cannotRemove': 'This app cannot be removed: {reason}',
     'apps.files': 'App and related files',
     'apps.selectAll': 'Select all files',
@@ -482,6 +551,7 @@ const STRINGS = {
     'update.availableV': '업데이트 {v} 사용 가능',
     'update.clickDownload': '클릭하여 다운로드',
     'update.downloadingV': '{v} 다운로드 중',
+    'update.downloadingPct': '{v} 다운로드 중 {pct}%',
 
     'health.waiting': '첫 측정을 기다리는 중',
     'health.fine': '모두 정상',
@@ -508,11 +578,15 @@ const STRINGS = {
     'card.system': '시스템',
     'card.external': '외장',
     'card.nas': 'NAS',
-    'card.notConnected': '연결 안 됨 · 마지막 확인 {ago}',
+    'card.notConnected': '연결 안 됨',
+    'card.lastSeen': '마지막 확인',
+    'card.levelOk': '정상',
+    'card.levelWarn': '공간 부족',
+    'card.levelBad': '거의 가득 참',
     'card.forget': '목록에서 지우기',
     'card.used': '사용',
+    'card.usedOf': '{total} 중 사용',
     'card.ofTotal': '{total} 중 {used}',
-    'card.free': '{n} 남음',
     'card.disks': '디스크',
     'card.memory': '메모리',
     'card.pressureBad': '압박 위험',
@@ -521,46 +595,65 @@ const STRINGS = {
     'card.cpu': 'CPU 부하',
     'card.cpuUsage': 'CPU 사용률',
     'card.now': '현재',
-    'card.userSys': '사용자 {u}% · 시스템 {s}%',
-    'card.load': '부하 {load} · {cores}',
     'card.oneMin': '1분',
-    'card.loadOnCores': '{cores} 기준 {load}',
-    'card.fiveMin': '5분 {v}',
-    'card.fifteenMin': '15분 {v}',
     'card.uptime': '가동 시간',
     'card.lastClean': '마지막 정리',
     'card.noneYet': '아직 없음',
     'card.view': '보기',
     'card.nothingCleaned': '이 Mac에서 아직 정리한 항목이 없습니다.',
+    'ro.used': '사용',
+    'ro.free': '남음',
+    'ro.user': '사용자',
+    'ro.system': '시스템',
+    'ro.load1': '부하 1분',
+    'ro.since': '시작 시각',
+    'ro.items': '항목',
+    'ro.files': '파일',
+    'ro.when': '날짜',
+    'ro.modules': '모듈',
+    'ro.found': '찾은 크기',
+    'ro.progress': '진행률',
+    'ro.done': '처리',
+    'ro.size': '크기',
+    'ro.canGo': '정리 가능',
+    'results.scannedAt': '{when} 스캔',
+    'ro.selected': '선택',
+    'ro.finished': '끝난 시각',
+    'ro.bundleId': '번들 ID',
+    'ro.version': '버전',
+    'ro.inAll': '전체 크기',
     'dash.scan': '쓸모없는 파일 찾기',
     'dash.hint': '목록을 먼저 보여 드린 뒤에만 제거합니다. 항목은 휴지통으로 이동합니다.',
 
-    'bar.cleaning': '정리 중 · {total}개 중 {done}개',
+    'bar.cleaning': '정리 중',
+    'bar.progress': '{total}개 중 {done}개',
     'bar.scanningPath': '{path} 스캔 중…',
     'bar.scanning': '스캔 중…',
     'bar.connecting': '연결 중…',
-    'bar.watchingWait': '감시 중 · 첫 측정 대기',
-    'bar.watching': '감시 중 · {ago} 측정',
-    'bar.disk': '디스크 ',
-    'bar.memory': ' · 메모리 ',
-    'bar.cpu': ' · CPU ',
+    'bar.watchingWait': '첫 측정 대기',
+    'bar.watching': '감시 중',
+    'bar.sampled': '{ago} 측정',
+    'bar.disk': '디스크',
+    'bar.memory': '메모리',
+    'bar.cpu': 'CPU',
 
-    'mon.sub': '{n}마다 갱신 · 최근 {span}',
+    'mon.sub': '{n}마다 갱신, 최근 {span} 표시',
     'mon.cpu': 'CPU 사용률',
     'mon.user': '사용자',
     'mon.sys': '시스템',
     'mon.idle': '유휴',
-    'mon.load': '부하 {load} · {cores}',
     'mon.memory': '메모리',
     'mon.app': '앱 메모리',
     'mon.wired': '와이어드',
     'mon.compressed': '압축됨',
     'mon.free': '사용 가능',
-    'mon.swap': '스왑 인 {in} · 아웃 {out}',
+    'mon.swapIn': '스왑 인',
+    'mon.swapOut': '스왑 아웃',
     'mon.network': '네트워크',
     'mon.down': '다운로드',
     'mon.up': '업로드',
-    'mon.session': '세션 누적 ↓ {down} · ↑ {up}',
+    'mon.sessionDown': '이번 세션 다운로드',
+    'mon.sessionUp': '이번 세션 업로드',
     'mon.diskio': '디스크 I/O',
     'mon.read': '읽기',
     'mon.write': '쓰기',
@@ -570,19 +663,23 @@ const STRINGS = {
     'mon.bat.charged': '충전 완료',
     'mon.bat.ac': '전원 연결됨',
     'mon.bat.finishing': '충전 마무리 중',
-    'mon.timeLeft': '남은 시간 {t}',
-    'mon.timeToFull': '완충까지 {t}',
+    'mon.timeLeftL': '남은 시간',
+    'mon.timeToFullL': '완충까지',
+    'mon.batLow': '배터리 부족',
+    'mon.batVeryLow': '배터리 매우 부족',
     'mon.calculating': '계산 중…',
     'mon.cycles': '사이클',
     'mon.health': '건강',
     'mon.procs': '상위 프로세스',
     'mon.proc': '프로세스',
     'mon.procCpu': 'CPU',
+    'mon.procScale': '웨지는 목록에서 가장 바쁜 프로세스 대비 CPU입니다',
     'mon.procMem': '메모리',
     'mon.peak': '최고 {v}',
     'mon.load1': '1분',
     'mon.load5': '5분',
     'mon.load15': '15분',
+    'mon.loadAvg1': '부하 1분',
     'mon.iface': '인터페이스',
     'mon.disk': '디스크',
     'mon.cpuHistory': 'CPU 사용률 추이',
@@ -597,6 +694,7 @@ const STRINGS = {
     'gpu.renderer': '렌더러',
     'gpu.tiler': '타일러',
     'gpu.memory': 'GPU 메모리',
+    'gpu.coresL': '코어',
     'gpu.cores': '{n}개 코어',
     'legend.user': '사용자',
     'legend.sys': '시스템',
@@ -631,7 +729,7 @@ const STRINGS = {
     'mem.confirmMem': '메모리',
     'mem.confirmProcs': '프로세스',
     'mem.quitting': "'{name}' 종료 중…",
-    'mem.freed': "'{name}' 종료 · 약 {bytes} 확보",
+    'mem.freed': "'{name}' 종료, 약 {bytes} 확보",
     'mem.freedNone': "'{name}' 종료됨",
     'mem.stillRunning': "'{name}' 아직 실행 중 — 앱의 저장 확인 창을 확인하십시오",
     'mem.denied': '자동화 권한이 필요합니다',
@@ -682,12 +780,10 @@ const STRINGS = {
     'idle.scan': '스캔',
     'scan.failed': '스캔에 실패했습니다.',
     'scan.phase': '스캔 중…',
-    'scan.stats': '{items} · {bytes} · 모듈 {i}/{total}',
     'scan.cancel': '취소',
 
     'results.canGo': '{bytes} 정리 가능',
     'results.nothing': '정리할 항목 없음',
-    'results.sub': '{items} · {modules} · {when}',
     'results.nothingSub': '켜 둔 모듈에서 제거할 항목을 찾지 못했습니다. {when}에 스캔했습니다.',
     'results.selectSafe': '안전한 항목 선택',
     'results.scanAgain': '다시 스캔',
@@ -697,7 +793,6 @@ const STRINGS = {
     'results.nothingReadable': '읽을 수 있는 항목이 없습니다.',
     'results.nothingFound': '찾은 항목이 없습니다.',
     'results.problems': '읽는 동안 문제 {problems}: {err}',
-    'results.selected': '{items} 선택 · {bytes}',
     'results.noneSelected': '선택된 항목 없음',
     'results.deletePermN': '{items} 영구 삭제',
     'results.moveToTrash': '휴지통으로 이동',
@@ -705,8 +800,6 @@ const STRINGS = {
     'confirm.deleteQ': '{items}을 영구 삭제하시겠습니까?',
     'confirm.moveQ': '{items}을 휴지통으로 이동하시겠습니까?',
     'confirm.title': '휴지통으로 이동하시겠습니까?',
-    'confirm.sum': '{items} · {bytes}',
-    'confirm.line': '{name} · {items}',
     'confirm.deletedPerm': '영구 삭제',
     'confirm.noteAllPerm': '즉시 삭제되며 되돌릴 수 없습니다.',
     'confirm.noteSomePerm': '{names}의 항목은 영구 삭제됩니다. 나머지는 휴지통으로 이동하며 되돌릴 수 있습니다.',
@@ -717,13 +810,12 @@ const STRINGS = {
 
     'apply.deleting': '삭제 중…',
     'apply.moving': '휴지통으로 이동 중…',
-    'apply.stats': '{items} 중 {done}개 · {bytes}',
     'applied.stopped': '정리 중단됨',
     'applied.nothing': '제거한 항목 없음',
     'applied.deleted': '{items} 삭제됨',
     'applied.moved': '{items} 휴지통으로 이동됨',
     'applied.cleaned': '{items} 정리됨',
-    'applied.failedPart': '{items} 제거 실패 · ',
+    'applied.failedPart': '{items} 제거 실패. ',
     'applied.freed': '{bytes} 확보',
     'applied.onceEmptied': ' (휴지통을 비우면)',
     'applied.factTrashed': '휴지통으로 이동',
@@ -741,23 +833,23 @@ const STRINGS = {
     'trash.empty': '휴지통이 비어 있습니다.',
     'trash.note': '휴지통의 모든 항목이 영구 삭제됩니다. 되돌릴 수 없습니다.',
     'trash.go': '휴지통 비우기',
-    'trash.emptied': '휴지통 비움 · {bytes}',
+    'trash.emptied': '휴지통을 비워 {bytes} 확보',
 
     'history.sub': 'G-Care가 수행한 모든 정리, 최신순.',
     'history.empty': '아직 기록이 없습니다. 완료된 정리가 여기에 표시됩니다.',
-    'history.toTrash': '{bytes} 휴지통으로',
+    'history.trash': '휴지통 비움',
     'history.deletedPerm': '{items} 영구 삭제',
-    'history.cleaned': '{modules} 정리 · {what}',
+    'history.cleaned': '{modules} 정리',
     'history.nothingRemoved': '제거한 항목 없음',
-    'history.failedPart': '{items} 실패 · ',
+    'history.failedPart': '{items} 실패',
     'history.noDetails': '세부 내용이 남아 있지 않습니다.',
-    'history.uninstalled': "'{app}' 삭제 · {files} · {bytes} 휴지통으로",
+    'history.uninstalled': "'{app}' 삭제",
 
     'apps.sub': '앱과 라이브러리에 남긴 파일을 함께 휴지통으로 옮깁니다.',
     'apps.listAria': '설치된 앱',
     'apps.search': '앱 검색',
     'apps.refresh': '새로 고침',
-    'apps.count': '{apps} · 목록 작성 {ago}',
+    'apps.count': '{apps}, {ago} 목록 작성',
     'apps.loading': '앱 목록을 만드는 중…',
     'apps.none': '앱을 찾지 못했습니다',
     'apps.noMatch': '일치하는 앱 없음',
@@ -772,8 +864,6 @@ const STRINGS = {
     'apps.idleTitle': '앱 선택',
     'apps.idleText': 'G-Care는 앱과 라이브러리의 관련 파일을 옮기기 전에 모두 목록으로 보여 줍니다. 홈 폴더 밖은 건드리지 않습니다.',
     'apps.finding': '앱의 파일을 찾는 중…',
-    'apps.detailSub': '{id} · 버전 {v}',
-    'apps.total': '전체 {bytes}',
     'apps.cannotRemove': '이 앱은 삭제할 수 없습니다: {reason}',
     'apps.files': '앱과 관련 파일',
     'apps.selectAll': '모든 파일 선택',
@@ -967,6 +1057,18 @@ function fmtBytes(n) {
 
 // Bytes per second: "1.2 MB/s"
 const fmtRate = (n) => fmtBytes(n) + '/s';
+// setRate writes a headline rate as the figure and a small unit ("2.32"
+// then "KB/s" at 12px), as the popovers do, so the number keeps its 36px
+// in a half-width column; '' is the "—" while waiting.
+function setRate(id, v) {
+  const el = $(id);
+  if (!el || el.dataset.sig === v) return;
+  el.dataset.sig = v;
+  el.title = v;
+  if (!v) { el.textContent = '—'; return; }
+  const i = v.lastIndexOf(' ');
+  el.replaceChildren(i > 0 ? v.slice(0, i) : v, i > 0 ? h('small', {}, v.slice(i + 1)) : '');
+}
 
 // An app's memory the way Activity Monitor and the v0.5 spec write it:
 // binary units, one decimal: 3435973837 → "3.2 GB", 966367642 → "0.9 GB";
@@ -1148,7 +1250,9 @@ async function pollStatus() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollStatus(); });
 
-const levelIcon = (level) => level === 'bad' || level === 'warn' ? 'alert' : 'check';
+// A level as a tally dot: nothing to report is the hollow grey circle (no
+// green check: the ordinary screen shows no colour but the graphs).
+const levelTone = (level) => level === 'bad' || level === 'warn' ? level : '';
 
 // alertText words an alert from its kind, name and percentage; the
 // engine's English text is the fallback for anything else.
@@ -1166,13 +1270,17 @@ function healthText(health, first) {
   return s;
 }
 
+// a share of a total as a wedge fraction (0–1)
+const share = (pct) => Math.max(0, Math.min(100, Number(pct) || 0)) / 100;
+const diskLevelText = (level) => t(level === 'bad' ? 'card.levelBad' : level === 'warn' ? 'card.levelWarn' : 'card.levelOk');
+
 function renderStatus() {
   const st = state.status;
   if (!st) return;
   const health = st.health || { level: 'ok', text: '' };
   const first = !st.disks || !st.disks.length;
   $('health').dataset.level = first ? 'wait' : health.level;
-  $('health-icon').setAttribute('href', '#i-' + (first ? 'clock' : levelIcon(health.level)));
+  setDot($('health-dot'), first ? '' : levelTone(health.level));
   $('health-text').textContent = healthText(health, first);
   $('health-when').textContent = first ? '' : t('sampled', { ago: fmtAgo(st.at) });
 
@@ -1180,75 +1288,83 @@ function renderStatus() {
 
   const alerts = st.alerts || [];
   $('alerts').hidden = !alerts.length;
-  $('alerts').replaceChildren(...alerts.map((a) => h('li', { 'data-level': a.level }, icon('alert'), h('span', {}, alertText(a)), h('span', { class: 'when' }, t('since', { when: fmtWhen(a.since) })))));
+  $('alerts').replaceChildren(...alerts.map((a) => h('li', { 'data-level': a.level }, h('i', { class: 'td ' + levelTone(a.level), 'aria-hidden': 'true' }), h('span', {}, alertText(a)), h('span', { class: 'when' }, t('since', { when: fmtWhen(a.since) })))));
 
+  // Each card: the headline figure, a zone wedge for a share of a whole,
+  // and a readout (name above, value below). The level is a tally dot and
+  // its words in the head; the wedge itself stays grey.
   const cards = [];
   for (const d of st.disks || []) {
     // A network volume carries the NAS tag; one that is not mounted now
     // is dimmed, keeps its last figures and can be forgotten.
     const net = d.kind === 'network', off = net && d.connected === false;
+    const w = wedge();
     const card = h('div', { class: 'card' + (off ? ' off' : ''), 'data-level': d.level },
       h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name', title: d.source ? d.path + ' · ' + d.source : d.path }, d.name),
         net ? h('span', { class: 'card-kind' }, t('card.nas')) : d.name === 'System' ? null : h('span', { class: 'card-kind' }, t(d.kind === 'system' ? 'card.system' : 'card.external')),
-        off ? icon('clock', 'st off') : icon(levelIcon(d.level), 'st ' + d.level)),
-      h('div', { class: 'card-big' }, d.pct + '%', h('small', {}, t('card.used'))),
-      h('div', { class: 'bar' }, h('div', { class: 'fill' })),
-      h('div', { class: 'card-sub' }, off
-        ? [h('span', {}, t('card.notConnected', { ago: d.lastSeen ? fmtAgo(d.lastSeen) : '—' })), h('button', { class: 'link', type: 'button', onclick: (e) => forgetVolume(d.path, e.target) }, t('card.forget'))]
-        : [h('span', {}, tn('card.ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }, ['used'])), h('span', {}, t('card.free', { n: fmtBytes(d.free) }))]));
-    card.querySelector('.fill').style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+        off ? tally('', t('card.notConnected')) : tally(levelTone(d.level), diskLevelText(d.level))),
+      h('div', { class: 'card-big' }, d.pct + '%', h('small', {}, t('card.usedOf', { total: fmtBytes(d.total) }))),
+      w,
+      off
+        ? h('div', { class: 'card-foot' }, ro([[t('card.lastSeen'), d.lastSeen ? fmtAgo(d.lastSeen) : '—']], 'tight'), h('button', { class: 'link', type: 'button', onclick: (e) => forgetVolume(d.path, e.target) }, t('card.forget')))
+        : ro([[t('ro.used'), fmtBytes(d.used)], [t('ro.free'), fmtBytes(d.free)]], 'tight'));
+    setWedge(w, share(d.pct));
+    w.classList.toggle('dim', off);
     cards.push(card);
   }
   if (first) {
     cards.push(h('div', { class: 'card' },
-      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name' }, t('card.disks'))),
+      h('div', { class: 'card-head' }, icon('disk'), h('span', { class: 'card-name' }, t('card.disks')), tally('', t('health.waiting'))),
       h('div', { class: 'card-big' }, '—'),
-      h('div', { class: 'bar wait' }, h('div', { class: 'fill' })),
-      h('div', { class: 'card-sub' }, t('health.waiting'))));
+      wedge()));
   }
   const m = st.memory || {};
   const pLevel = m.pressure === 'critical' ? 'bad' : m.pressure === 'warn' ? 'warn' : 'ok';
   const pText = t(m.pressure === 'critical' ? 'card.pressureBad' : m.pressure === 'warn' ? 'card.pressureWarn' : 'card.pressureOK');
+  const memW = wedge();
   const mem = h('div', { class: 'card', 'data-level': pLevel },
-    h('div', { class: 'card-head' }, icon('memory'), h('span', { class: 'card-name' }, t('card.memory')), icon(levelIcon(pLevel), 'st ' + pLevel)),
-    h('div', { class: 'card-big' }, first ? '—' : m.pct + '%', h('small', {}, t('card.used'))),
+    h('div', { class: 'card-head' }, icon('memory'), h('span', { class: 'card-name' }, t('card.memory')), first ? null : tally(levelTone(pLevel), pText)),
+    h('div', { class: 'card-big' }, first ? '—' : m.pct + '%', h('small', {}, first ? t('card.used') : t('card.usedOf', { total: fmtBytes(m.total) }))),
     h('div', { class: 'graph spark44', id: 'dash-spark-mem' }),
-    h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
-    h('div', { class: 'card-sub' }, first ? t('health.waiting') : [h('span', {}, tn('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }, ['used'])), h('span', {}, pText)]),
+    memW,
+    first ? h('div', { class: 'card-sub' }, t('health.waiting')) : ro([[t('ro.used'), fmtBytes(m.used)], [t('legend.free'), fmtBytes(m.free)]], 'tight'), // memory's remainder is "Available", as the Monitor and the popover call it
     first ? null : dashMemLine(st, m));
-  if (!first) mem.querySelector('.fill').style.width = Math.max(0, Math.min(100, m.pct)) + '%';
+  if (!first) setWedge(memW, share(m.pct));
   cards.push(mem);
   const c = st.cpu || {};
   // With a live sample the figure is the real usage (user + sys) and the
   // load is the secondary number; until then the load-based estimate.
   const live = !first && c.usage && typeof c.usage.user === 'number';
+  const cpuW = wedge();
   const cpu = h('div', { class: 'card' },
     h('div', { class: 'card-head' }, icon('cpu'), h('span', { class: 'card-name' }, t(live ? 'card.cpuUsage' : 'card.cpu')), h('span', { class: 'card-kind' }, t(live ? 'card.now' : 'card.oneMin'))),
-    h('div', { class: 'card-big' }, first ? '—' : c.pct + '%', h('small', {}, first ? '' : live ? t('card.userSys', { u: c.usage.user.toFixed(1), s: c.usage.sys.toFixed(1) }) : t('card.loadOnCores', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }))),
+    h('div', { class: 'card-big' }, first ? '—' : c.pct + '%', first || live ? null : h('small', {}, plural(c.cores, 'cores'))),
     h('div', { class: 'graph spark44', id: 'dash-spark-cpu' }),
-    h('div', { class: 'bar' + (first ? ' wait' : '') }, h('div', { class: 'fill' })),
-    h('div', { class: 'card-sub' }, first ? t('health.waiting') : live
-      ? [h('span', {}, tn('card.load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }, ['load'])), h('span', {}, tn('card.fiveMin', { v: (c.load5 ?? 0).toFixed(2) }, ['v']))]
-      : [h('span', {}, tn('card.fiveMin', { v: (c.load5 ?? 0).toFixed(2) }, ['v'])), h('span', {}, tn('card.fifteenMin', { v: (c.load15 ?? 0).toFixed(2) }, ['v']))]));
-  if (!first) cpu.querySelector('.fill').style.width = Math.max(0, Math.min(100, c.pct)) + '%';
+    cpuW,
+    first ? h('div', { class: 'card-sub' }, t('health.waiting')) : live
+      ? ro([[t('ro.user'), c.usage.user.toFixed(1) + '%'], [t('ro.system'), c.usage.sys.toFixed(1) + '%'], [t('ro.load1'), (c.load1 ?? 0).toFixed(2)]], 'tight')
+      : ro([[t('ro.load1'), (c.load1 ?? 0).toFixed(2)], [t('mon.load5'), (c.load5 ?? 0).toFixed(2)], [t('mon.load15'), (c.load15 ?? 0).toFixed(2)]], 'tight'));
+  if (!first) setWedge(cpuW, share(c.pct));
   cards.push(cpu);
   cards.push(h('div', { class: 'card' },
     h('div', { class: 'card-head' }, icon('clock'), h('span', { class: 'card-name' }, t('card.uptime'))),
     h('div', { class: 'card-big' }, first ? '—' : fmtUptime(st.uptimeSec)),
-    h('div', { class: 'card-sub' }, first ? t('health.waiting') : t('since', { when: fmtWhen(new Date(Date.now() - st.uptimeSec * 1000).toISOString()) }))));
+    first ? h('div', { class: 'card-sub' }, t('health.waiting')) : ro([[t('ro.since'), fmtWhen(new Date(Date.now() - st.uptimeSec * 1000).toISOString())]], 'tight')));
   const lc = st.lastClean;
   cards.push(h('div', { class: 'card' },
     h('div', { class: 'card-head' }, icon('broom'), h('span', { class: 'card-name' }, t('card.lastClean'))),
-    h('div', { class: 'card-big' }, lc ? fmtBytes(lc.bytes) : t('card.noneYet'), lc ? h('small', {}, plural(lc.items, 'items')) : null),
-    h('div', { class: 'card-sub' }, lc ? [h('span', {}, fmtWhen(lc.at)), h('button', { class: 'link', type: 'button', onclick: () => showScreen('history') }, t('card.view'))] : t('card.nothingCleaned'))));
+    h('div', { class: 'card-big' }, lc ? fmtBytes(lc.bytes) : t('card.noneYet')),
+    lc
+      ? h('div', { class: 'card-foot' }, ro([[t('ro.items'), num(lc.items)], [t('ro.when'), fmtWhen(lc.at)]], 'tight'), h('button', { class: 'link', type: 'button', onclick: () => showScreen('history') }, t('card.view')))
+      : h('div', { class: 'card-sub' }, t('card.nothingCleaned'))));
   $('dash-cards').replaceChildren(...cards);
   drawDashSparks(); // the cards are new nodes: the sparklines are drawn into them again
   renderStatusBar();
 }
 
 // Under memory pressure (warn or critical) the dashboard's memory card
-// names the app using the most memory: "Google Chrome 3.2 GB and 2 more ·
-// Clean up", which opens the Monitor at its apps card. The apps are the
+// names the app using the most memory: "Google Chrome 3.2 GB and 2 more",
+// then a "Clean up" link, which opens the Monitor at its apps card. The apps are the
 // top three of /api/memory/apps (read with the status, only then), or
 // those the memory alert named when that read failed.
 const underPressure = (m) => !!m && (m.pressure === 'warn' || m.pressure === 'critical');
@@ -1259,8 +1375,8 @@ function dashMemLine(st, m) {
   if (!top.length) return null;
   const vars = { name: top[0].name, bytes: fmtMem(top[0].bytes), n: num(top.length - 1) };
   return h('div', { class: 'card-sub mem-apps-line', id: 'dash-mem-apps' },
-    h('span', { title: top.map((a) => a.name + ' ' + fmtMem(a.bytes)).join('\n') }, t(top.length > 1 ? 'dash.memApps' : 'dash.memApp', vars), ' · ',
-      h('button', { class: 'link', type: 'button', onclick: openMemApps }, t('dash.cleanUp'))));
+    h('span', { title: top.map((a) => a.name + ' ' + fmtMem(a.bytes)).join('\n') }, t(top.length > 1 ? 'dash.memApps' : 'dash.memApp', vars)),
+    h('button', { class: 'link', type: 'button', onclick: openMemApps }, t('dash.cleanUp')));
 }
 
 // loadMemTop reads the top apps for that line (the engine lists them at
@@ -1283,30 +1399,32 @@ async function forgetVolume(path, btn) {
   pollStatus();
 }
 
-// The status bar: what G-Care is doing on the left, the two figures that
-// matter on the right.
+// The status bar: what G-Care is doing on the left (a cyan tally dot while
+// a scan or cleanup runs), the figures that matter on the right. Pairs sit
+// side by side with a 1px line between them, not joined by "·".
+const stCell = (...kids) => h('span', { class: 'st-cell' }, ...kids);
 function renderStatusBar() {
   const st = state.status;
   let left;
   if (state.apply && state.apply.status === 'applying') {
     const p = state.apply.progress || {};
-    left = h('span', {}, tn('bar.cleaning', { done: num(p.done), total: num(p.total) }, ['done']));
+    left = [stCell(h('i', { class: 'td now', 'aria-hidden': 'true' }), t('bar.cleaning')), stCell(tn('bar.progress', { done: num(p.done), total: num(p.total) }, ['done']))];
   } else if (state.scan && state.scan.status === 'scanning') {
     const cur = state.scan.progress && state.scan.progress.current;
-    left = h('span', {}, cur ? t('bar.scanningPath', { path: tilde(cur) }) : t('bar.scanning'));
+    left = [stCell(h('i', { class: 'td now', 'aria-hidden': 'true' }), cur ? t('bar.scanningPath', { path: tilde(cur) }) : t('bar.scanning'))];
   } else if (!st) {
-    left = h('span', {}, t('bar.connecting'));
+    left = [stCell(t('bar.connecting'))];
   } else if (!st.disks || !st.disks.length) {
-    left = h('span', {}, t('bar.watchingWait'));
+    left = [stCell(t('bar.watching')), stCell(t('bar.watchingWait'))];
   } else {
-    left = h('span', {}, t('bar.watching', { ago: fmtAgo(st.at) }));
+    left = [stCell(t('bar.watching')), stCell(t('bar.sampled', { ago: fmtAgo(st.at) }))];
   }
-  $('st-left').replaceChildren(left);
+  $('st-left').replaceChildren(...left);
   const mounted = st && st.disks ? st.disks.filter((d) => d.connected !== false) : [];
   if (mounted.length) {
     const worst = Math.max(...mounted.map((d) => d.pct));
     const c = st.cpu || {};
-    $('st-right').replaceChildren(h('span', {}, t('bar.disk'), h('b', {}, worst + '%'), t('bar.memory'), h('b', {}, (st.memory || {}).pct + '%'), c.usage ? [t('bar.cpu'), h('b', {}, c.pct + '%')] : null));
+    $('st-right').replaceChildren(stCell(t('bar.disk'), h('b', {}, worst + '%')), stCell(t('bar.memory'), h('b', {}, (st.memory || {}).pct + '%')), c.usage ? stCell(t('bar.cpu'), h('b', {}, c.pct + '%')) : '');
   } else {
     $('st-right').textContent = '';
   }
@@ -1402,10 +1520,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ── graphs ──────────────────────────────────────────────────────────────
 //
 // drawGraph (graph.js) draws into a .graph box. The series colours are the
-// :root tokens; the x axis reads "5 min ago · 2.5 min ago · now" from liveSec ×
+// :root tokens; the x axis reads "5 min ago", "2.5 min ago", "now" from liveSec ×
 // 150 points; the y label is the scale's maximum.
 
-const G = { g1: 'var(--g1)', g2: 'var(--g2)', g3: 'var(--g3)', ok: 'var(--g-ok)', warn: 'var(--g-warn)', bad: 'var(--g-bad)' };
+const G = { g1: 'var(--g1)', g2: 'var(--g2)', g3: 'var(--g3)' };
 const liveSecNow = () => Number(store.get('liveSec', (live.doc && live.doc.interval) || 2)) || 2;
 const fmtMinutes = (min) => String(+min.toFixed(2));
 function xTicks() {
@@ -1415,7 +1533,9 @@ function xTicks() {
 const pct1 = (v) => (Number(v) || 0).toFixed(1) + '%';
 const pct0 = (v) => (Number(v) || 0).toFixed(0) + '%';
 const peakOf = (...arrays) => { let m = 0; for (const a of arrays) for (const v of a || []) if (v > m) m = v; return m; };
-const batteryTone = (pct) => pct >= 20 ? G.ok : pct >= 10 ? G.warn : G.bad;
+// the battery's graph line and legend dot: series 1 (cyan) normally, amber
+// and red only when low (the ordinary screen shows no other colour)
+const batteryLevel = (pct) => pct >= 20 ? '' : pct >= 10 ? 'warn' : 'bad';
 
 // cpuSeries / memSeries: stacked when the engine sent the parts, else the total.
 function cpuSeries(hist) {
@@ -1441,7 +1561,7 @@ function setText(id, text) {
   if (el && el.textContent !== text) el.textContent = text;
 }
 
-// miniRows fills a small name · a · b table (interfaces, disks); rows with
+// miniRows fills a small name / a / b table (interfaces, disks); rows with
 // traffic first, the rest after, at most six; hidden when there are none.
 function miniRows(tableId, bodyId, items, a, b) {
   const list = (items || []).slice().sort((x, y) => (y[a] + y[b]) - (x[a] + x[b])).slice(0, 6);
@@ -1459,7 +1579,6 @@ const BAT_STATES = ['charging', 'discharging', 'charged', 'ac', 'finishing'];
 const gpuList = (doc) => doc && Array.isArray(doc.gpu) ? doc.gpu.filter((g) => g && typeof g === 'object' && Number.isFinite(Number(g.pct))) : [];
 const gpuPct = (g) => Math.max(0, Math.min(100, Number(g.pct) || 0));
 const known = (v) => v != null && Number.isFinite(Number(v));
-const gpuNameCores = (g) => Number(g.cores) > 0 ? g.name + ' · ' + plural(Number(g.cores), 'gpu.cores') : String(g.name || '');
 // "1.2 / 8.0 GB" when the total is known (one unit when both have the
 // same: it fits the narrow columns), else "1.2 GB"; '' when unknown
 function gpuMem(g) {
@@ -1471,8 +1590,9 @@ function gpuMem(g) {
 }
 const gpuShare = (v) => known(v) ? pct0(Math.max(0, Math.min(100, Number(v)))) : '';
 
-// renderGpuCard: hidden without a GPU; one GPU: its name · cores and the
-// figures that were read; two or more: a row each (name, %, memory).
+// renderGpuCard: hidden without a GPU; one GPU: its name in the head and a
+// readout of the figures that were read (cores, renderer, tiler, memory);
+// two or more: a row each (name, %, memory).
 function renderGpuCard(doc, hist, ticks, GH) {
   const list = gpuList(doc);
   $('mon-gpu').hidden = !list.length;
@@ -1481,9 +1601,9 @@ function renderGpuCard(doc, hist, ticks, GH) {
   const top = pct0(Math.max(...list.map(gpuPct)));
   setText('mon-gpu-pct', top);
   setText('mon-gpu-now', top);
-  const kind = multi ? '' : gpuNameCores(g); // two or more: the rows carry the names
+  const kind = multi ? '' : String(g.name || ''); // two or more: the rows carry the names
   setText('mon-gpu-kind', kind); $('mon-gpu-kind').title = kind;
-  const cells = multi ? [] : [['mon-gpu-renderer', gpuShare(g.renderer)], ['mon-gpu-tiler', gpuShare(g.tiler)], ['mon-gpu-mem', gpuMem(g)]];
+  const cells = multi ? [] : [['mon-gpu-cores', Number(g.cores) > 0 ? num(Number(g.cores)) : ''], ['mon-gpu-renderer', gpuShare(g.renderer)], ['mon-gpu-tiler', gpuShare(g.tiler)], ['mon-gpu-mem', gpuMem(g)]];
   for (const [id, v] of cells) { $(id + '-f').hidden = !v; if (v) setText(id, v); }
   $('mon-gpu-facts').hidden = multi || !cells.some(([, v]) => v);
   $('mon-gpu-list').hidden = !multi;
@@ -1516,8 +1636,7 @@ function renderLive() {
 
   // CPU: user + system stacked, 100 % scale; load 1 / 5 / 15 under it
   setText('mon-cpu-pct', wait ? '—' : pct1(c.pct));
-  setText('mon-cpu-us', wait ? '' : t('card.userSys', { u: c.user.toFixed(1), s: c.sys.toFixed(1) }));
-  setText('mon-cpu-load', wait ? '' : t('mon.load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }));
+  setText('mon-cpu-cores', wait ? '' : plural(c.cores, 'cores')); // user / system / idle are in the legend
   setText('mon-cpu-user', wait ? '—' : pct1(c.user));
   setText('mon-cpu-sys', wait ? '—' : pct1(c.sys));
   setText('mon-cpu-idle', wait ? '—' : pct1(c.idle));
@@ -1531,11 +1650,15 @@ function renderLive() {
   renderGpuCard(wait ? null : doc, hist, ticks, GH);
 
   // Memory: app + wired + compressed stacked (percent of the total), the
-  // current split as a bar, the legend in bytes
+  // current split as a bar (a graph: it keeps the series colours), the
+  // legend in bytes; the pressure as a tally dot and its words
   const pText = t(m.pressure === 'critical' ? 'card.pressureBad' : m.pressure === 'warn' ? 'card.pressureWarn' : 'card.pressureOK');
   setText('mon-mem-pct', wait ? '—' : m.pct + '%');
   setText('mon-mem-of', wait ? '' : t('card.ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }));
-  setText('mon-mem-pressure', wait ? '' : pText);
+  $('mon-mem-pressure').hidden = wait;
+  setText('mon-mem-pressure-t', wait ? '' : pText);
+  $('mon-mem-pressure').dataset.tone = m.pressure === 'critical' ? 'bad' : m.pressure === 'warn' ? 'warn' : 'idle';
+  setDot($('mon-mem-pressure-dot'), m.pressure === 'critical' ? 'bad' : m.pressure === 'warn' ? 'warn' : '');
   const total = m.total || 1;
   const segs = $('mon-mem-stack').querySelectorAll('.seg');
   [m.app, m.wired, m.compressed].forEach((v, i) => { const w = wait || !v ? '0%' : Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%'; if (segs[i].style.width !== w) segs[i].style.width = w; });
@@ -1543,47 +1666,56 @@ function renderLive() {
   setText('mon-mem-wired', wait ? '—' : fmtBytes(m.wired));
   setText('mon-mem-comp', wait ? '—' : fmtBytes(m.compressed));
   setText('mon-mem-free', wait ? '—' : fmtBytes(m.free));
-  setText('mon-mem-swap', wait ? '' : t('mon.swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }));
+  setText('mon-mem-swapin', wait ? '—' : fmtBytes(m.swapIn));
+  setText('mon-mem-swapout', wait ? '—' : fmtBytes(m.swapOut));
   const memPeak = peakOf(hist.memory);
   drawGraph($('graph-mem'), { series: memSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', peak: hist.memory && hist.memory.length ? t('mon.peak', { v: pct0(memPeak) }) : '', hover: true, format: pct1, ariaLabel: t('mon.memHistory') });
 
   // Network: two lines, the scale from the window's peak
-  setText('mon-net-down', wait ? '—' : fmtRate(n.down));
-  setText('mon-net-up', wait ? '—' : fmtRate(n.up));
+  setRate('mon-net-down', wait ? '' : fmtRate(n.down));
+  setRate('mon-net-up', wait ? '' : fmtRate(n.up));
   setText('mon-net-down-l', wait ? '—' : fmtRate(n.down));
   setText('mon-net-up-l', wait ? '—' : fmtRate(n.up));
   const netMax = GCareGraph.niceMax(hist.down, hist.up);
   drawGraph($('graph-net'), { series: [{ values: hist.down || [], color: G.g1, label: t('legend.down') }, { values: hist.up || [], color: G.g2, label: t('legend.up') }], max: netMax, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: fmtRate(netMax), peak: hist.down && hist.down.length ? t('mon.peak', { v: fmtRate(peakOf(hist.down, hist.up)) }) : '', hover: true, format: fmtRate, ariaLabel: t('mon.netHistory') });
-  setText('mon-net-session', wait ? '' : t('mon.session', { down: fmtBytes(n.totalDown), up: fmtBytes(n.totalUp) }));
+  setText('mon-net-total-down', wait ? '—' : fmtBytes(n.totalDown));
+  setText('mon-net-total-up', wait ? '—' : fmtBytes(n.totalUp));
   miniRows('mon-net-ifaces', 'mon-net-iface-rows', wait ? [] : n.ifaces, 'down', 'up');
 
   // Disk I/O
-  setText('mon-disk-read', wait ? '—' : fmtRate(d.read));
-  setText('mon-disk-write', wait ? '—' : fmtRate(d.write));
+  setRate('mon-disk-read', wait ? '' : fmtRate(d.read));
+  setRate('mon-disk-write', wait ? '' : fmtRate(d.write));
   setText('mon-disk-read-l', wait ? '—' : fmtRate(d.read));
   setText('mon-disk-write-l', wait ? '—' : fmtRate(d.write));
   const ioMax = GCareGraph.niceMax(hist.read, hist.write);
   drawGraph($('graph-disk'), { series: [{ values: hist.read || [], color: G.g1, label: t('legend.read') }, { values: hist.write || [], color: G.g2, label: t('legend.write') }], max: ioMax, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: fmtRate(ioMax), peak: hist.read && hist.read.length ? t('mon.peak', { v: fmtRate(peakOf(hist.read, hist.write)) }) : '', hover: true, format: fmtRate, ariaLabel: t('mon.diskHistory') });
   miniRows('mon-disk-disks', 'mon-disk-disk-rows', wait ? [] : d.disks, 'read', 'write');
 
-  // Battery: only on a machine that has one; the level's colour follows it
+  // Battery: only on a machine that has one. The graph is always series 1,
+  // as in the popover; low (< 20 %) and very low (< 10 %) are said by the
+  // tally dot and the words in the head, not by colouring the graph.
   const b = doc.battery;
   $('mon-bat').hidden = !b;
   if (b) {
     setText('mon-bat-pct', b.pct + '%');
     setText('mon-bat-level', b.pct + '%');
     setText('mon-bat-state', t('mon.bat.' + (BAT_STATES.includes(b.state) ? b.state : b.charging ? 'charging' : b.plugged ? 'ac' : 'discharging')));
-    let when = '';
-    if (b.state === 'discharging' || (!b.charging && !b.plugged)) when = b.timeToEmptyMin > 0 ? t('mon.timeLeft', { t: fmtMin(b.timeToEmptyMin) }) : t('mon.calculating');
-    else if (b.charging) when = b.timeToFullMin > 0 ? t('mon.timeToFull', { t: fmtMin(b.timeToFullMin) }) : t('mon.calculating');
-    setText('mon-bat-time', when);
-    const tone = batteryTone(b.pct);
-    $('mon-bat-dot').className = 'legend-dot ' + (b.pct >= 20 ? 'c-ok' : b.pct >= 10 ? 'c-warn' : 'c-bad');
+    let when = '', whenL = '';
+    if (b.state === 'discharging' || (!b.charging && !b.plugged)) { whenL = t('mon.timeLeftL'); when = b.timeToEmptyMin > 0 ? fmtMin(b.timeToEmptyMin) : t('mon.calculating'); }
+    else if (b.charging) { whenL = t('mon.timeToFullL'); when = b.timeToFullMin > 0 ? fmtMin(b.timeToFullMin) : t('mon.calculating'); }
+    $('mon-bat-time-f').hidden = !when;
+    setText('mon-bat-time-l', whenL);
+    setText('mon-bat-time', when || '—');
+    const low = batteryLevel(b.pct);
+    $('mon-bat-low').hidden = !low;
+    $('mon-bat-low').dataset.tone = low || 'idle';
+    setDot($('mon-bat-low-dot'), low);
+    setText('mon-bat-low-t', low === 'bad' ? t('mon.batVeryLow') : low === 'warn' ? t('mon.batLow') : '');
     // An older engine keeps no battery history: the card then shows the
     // current level (legend, figures) without a graph that would stay empty.
     const hasBatHist = Array.isArray(hist.battery);
     $('graph-bat').hidden = !hasBatHist;
-    if (hasBatHist) drawGraph($('graph-bat'), { series: [{ values: hist.battery, color: tone, label: t('legend.level') }], max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', hover: true, format: pct0, ariaLabel: t('mon.batHistory') });
+    if (hasBatHist) drawGraph($('graph-bat'), { series: [{ values: hist.battery, color: G.g1, label: t('legend.level') }], max: 100, height: GH, cap: LIVE_POINTS, xTicks: ticks, yLabel: '100%', hover: true, format: pct0, ariaLabel: t('mon.batHistory') });
     setText('mon-bat-cycles', num(b.cycles));
     setText('mon-bat-health', b.health > 0 ? b.health + '%' : '—');
   }
@@ -1613,7 +1745,9 @@ function layoutMonGrid() {
 
 // renderProcs keeps one <tr> per pid and updates its cells; rows are moved,
 // not rebuilt, when the order changes, and dropped when a pid leaves. The
-// CPU bar (--g1) is relative to the busiest process shown.
+// CPU share is a row wedge (grey), relative to the busiest process shown,
+// as in the popovers (the CPU header's tooltip says so). The figure has a
+// fixed width so the wedges start on one vertical.
 const procRows = new Map();
 function renderProcs(procs) {
   const tbody = $('mon-proc-rows');
@@ -1624,7 +1758,7 @@ function renderProcs(procs) {
     seen.add(p.pid);
     let row = procRows.get(p.pid);
     if (!row) {
-      const bar = h('span', { class: 'pbar', 'aria-hidden': 'true' }, h('i', { class: 'bar-fill' }));
+      const bar = wedge('slim');
       row = {
         name: h('span', { class: 'pname' }), pid: h('span', { class: 'pid' }), cpu: h('span', {}), mem: h('td', { class: 'num p-mem' }), bar,
       };
@@ -1636,8 +1770,7 @@ function renderProcs(procs) {
     setText(row.pid, String(p.pid));
     setText(row.cpu, p.cpu.toFixed(1) + '%');
     setText(row.mem, fmtBytes(p.mem));
-    const w = (maxCpu > 0 ? Math.round((p.cpu / maxCpu) * 100) : 0) + '%';
-    if (row.bar.firstChild.style.width !== w) row.bar.firstChild.style.width = w;
+    setWedge(row.bar, maxCpu > 0 ? p.cpu / maxCpu : 0);
     if (tbody.children[i] !== row.tr) tbody.insertBefore(row.tr, tbody.children[i] || null);
   });
   for (const [pid, row] of procRows) if (!seen.has(pid)) { row.tr.remove(); procRows.delete(pid); }
@@ -1648,7 +1781,7 @@ function renderProcs(procs) {
 // GET /api/memory/apps every liveSec while the Monitor is on view: the
 // top eight apps (helper processes added to their app), largest first.
 // One row per app, kept by its path, so a Quit button keeps its focus
-// across refreshes; the bar (--g1) is relative to the first app. Quit
+// across refreshes; the row wedge (grey) is relative to the first app. Quit
 // asks first (the quit dialog), then POST /api/memory/quit {path} — the
 // path of the row clicked, nothing else — and GET /api/memory/quit every
 // second while the engine says "waiting" (up to 15 s, then 5 s to measure
@@ -1702,8 +1835,8 @@ function renderMemApps() {
     seen.add(a.path);
     let r = mem.rows.get(a.path);
     if (!r) {
-      r = { name: h('span', { class: 'mapp-name' }), procs: h('span', { class: 'mapp-procs' }), fill: h('i', { class: 'bar-fill' }), size: h('span', { class: 'mapp-size' }), act: h('div', { class: 'mapp-act' }) };
-      r.li = h('li', { class: 'mapp' }, icon('apps', 'mapp-ico'), h('div', { class: 'mapp-text' }, r.name, r.procs), h('span', { class: 'mapp-bar', 'aria-hidden': 'true' }, r.fill), r.size, r.act);
+      r = { name: h('span', { class: 'mapp-name' }), procs: h('span', { class: 'mapp-procs' }), wedge: wedge('slim'), size: h('span', { class: 'mapp-size' }), act: h('div', { class: 'mapp-act' }) };
+      r.li = h('li', { class: 'mapp' }, icon('apps', 'mapp-ico'), h('div', { class: 'mapp-text' }, r.name, r.procs), r.wedge, r.size, r.act);
       mem.rows.set(a.path, r);
     }
     r.app = a;
@@ -1711,8 +1844,7 @@ function renderMemApps() {
     r.name.title = a.path && a.path.startsWith('/') ? a.name + '\n' + a.path : a.name || '';
     setText(r.procs, plural(a.procs, 'procs'));
     setText(r.size, t('mem.about', { bytes: fmtMem(a.bytes) }));
-    const w = (top > 0 ? Math.max(1, Math.round((Number(a.bytes) || 0) / top * 100)) : 0) + '%';
-    if (r.fill.style.width !== w) r.fill.style.width = w;
+    setWedge(r.wedge, top > 0 ? Math.max(0.01, (Number(a.bytes) || 0) / top) : 0);
     renderMemAction(r);
     if (list.children[i] !== r.li) list.insertBefore(r.li, list.children[i] || null);
   });
@@ -2023,9 +2155,12 @@ function renderClean(full) {
   if (mode === 'scanning') {
     const p = scan.progress || {};
     $('scan-phase').textContent = t('scan.phase');
-    $('scan-stats').textContent = t('scan.stats', { items: plural(p.items, 'items'), bytes: fmtBytes(p.bytes), i: Math.min(p.modulesDone + 1, p.modulesTotal), total: p.modulesTotal });
-    $('scan-track').classList.toggle('busy', !p.modulesDone); // nothing to measure against yet
-    $('scan-fill').style.width = (p.modulesTotal ? Math.round(p.modulesDone / p.modulesTotal * 100) : 0) + '%';
+    // The wedge counts the modules done (nothing is faked between them: until
+    // the first module ends it stays empty, and the file line moves).
+    setText('scan-mods', num(p.modulesDone || 0) + ' / ' + num(p.modulesTotal || 0));
+    setText('scan-items', num(p.items));
+    setText('scan-bytes', fmtBytes(p.bytes));
+    setWedge($('scan-track'), p.modulesTotal ? p.modulesDone / p.modulesTotal : 0);
     $('scan-file').textContent = p.current ? tailPath(tilde(p.current)) : '';
     $('scan-file').title = p.current || '';
   }
@@ -2044,10 +2179,16 @@ function renderResults() {
   const items = allItems();
   const total = items.reduce((n, it) => n + it.bytes, 0);
   const when = fmtWhen(scan.endedAt || scan.startedAt);
-  $('results-title').textContent = items.length ? t('results.canGo', { bytes: fmtBytes(total) }) : t('results.nothing');
-  $('results-sub').textContent = items.length
-    ? t('results.sub', { items: plural(items.length, 'items'), modules: plural((scan.modules || []).filter((m) => m.id !== 'trash' && m.items && m.items.length).length, 'modules'), when })
-    : t('results.nothingSub', { when });
+  // With something found: a readout led by the amount that can go (the
+  // headline); with nothing: a title and a sentence.
+  $('results-title').textContent = items.length ? '' : t('results.nothing');
+  $('results-sub').replaceChildren(items.length
+    ? ro([[t('ro.canGo'), fmtBytes(total), { big: true }], [t('ro.items'), num(items.length), { sep: true }],
+      [t('ro.modules'), num((scan.modules || []).filter((m) => m.id !== 'trash' && m.items && m.items.length).length)]])
+    : h('p', { class: 'sub' }, t('results.nothingSub', { when })));
+  // The scan time is a quiet line under the readout, not a fourth cell: the
+  // readout shares the row with the actions and must not wrap.
+  if (items.length) $('results-sub').append(h('p', { class: 'sub' }, t('results.scannedAt', { when })));
   $('results-err').hidden = true;
   const tables = [];
   for (const m of scan.modules || []) {
@@ -2118,7 +2259,7 @@ function renderSelection() {
   $('sel-safe').checked = safe.length > 0 && state.sel.size === safe.length && safe.every((id) => state.sel.has(id));
   const sel = [...state.sel].map((id) => byId.get(id));
   const bytes = sel.reduce((n, it) => n + it.bytes, 0);
-  $('results-count').replaceChildren(sel.length ? h('span', {}, tn('results.selected', { items: plural(sel.length, 'items'), bytes: fmtBytes(bytes) }, ['items', 'bytes'])) : t('results.noneSelected'));
+  $('results-count').replaceChildren(sel.length ? ro([[t('ro.selected'), plural(sel.length, 'items')], [t('ro.size'), fmtBytes(bytes)]], 'tight') : t('results.noneSelected'));
   const perm = sel.length > 0 && sel.every((it) => (modById(it.module) || {}).permanent);
   $('apply-label').textContent = perm ? t('results.deletePermN', { items: plural(sel.length, 'items') }) : t('results.moveToTrash');
   $('apply-warn').hidden = !perm;
@@ -2151,10 +2292,11 @@ function askApply() {
   const permMods = [...byMod.keys()].filter((id) => (modById(id) || {}).permanent);
   const allPerm = permMods.length === byMod.size;
   $('cf-title').textContent = t(allPerm ? 'confirm.deleteQ' : 'confirm.moveQ', { items: plural(sel.length, 'items') });
-  $('cf-sum').textContent = t('confirm.sum', { bytes: fmtBytes(bytes), items: plural(sel.length, 'items') });
+  $('cf-sum').replaceChildren(ro([[t('ro.size'), fmtBytes(bytes)], [t('ro.items'), num(sel.length)]], 'tight'));
+  // one row per module: its name (and the permanent-deletion mark), the count, the size
   $('cf-list').replaceChildren(...state.modules.filter((m) => byMod.has(m.id)).map((m) => {
     const e = byMod.get(m.id);
-    return h('li', {}, h('span', {}, tn('confirm.line', { name: modName(m), items: plural(e.n, 'items') }, ['name']), m.permanent ? [' · ', h('span', { class: 'perm' }, icon('alert'), t('confirm.deletedPerm'))] : null), h('span', {}, fmtBytes(e.bytes)));
+    return h('li', {}, h('span', {}, h('b', {}, modName(m)), m.permanent ? h('span', { class: 'perm' }, icon('alert'), t('confirm.deletedPerm')) : null), h('span', { class: 'cf-n' }, plural(e.n, 'items')), h('span', { class: 'cf-b' }, fmtBytes(e.bytes)));
   }));
   const note = $('cf-note');
   note.classList.toggle('warn', allPerm);
@@ -2187,17 +2329,18 @@ async function startApply() {
 // The progress and result panels exist twice, on the Clean screen and on
 // the Apps screen (a removal is an apply in the same engine slot); the
 // ids tell the renderers which one to write.
-const CLEAN_PANEL = { phase: 'apply-phase', stats: 'apply-stats', pct: 'apply-pct', fill: 'apply-fill', file: 'apply-file', done: 'apply-done', icon: 'res-icon', title: 'res-title', sub: 'res-sub', facts: 'res-facts', errorsWrap: 'res-errors-wrap', errorsTitle: 'res-errors-title', errors: 'res-errors' };
-const APP_PANEL = { phase: 'app-apply-phase', stats: 'app-apply-stats', pct: 'app-apply-pct', fill: 'app-apply-fill', file: 'app-apply-file', done: 'app-done', icon: 'app-res-icon', title: 'app-res-title', sub: 'app-res-sub', facts: 'app-res-facts', errorsWrap: 'app-res-errors-wrap', errorsTitle: 'app-res-errors-title', errors: 'app-res-errors' };
+const CLEAN_PANEL = { phase: 'apply-phase', doneN: 'apply-done-n', bytes: 'apply-bytes', pct: 'apply-pct', track: 'apply-track', file: 'apply-file', done: 'apply-done', dot: 'res-dot', title: 'res-title', sub: 'res-sub', wedge: 'res-wedge', wdot: 'res-wdot', facts: 'res-facts', errorsWrap: 'res-errors-wrap', errorsTitle: 'res-errors-title', errors: 'res-errors' };
+const APP_PANEL = { phase: 'app-apply-phase', doneN: 'app-apply-done-n', bytes: 'app-apply-bytes', pct: 'app-apply-pct', track: 'app-apply-track', file: 'app-apply-file', done: 'app-done', dot: 'app-res-dot', title: 'app-res-title', sub: 'app-res-sub', wedge: 'app-res-wedge', wdot: 'app-res-wdot', facts: 'app-res-facts', errorsWrap: 'app-res-errors-wrap', errorsTitle: 'app-res-errors-title', errors: 'app-res-errors' };
 
 function renderApply(a = state.apply, ids = CLEAN_PANEL, unit = 'items') {
   const p = a.progress || {};
   const perm = ids === CLEAN_PANEL && ((a.results || []).some((r) => r.action === 'deleted') || selectedItems().every((it) => (modById(it.module) || {}).permanent));
   $(ids.phase).textContent = t(perm ? 'apply.deleting' : 'apply.moving');
-  $(ids.stats).textContent = t('apply.stats', { done: num(p.done), items: plural(p.total, unit), bytes: fmtBytes(p.bytes) });
+  setText(ids.doneN, num(p.done) + ' / ' + plural(p.total, unit));
+  setText(ids.bytes, fmtBytes(p.bytes));
   const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
-  $(ids.pct).textContent = pct + '%';
-  $(ids.fill).style.width = pct + '%';
+  setText(ids.pct, pct + '%');
+  setWedge($(ids.track), p.total ? p.done / p.total : 0);
   $(ids.file).textContent = a.current ? tailPath(tilde(a.current)) : '';
   $(ids.file).title = a.current || '';
 }
@@ -2209,7 +2352,9 @@ function renderApplied(a = state.apply, ids = CLEAN_PANEL, unit = 'items', title
   const ok = (s.trashed || 0) + (s.deleted || 0);
   const tone = a.status === 'cancelled' ? 'warn' : s.failed ? (ok ? 'warn' : 'bad') : 'ok';
   $(ids.done).dataset.tone = tone;
-  $(ids.icon).setAttribute('href', '#i-' + (tone === 'ok' ? 'check' : a.status === 'cancelled' ? 'stop' : 'alert'));
+  // a tally dot before the title: green for a cleanup that just went
+  // through, amber when stopped or partly failed, red when nothing could go
+  setDot($(ids.dot), tone);
   let title = titleFn ? titleFn(a, s, ok) : '';
   if (title) { /* worded by the screen */ }
   else if (a.status === 'cancelled') title = t('applied.stopped');
@@ -2218,12 +2363,20 @@ function renderApplied(a = state.apply, ids = CLEAN_PANEL, unit = 'items', title
   else if (s.trashed && !s.deleted) title = t('applied.moved', { items: plural(ok, unit) });
   else title = t('applied.cleaned', { items: plural(ok, unit) });
   $(ids.title).textContent = title;
-  $(ids.sub).textContent = (s.failed ? t('applied.failedPart', { items: plural(s.failed, unit) }) : '') + t('applied.freed', { bytes: fmtBytes(s.bytes) }) + (s.trashed ? t('applied.onceEmptied') : '') + ' · ' + fmtWhen(a.endedAt || a.startedAt);
-  $(ids.facts).replaceChildren(
-    h('div', {}, h('dt', {}, t('applied.factTrashed')), h('dd', {}, num(s.trashed))),
-    h('div', {}, h('dt', {}, t('applied.factDeleted')), h('dd', {}, num(s.deleted))),
-    h('div', {}, h('dt', {}, t('applied.factFailed')), h('dd', {}, num(s.failed))),
-    h('div', {}, h('dt', {}, t('applied.factFreed')), h('dd', {}, fmtBytes(s.bytes))));
+  $(ids.sub).textContent = (s.failed ? t('applied.failedPart', { items: plural(s.failed, unit) }) : '') + t('applied.freed', { bytes: fmtBytes(s.bytes) }) + (s.trashed ? t('applied.onceEmptied') : '');
+  // The wedge shows how far the run went (a cancelled one stops short);
+  // when nothing could be removed its cells are hatched, a red dot in front.
+  const total = (a.progress && a.progress.total) || (ok + (s.failed || 0));
+  const reached = a.progress && a.progress.total ? a.progress.done / a.progress.total : 1;
+  setWedge($(ids.wedge), total ? reached : 0, tone === 'bad');
+  $(ids.wdot).hidden = tone !== 'bad';
+  setDot($(ids.wdot), 'bad');
+  $(ids.facts).replaceChildren(...ro([
+    [t('applied.factTrashed'), num(s.trashed)],
+    [t('applied.factDeleted'), num(s.deleted)],
+    [t('applied.factFailed'), num(s.failed)],
+    [t('applied.factFreed'), fmtBytes(s.bytes)],
+    [t('ro.finished'), fmtWhen(a.endedAt || a.startedAt), { sep: true }]]).children);
   const fails = (a.results || []).filter((r) => r.action === 'failed');
   $(ids.errorsWrap).hidden = !fails.length;
   $(ids.errorsTitle).textContent = t('applied.errorsTitle', { items: plural(fails.length, unit) });
@@ -2353,8 +2506,9 @@ function renderAppList() {
   icon('apps'),
   h('span', { class: 'a-text' },
     h('span', { class: 'a-name' }, h('span', { class: 'a-nm' }, a.name), a.store ? h('span', { class: 'note' }, t('apps.store')) : null),
-    h('span', { class: 'a-sub' }, a.removable ? [a.version || '', a.version && a.id ? ' · ' : '', a.id || ''] : reasonText(a.reason))),
-  h('span', { class: 'a-size' }, fmtBytes(a.bytes))))));
+    h('span', { class: 'a-sub' }, a.removable ? a.id || '' : reasonText(a.reason))),
+  // the size over the version, on their own lines (no "version · id" line)
+  h('span', { class: 'a-right' }, h('span', { class: 'a-size' }, fmtBytes(a.bytes)), a.version ? h('span', { class: 'a-ver', title: a.version }, a.version) : null)))));
   $('app-count').textContent = state.apps.length ? t('apps.count', { apps: plural(state.apps.length, 'apps'), ago: state.appsAt ? fmtAgo(state.appsAt) : '—' }) : '';
   $('btn-apps-refresh').disabled = state.appsLoading;
 }
@@ -2435,7 +2589,13 @@ function renderAppDetail() {
   const sc = state.appScan, blocked = state.appBlocked;
   const app = sc ? sc.app : blocked ? blocked.app : state.apps.find((a) => a.path === state.appPick) || {};
   $('app-title').textContent = app.name || '';
-  $('app-sub').textContent = state.appBusy ? t('apps.finding') : app.id ? (app.version ? t('apps.detailSub', { id: app.id, v: app.version }) : app.id) : '';
+  // Under the name: the bundle id as a quiet line (it is long, so it is not
+  // a readout cell), then a readout of the size in all (the headline, once
+  // the files are listed) and the version.
+  const appTotal = sc ? appItems().reduce((n, it) => n + it.bytes, 0) : 0;
+  const cells = [sc ? [t('ro.inAll'), fmtBytes(appTotal), { big: true }] : null, app.version ? [t('ro.version'), app.version, { sep: !!sc }] : null];
+  $('app-sub').replaceChildren(...(state.appBusy ? [h('p', { class: 'sub' }, t('apps.finding'))]
+    : [app.id ? h('p', { class: 'sub app-id', title: t('ro.bundleId') }, app.id) : null, cells.some(Boolean) ? ro(cells, 'tight') : null].filter(Boolean)));
   $('app-blocked').hidden = !blocked;
   if (blocked) $('app-blocked-text').textContent = t('apps.cannotRemove', { reason: reasonText(blocked.reason) });
   const admin = (sc && sc.adminOnly) || [];
@@ -2443,10 +2603,9 @@ function renderAppDetail() {
   $('app-admin-text').textContent = admin.length ? plural(admin.length, 'adminFiles') : '';
   $('app-admin').title = admin.join('\n');
   $('app-foot').hidden = !sc;
-  if (!sc) { $('app-table').replaceChildren(); $('app-total').textContent = ''; return; }
+  if (!sc) { $('app-table').replaceChildren(); return; }
   const items = appItems();
-  const total = items.reduce((n, it) => n + it.bytes, 0);
-  $('app-total').textContent = t('apps.total', { bytes: fmtBytes(total) });
+  const total = appTotal;
   const head = h('header', {});
   head.append(h('input', { type: 'checkbox', 'aria-label': t('apps.selectAll'), disabled: !items.length, onchange: (e) => {
     for (const it of items) if (e.target.checked) state.appSel.add(it.id); else state.appSel.delete(it.id);
@@ -2485,7 +2644,7 @@ function renderAppSelection() {
   if (all) { all.checked = items.length > 0 && state.appSel.size === items.length; all.indeterminate = state.appSel.size > 0 && state.appSel.size < items.length; }
   const sel = [...state.appSel].map((id) => byId.get(id));
   const bytes = sel.reduce((n, it) => n + it.bytes, 0);
-  $('app-count-sel').replaceChildren(sel.length ? h('span', {}, tn('results.selected', { items: plural(sel.length, 'files'), bytes: fmtBytes(bytes) }, ['items', 'bytes'])) : t('results.noneSelected'));
+  $('app-count-sel').replaceChildren(sel.length ? ro([[t('ro.selected'), plural(sel.length, 'files')], [t('ro.size'), fmtBytes(bytes)]], 'tight') : t('results.noneSelected'));
   $('btn-app-remove').disabled = !sel.length || applyRunning() || !sc.app.removable || !!state.appBlocked;
 }
 
@@ -2508,7 +2667,7 @@ function askAppRemove() {
     byCat.set(it.note, e);
   }
   $('ad-list').replaceChildren(...[...byCat].sort((x, y) => catIndex(x[0]) - catIndex(y[0])).map(([c, e]) =>
-    h('li', {}, h('span', {}, tn('confirm.line', { name: catName(c), items: plural(e.n, 'files') }, ['name'])), h('span', {}, fmtBytes(e.bytes)))));
+    h('li', {}, h('span', {}, h('b', {}, catName(c))), h('span', { class: 'cf-n' }, plural(e.n, 'files')), h('span', { class: 'cf-b' }, fmtBytes(e.bytes)))));
   $('ad-err').hidden = true;
   $('ad-go').disabled = false;
   if (!$('app-dlg').open) $('app-dlg').showModal();
@@ -2584,28 +2743,29 @@ async function loadHistory() {
     list.replaceChildren(h('li', { class: 'empty' }, t('history.empty')));
     return;
   }
+  // One slate row per operation: a tally dot (the hollow circle for one
+  // that went through: there is nothing to report), what was done and the
+  // modules under it, then the size, the count and when, in columns.
   list.replaceChildren(...ops.map((op) => {
     const tone = op.failed ? (op.trashed + op.deleted ? 'warn' : 'bad') : 'ok';
-    const ico = icon(op.kind === 'empty-trash' ? 'trash' : tone === 'ok' ? 'check' : 'alert', tone);
+    const dot = h('i', { class: 'td' + (tone === 'ok' ? '' : ' ' + tone), 'aria-hidden': 'true' });
     let what;
-    if (op.kind === 'empty-trash') what = t('trash.emptied', { bytes: fmtBytes(op.bytes) });
-    else if (op.kind === 'uninstall') what = t('history.uninstalled', { app: op.app || (op.modules || [])[0] || '', files: plural(op.items, 'files'), bytes: fmtBytes(op.bytes) });
-    else {
-      const parts = [];
-      if (op.trashed) parts.push(t('history.toTrash', { bytes: fmtBytes(op.bytes) }));
-      if (op.deleted) parts.push(t('history.deletedPerm', { items: plural(op.deleted, 'items') }));
-      what = t('history.cleaned', { modules: plural((op.modules || []).length, 'modules'), what: parts.length ? parts.join(' · ') : t('history.nothingRemoved') });
-    }
-    const mods = (op.modules || []).map((id) => modName(modById(id) || { id, name: id })).join(', ');
-    let detail = plural(op.items, op.kind === 'uninstall' ? 'files' : 'items') + ' · ' + fmtBytes(op.bytes);
-    if (op.failed) detail = t('history.failedPart', { items: plural(op.failed, 'items') }) + detail;
-    if (mods) detail += ' · ' + mods;
+    if (op.kind === 'empty-trash') what = t('history.trash');
+    else if (op.kind === 'uninstall') what = t('history.uninstalled', { app: op.app || (op.modules || [])[0] || '' });
+    else what = t('history.cleaned', { modules: plural((op.modules || []).length, 'modules') });
+    const mods = op.kind === 'uninstall' ? '' : (op.modules || []).map((id) => modName(modById(id) || { id, name: id })).join(', ');
+    const detail = h('span', { class: 'detail' },
+      op.failed ? h('span', { class: 'fail' }, t('history.failedPart', { items: plural(op.failed, 'items') })) : null,
+      op.deleted && op.kind !== 'empty-trash' && op.kind !== 'uninstall' ? h('span', {}, t('history.deletedPerm', { items: plural(op.deleted, 'items') })) : null,
+      op.kind !== 'empty-trash' && !op.items ? h('span', {}, t('history.nothingRemoved')) : null,
+      mods ? h('span', { title: mods }, mods) : null);
     const li = h('li', {});
     const row = h('button', { class: 'h-row', type: 'button', 'aria-expanded': 'false', onclick: () => {
       const open = li.classList.toggle('open');
       row.setAttribute('aria-expanded', String(open));
       body.hidden = !open;
-    } }, ico, h('span', { class: 'what', title: what }, what), h('span', { class: 'when' }, fmtWhen(op.at)), icon('chev', 'chev'), h('span', { class: 'detail' }, detail));
+    } }, dot, h('span', { class: 'what', title: what }, what), h('span', { class: 'h-size' }, fmtBytes(op.bytes)), h('span', { class: 'h-count' }, op.items ? plural(op.items, op.kind === 'uninstall' ? 'files' : 'items') : '—'), h('span', { class: 'when' }, fmtWhen(op.at)), icon('chev', 'chev'), detail);
+    row.dataset.tone = tone;
     const body = h('div', { class: 'h-body' }, h('ul', {}, ...(op.details || []).map((d) => h('li', { class: d.action },
       icon(d.action === 'failed' ? 'alert' : d.action === 'deleted' ? 'x' : 'check', d.action === 'failed' ? 'bad' : ''),
       h('span', { class: 'd-path', title: d.path }, tailPath(tilde(d.path))),
@@ -2774,7 +2934,7 @@ function renderUpdatePill(st) {
   } else if (st.status === 'downloading') {
     pill.hidden = false;
     pill.classList.add('loading');
-    $('update-pill-text').textContent = t('update.downloadingV', { v: st.version }) + (st.progress ? ' · ' + Math.floor(st.progress * 100) + '%' : '');
+    $('update-pill-text').textContent = st.progress ? t('update.downloadingPct', { v: st.version, pct: Math.floor(st.progress * 100) }) : t('update.downloadingV', { v: st.version });
     pill.setAttribute('aria-label', $('update-pill-text').textContent); pill.title = $('update-pill-text').textContent;
   } else {
     pill.hidden = true;
@@ -2844,7 +3004,7 @@ function renderUpdateDialog() {
   } else if (st.status === 'downloading') {
     show('up-progress', true);
     const p = Math.floor((st.progress || 0) * 100);
-    $('up-fill').style.width = p + '%';
+    setWedge($('up-wedge'), (st.progress || 0));
     $('up-pct').textContent = p + '%';
     btn.textContent = t('up.restart'); btn.disabled = true;
     $('up-hint').textContent = t('up.downloading');
@@ -2911,6 +3071,10 @@ if (native && native.getUpdate) {
 }
 
 // ── start-up ────────────────────────────────────────────────────────────
+
+// the static wedges get their 11 cells, the big ones their numerals 0 … X
+for (const el of document.querySelectorAll('.wedge')) wedgeCells(el);
+for (const el of document.querySelectorAll('.wedge-scale')) if (!el.children.length) el.append(...ROMAN.map((r) => h('span', {}, r)));
 
 applyLanguage(); // the saved language (the engine's hint on <html>) until the settings have loaded
 

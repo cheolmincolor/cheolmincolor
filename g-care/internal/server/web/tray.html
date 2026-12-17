@@ -11,10 +11,6 @@
 <body>
 
 <svg class="defs" aria-hidden="true">
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.6 4.6L19 7.4"/></symbol>
-  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5.2M12 16.6v.1"/><path d="M10.3 4.4 2.9 17.5a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0z"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/></symbol>
   <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="7.5" width="16" height="9" rx="2"/><path d="M19 10.5h1.5v3H19"/><path d="M6 10.5v3M9 10.5v3"/></symbol>
   <!-- the menu bar items' own icons (v0.5 item popovers), as the Monitor's cards draw them -->
   <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 14.5h17"/><circle cx="16.8" cy="16.8" r=".6" fill="currentColor"/></symbol>
@@ -33,14 +29,18 @@
 <header class="t-head" id="t-head">
   <img class="logo" src="icon.png" alt="" width="22" height="22">
   <h1>G-Care</h1>
-  <span class="t-health" id="t-health" data-level="wait"><svg class="ico" aria-hidden="true"><use id="t-health-icon" href="#i-clock"/></svg><span id="t-health-text" data-i18n="waiting">Waiting…</span></span>
+  <span class="t-health" id="t-health" data-level="wait"><i class="dot" id="t-health-dot" aria-hidden="true"></i><span id="t-health-text" data-i18n="waiting">Waiting…</span></span>
 </header>
 
-<!-- iStat-style dropdown (v0.4): health line → CPU · Memory → Network ·
-     Disk I/O → Battery → Storage → Top processes → uptime · last cleanup →
+<!-- iStat-style dropdown (v0.4): health line, CPU and Memory, Network and
+     Disk I/O, Battery, Storage, Top processes, uptime and last cleanup,
      buttons. The health line carries the alerts (all of them in its tooltip).
-     Section titles are 11px #8A8A8A; the graphs (56px, graph.js) carry the
-     only colour, with the legend dots and bar fills. -->
+     "Surround and edge" (2026-12): labels 12px #8A8A8A in sentence case;
+     usage as zone wedges (grey, 0 to X); colour only in the graphs (56px,
+     graph.js), their legend dots and the memory split, and as 8px tally
+     dots next to words when something needs attention. This popover keeps
+     its compact figures (20px) and puts label and value side by side, so a
+     MacBook with a battery and three volumes still fits in 680. -->
 <main class="t-body" id="t-body">
   <div class="t-pair">
     <div class="t-col">
@@ -51,8 +51,8 @@
         <ul class="t-legend">
           <li><i class="legend-dot c1"></i><span data-i18n="legend.user">User</span><b id="t-cpu-user">—</b></li>
           <li><i class="legend-dot c2"></i><span data-i18n="legend.sys">System</span><b id="t-cpu-sys">—</b></li>
+          <li class="kv" id="t-cpu-load"><i class="legend-dot c-none"></i><span data-i18n="rd.load">Load</span><b id="t-cpu-sub">—</b></li>
         </ul>
-        <span class="t-small" id="t-cpu-sub"></span>
       </section>
       <!-- v0.6: the GPU, when the engine reads one (hidden on a Mac it cannot
            read, and on Linux): one line "GPU ▁▂▅▃ 37%" under the CPU, in the
@@ -65,7 +65,7 @@
       </section>
     </div>
     <section class="t-sec" aria-labelledby="t-mem-h">
-      <span class="t-label" id="t-mem-h" data-i18n="memory">Memory</span>
+      <div class="t-row t-labelrow"><span class="t-label" id="t-mem-h" data-i18n="memory">Memory</span><span class="t-flag" id="t-mem-flag" hidden><i class="dot" aria-hidden="true"></i><span id="t-mem-flag-text"></span></span></div>
       <span class="t-big"><span id="t-mem">—</span><small id="t-mem-of"></small></span>
       <div class="graph t-graph" id="t-graph-mem"></div>
       <div class="t-stack" id="t-mem-stack" aria-hidden="true"><i class="seg c1"></i><i class="seg c2"></i><i class="seg c3"></i></div>
@@ -73,8 +73,8 @@
         <li><i class="legend-dot c1"></i><span data-i18n="legend.app">App</span><b id="t-mem-app">—</b></li>
         <li><i class="legend-dot c2"></i><span data-i18n="legend.wired">Wired</span><b id="t-mem-wired">—</b></li>
         <li><i class="legend-dot c3"></i><span data-i18n="legend.compressed">Compressed</span><b id="t-mem-comp">—</b></li>
+        <li class="kv"><i class="legend-dot c-none"></i><span data-i18n="rd.swapInOut">Swap in / out</span><b id="t-mem-sub">—</b></li>
       </ul>
-      <span class="t-small" id="t-mem-sub"></span>
     </section>
   </div>
 
@@ -85,30 +85,34 @@
   <section class="t-sec t-memapps" id="t-memapps" aria-labelledby="t-memapps-h" hidden>
     <span class="t-label" id="t-memapps-h" data-i18n="memApps">Apps using the most memory</span>
     <ul class="t-mapps" id="t-mapps"></ul>
-    <div class="t-mq" id="t-mq" role="status" aria-live="polite" hidden><svg class="ico" aria-hidden="true"><use id="t-mq-icon" href="#i-clock"/></svg><span id="t-mq-text"></span><button class="t-link" id="t-mq-settings" type="button" data-i18n="mem.openSettings" hidden>Open Settings</button></div>
+    <div class="t-mq" id="t-mq" role="status" aria-live="polite" hidden><i class="dot" id="t-mq-dot" aria-hidden="true"></i><span id="t-mq-text"></span><button class="t-link" id="t-mq-settings" type="button" data-i18n="mem.openSettings" hidden>Open Settings</button></div>
   </section>
 
   <div class="t-pair">
     <section class="t-sec" aria-labelledby="t-net-h">
-      <span class="t-label" id="t-net-h" data-i18n="network">Network</span>
+      <div class="t-row t-labelrow"><span class="t-label" id="t-net-h" data-i18n="network">Network</span><span class="t-sub" id="t-net-sub"></span></div>
       <span class="t-rate"><span class="arrow">↓</span><b id="t-net-down">—</b></span>
       <span class="t-rate"><span class="arrow">↑</span><b id="t-net-up">—</b></span>
       <div class="graph t-graph" id="t-graph-net"></div>
-      <span class="t-small" id="t-net-sub"></span>
     </section>
     <section class="t-sec" aria-labelledby="t-io-h">
-      <span class="t-label" id="t-io-h" data-i18n="diskio">Disk I/O</span>
+      <div class="t-row t-labelrow"><span class="t-label" id="t-io-h" data-i18n="diskio">Disk I/O</span><span class="t-sub" id="t-io-sub"></span></div>
       <span class="t-rate"><span class="arrow">R</span><b id="t-io-read">—</b></span>
       <span class="t-rate"><span class="arrow">W</span><b id="t-io-write">—</b></span>
       <div class="graph t-graph" id="t-graph-io"></div>
-      <span class="t-small" id="t-io-sub"></span>
     </section>
   </div>
 
-  <!-- two rows: "Battery ▬▬▬▬ 87%", then state · time and cycles · health -->
+  <!-- two rows: "Battery [zone wedge] 87%" (a tally dot and "Battery low"
+       in place of the label when it is low), then the time (or the state),
+       the cycles and the health, each a label and its value -->
   <section class="t-sec t-battery" id="t-battery" aria-labelledby="t-bat-h" hidden>
-    <div class="t-row t-bat-row"><span class="t-label" id="t-bat-h" data-i18n="battery">Battery</span><div class="bar"><div class="bar-fill" id="t-bat-fill"></div></div><b id="t-bat-pct">—</b></div>
-    <div class="t-row"><span class="t-small" id="t-bat-sub"></span><span class="t-small" id="t-bat-facts"></span></div>
+    <div class="t-row t-bat-row"><span class="t-label t-flagged" id="t-bat-label"><i class="dot" aria-hidden="true"></i><span id="t-bat-h" data-i18n="battery">Battery</span></span><span class="wedge" id="t-bat-wedge" aria-hidden="true"></span><b id="t-bat-pct">—</b></div>
+    <dl class="t-kvs" id="t-bat-facts">
+      <div><dt id="t-bat-k1"></dt><dd id="t-bat-v1"></dd></div>
+      <div id="t-bat-cyc"><dt data-i18n="bat.cycles">Cycles</dt><dd id="t-bat-v2"></dd></div>
+      <div id="t-bat-hl"><dt data-i18n="bat.health">Health</dt><dd id="t-bat-v3"></dd></div>
+    </dl>
   </section>
 
   <section class="t-sec" aria-labelledby="t-disks-h">
@@ -117,11 +121,11 @@
   </section>
 
   <section class="t-sec" id="t-procs-sec" aria-labelledby="t-procs-h">
-    <span class="t-label" id="t-procs-h" data-i18n="procs">Top processes</span>
+    <span class="t-label" id="t-procs-h" data-i18n="procs" data-i18n-title="procs.scale">Top processes</span>
     <ul class="t-procs" id="t-procs"></ul>
   </section>
 
-  <!-- one line: "Uptime 3 h 12 m · Last cleanup 1.2 GB Dec 4" -->
+  <!-- one line: "Uptime 3 h 12 m", "Last cleanup 1.2 GB" (the date in its tooltip) -->
   <dl class="t-facts">
     <div><dt data-i18n="uptime">Uptime</dt><dd id="t-uptime">—</dd></div>
     <div><dt data-i18n="lastClean">Last cleanup</dt><dd id="t-last">—</dd></div>
@@ -129,17 +133,20 @@
 </main>
 
 <!-- v0.5 item popovers: one menu bar item's details. The head is the
-     item's icon and name with its current figure in large type; the body
-     has one block per item (only that item's block shows), each with an
-     80px graph over five minutes. Colour only in the graphs, the legend
-     dots, the bar fills and the status icons. -->
+     item's icon and name with its current figure in large type (40px/300);
+     the body has one block per item (only that item's block shows), each
+     with an 80px graph over five minutes, its figures as readouts (the name
+     above in 12px #8A8A8A, the value under it) and its usage as zone
+     wedges. Colour only in the graphs, their legend dots, the memory split
+     and the 8px tally dots next to words. -->
 <header class="i-head" id="i-head" hidden>
   <div class="i-title"><svg class="ico i-ico" aria-hidden="true"><use id="i-icon" href="#i-cpu"/></svg><h1 id="i-name">CPU</h1><span class="i-note" id="i-note"></span></div>
   <div class="i-big" id="i-big">—</div>
 </header>
 
 <main class="t-body i-body" id="i-body" hidden>
-  <!-- cpu: user · system · idle, the stacked history, the load, the top 8 processes -->
+  <!-- cpu: user, system and idle, the stacked history, the load (1, 5 and
+       15 minutes) and the cores as readouts, the top 8 processes -->
   <div class="i-mode" data-mode="cpu" hidden>
     <section class="t-sec">
       <ul class="i-legend i-cols3">
@@ -148,20 +155,23 @@
         <li><i class="legend-dot c0"></i><span data-i18n="legend.idle">Idle</span><b id="c-idle">—</b></li>
       </ul>
       <div class="graph i-graph" id="c-graph"></div>
-      <span class="t-small" id="c-load"></span>
+      <div class="rd" id="c-load" hidden>
+        <dl class="rd-group"><div><dt id="c-l1-h" data-i18n="rd.load1">Load, 1 min</dt><dd id="c-l1">—</dd></div><div id="c-l5-f"><dt data-i18n="rd.load5">5 min</dt><dd id="c-l5">—</dd></div><div id="c-l15-f"><dt data-i18n="rd.load15">15 min</dt><dd id="c-l15">—</dd></div></dl>
+      </div>
     </section>
     <section class="t-sec" aria-labelledby="c-procs-h">
-      <span class="t-label" id="c-procs-h" data-i18n="procs">Top processes</span>
+      <span class="t-label" id="c-procs-h" data-i18n="procs" data-i18n-title="procs.scale">Top processes</span>
       <ul class="t-procs i-procs" id="c-procs"></ul>
     </section>
   </div>
 
-  <!-- gpu (v0.6): renderer · tiler · GPU memory (each only when the engine
-       read it), the usage history; with two or more GPUs one row each (name,
-       a % bar, its figures). "No GPU readings" when there is none. -->
+  <!-- gpu (v0.6): renderer, tiler and GPU memory as readouts (each only
+       when the engine read it), the usage history; with two or more GPUs
+       one row each (name and its figures, a zone wedge, %). "No GPU
+       readings" when there is none. -->
   <div class="i-mode" data-mode="gpu" hidden>
     <section class="t-sec" id="g-sec">
-      <dl class="i-facts i-facts3" id="g-facts">
+      <dl class="rd i-facts3" id="g-facts">
         <div id="g-renderer-f"><dt data-i18n="gpu.renderer">Renderer</dt><dd id="g-renderer">—</dd></div>
         <div id="g-tiler-f"><dt data-i18n="gpu.tiler">Tiler</dt><dd id="g-tiler">—</dd></div>
         <div id="g-mem-f"><dt data-i18n="gpu.memory">GPU memory</dt><dd id="g-mem">—</dd></div>
@@ -177,9 +187,9 @@
     </section>
   </div>
 
-  <!-- memory: the split as a bar with its values, the history, swap, and
-       the five apps using the most memory with a two-press Quit (always,
-       whatever the pressure) -->
+  <!-- memory: the split as a bar with its values, the history, swap in and
+       out as readouts, and the five apps using the most memory with a
+       two-press Quit (always, whatever the pressure) -->
   <div class="i-mode" data-mode="memory" hidden>
     <section class="t-sec">
       <div class="t-stack i-stack" id="m-stack" aria-hidden="true"><i class="seg c1"></i><i class="seg c2"></i><i class="seg c3"></i></div>
@@ -190,18 +200,20 @@
         <li><i class="legend-dot c0"></i><span data-i18n="legend.avail">Available</span><b id="m-avail">—</b></li>
       </ul>
       <div class="graph i-graph" id="m-graph"></div>
-      <span class="t-small" id="m-swap"></span>
+      <div class="rd" id="m-swap" hidden>
+        <dl class="rd-group"><div><dt data-i18n="rd.swapIn">Swap in</dt><dd id="m-swap-in">—</dd></div><div><dt data-i18n="rd.swapOut">Swap out</dt><dd id="m-swap-out">—</dd></div></dl>
+      </div>
     </section>
     <section class="t-sec t-memapps" id="m-memapps" aria-labelledby="m-memapps-h">
       <span class="t-label" id="m-memapps-h" data-i18n="memApps">Apps using the most memory</span>
       <ul class="t-mapps" id="m-mapps"></ul>
-      <div class="t-mq" id="m-mq" role="status" aria-live="polite" hidden><svg class="ico" aria-hidden="true"><use id="m-mq-icon" href="#i-clock"/></svg><span id="m-mq-text"></span><button class="t-link" id="m-mq-settings" type="button" data-i18n="mem.openSettings" hidden>Open Settings</button></div>
+      <div class="t-mq" id="m-mq" role="status" aria-live="polite" hidden><i class="dot" id="m-mq-dot" aria-hidden="true"></i><span id="m-mq-text"></span><button class="t-link" id="m-mq-settings" type="button" data-i18n="mem.openSettings" hidden>Open Settings</button></div>
     </section>
   </div>
 
-  <!-- network: the two lines, the session totals, every interface: its
-       friendly name over its device name and IPv4 address, then ↓ and ↑
-       (no public address: nothing is asked of the outside world) -->
+  <!-- network: the two lines, the session totals as readouts, every
+       interface: its friendly name over its device name and IPv4 address,
+       then ↓ and ↑ (no public address: nothing is asked of the outside world) -->
   <div class="i-mode" data-mode="network" hidden>
     <section class="t-sec">
       <ul class="i-legend i-cols2">
@@ -209,12 +221,14 @@
         <li><i class="legend-dot c2"></i><span data-i18n="legend.up">Upload</span></li>
       </ul>
       <div class="graph i-graph" id="n-graph"></div>
-      <span class="t-small" id="n-total"></span>
+      <div class="rd" id="n-total" hidden>
+        <dl class="rd-group"><div><dt data-i18n="rd.sessionDown">Downloaded this session</dt><dd id="n-total-down">—</dd></div><div><dt data-i18n="rd.sessionUp">Uploaded this session</dt><dd id="n-total-up">—</dd></div></dl>
+      </div>
     </section>
     <section class="t-sec" aria-labelledby="n-ifaces-h">
       <span class="t-label" id="n-ifaces-h" data-i18n="net.ifaces">Interfaces</span>
       <div class="i-table i-net" role="table" aria-labelledby="n-ifaces-h">
-        <div class="i-tr i-th" role="row"><span role="columnheader"><span data-i18n="tbl.name">Name</span> · <span data-i18n="net.ipv4">IPv4</span></span><span role="columnheader">↓</span><span role="columnheader">↑</span></div>
+        <div class="i-tr i-th" role="row"><span role="columnheader" data-i18n="tbl.nameAddr">Name and IPv4 address</span><span role="columnheader" data-i18n="legend.down">Download</span><span role="columnheader" data-i18n="legend.up">Upload</span></div>
         <div class="i-rows" id="n-ifaces" role="rowgroup"></div>
       </div>
     </section>
@@ -232,18 +246,20 @@
     <section class="t-sec" aria-labelledby="d-disks-h">
       <span class="t-label" id="d-disks-h" data-i18n="io.disks">Disks</span>
       <div class="i-table i-io" role="table" aria-labelledby="d-disks-h">
-        <div class="i-tr i-th" role="row"><span role="columnheader" data-i18n="tbl.name">Name</span><span role="columnheader">R</span><span role="columnheader">W</span></div>
+        <div class="i-tr i-th" role="row"><span role="columnheader" data-i18n="tbl.name">Name</span><span role="columnheader" data-i18n="legend.read">Read</span><span role="columnheader" data-i18n="legend.write">Write</span></div>
         <div class="i-rows" id="d-disks" role="rowgroup"></div>
       </div>
     </section>
   </div>
 
-  <!-- battery: the level bar, state, time, cycles, health, the level's
-       history; "No battery" on a machine without one -->
+  <!-- battery: the level as a zone wedge (a tally dot and "Battery low"
+       under it when it is low), state, time, cycles and health as
+       readouts, the level's history; "No battery" on a machine without one -->
   <div class="i-mode" data-mode="battery" hidden>
     <section class="t-sec i-bat" id="b-sec">
-      <div class="bar i-batbar" aria-hidden="true"><div class="bar-fill" id="b-fill"></div></div>
-      <dl class="i-facts">
+      <span class="wedge n" id="b-wedge" aria-hidden="true"></span>
+      <p class="tally" id="b-flag" hidden><i class="dot" aria-hidden="true"></i><span id="b-flag-text"></span></p>
+      <dl class="rd rd2">
         <div><dt data-i18n="bat.state">State</dt><dd id="b-state">—</dd></div>
         <div><dt id="b-time-h" data-i18n="bat.left">Time remaining</dt><dd id="b-time">—</dd></div>
         <div><dt data-i18n="bat.cycles">Cycles</dt><dd id="b-cycles">—</dd></div>
@@ -256,15 +272,18 @@
     </section>
   </div>
 
-  <!-- storage: every volume (NAS included, a disconnected one dimmed),
-       the last cleanup, the alerts; the footer adds Scan Now -->
+  <!-- storage: every volume (NAS included, a disconnected one dimmed) with
+       its zone wedge, the last cleanup as readouts, the alerts with their
+       tally dots; the footer adds Scan Now -->
   <div class="i-mode" data-mode="storage" hidden>
     <section class="t-sec">
       <ul class="t-disks" id="s-disks"></ul>
     </section>
-    <dl class="t-facts i-facts1">
-      <div><dt data-i18n="lastClean">Last cleanup</dt><dd id="s-last">—</dd></div>
-    </dl>
+    <section class="t-sec">
+      <div class="rd" id="s-lastrd">
+        <dl class="rd-group"><div><dt data-i18n="lastClean">Last cleanup</dt><dd id="s-last">—</dd></div><div id="s-last-at-f"><dt data-i18n="rd.cleanedAt">When</dt><dd id="s-last-at">—</dd></div></dl>
+      </div>
+    </section>
     <section class="t-sec" aria-labelledby="s-alerts-h">
       <span class="t-label" id="s-alerts-h" data-i18n="alerts">Alerts</span>
       <ul class="i-alerts" id="s-alerts"></ul>

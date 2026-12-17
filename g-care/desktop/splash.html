@@ -28,8 +28,8 @@ body {
 .zones span { flex: 1 1 0; text-align: center; font-size: 10px; color: #E8E8E8; line-height: 1; height: 10px; margin-bottom: 4px; }
 .wedge i { flex: 1 1 0; height: 12px; border: 1px solid #333333; }
 .wedge i.on { background: var(--g); border-color: var(--g); }
-.wedge i.on.z0 { border-color: #2A2A2A; }   /* zone 0 is black on a near-black page */
-.wedge i.own { border-color: #E8E8E8 !important; } /* this app's zone */
+.wedge i.z0 { border-color: #2A2A2A; }      /* zone 0 always: black on a near-black page */
+.wedge i.own { border-color: #E8E8E8 !important; } /* this app's zone (G-Care: X, the last cell) */
 .foot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; font-size: 11px; color: #8A8A8A; }
 body.failed { -webkit-app-region: no-drag; cursor: pointer; }
 body.failed .foot #status { color: #E8E8E8; }

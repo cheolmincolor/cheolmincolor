@@ -10,7 +10,7 @@
 //     max:     'auto' | number,     // 'auto' rounds the peak up to a readable scale (niceMax)
 //     height:  96,                  // the plot's height in px; the x-axis band (14px) is added below it
 //     cap:     150,                 // how many samples fill the width; the latest sits at the right edge
-//     xTicks:  ['5 min ago', '2.5 min ago', 'now'],  // optional: left · middle · right labels
+//     xTicks:  ['5 min ago', '2.5 min ago', 'now'],  // optional: the left, middle and right labels
 //     yLabel:  '100%',              // optional: the y maximum, top right
 //     peak:    'peak 42%',          // optional: a label for the peak, top left (the marker is always drawn)
 //     hover:   true,                // vertical line + a tooltip with every series' value at the pointer's sample
@@ -24,12 +24,14 @@
 // drawn when it appears). Stacked series (stack: true) are drawn as bands
 // on top of one another with the fill at .55 alpha; the others as a line
 // with a light fill (.28) to the baseline. Colour is only the palette the
-// GRAY ZONE exception allows on graphs (the :root tokens --g1 --g2 --g3
-// --g-ok --g-warn --g-bad); grid #333333, axis text #8A8A8A, no data #303030.
+// GRAY ZONE exception allows on graphs: the film point colours of the
+// 2026-12 rules (the :root tokens --g1 slide cyan, --g2 edge amber, --g3
+// negative green); grid #333333, axis text
+// #8A8A8A, no data #303030.
 
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
-  const COLORS = { g1: '#5B8CFF', g2: '#F2B84B', g3: '#B388FF', ok: '#42D392', warn: '#F2B84B', bad: '#FF6B6B', grid: '#333333', axis: '#8A8A8A', empty: '#303030', surface: '#121212' };
+  const COLORS = { g1: '#6FA8C9', g2: '#D8A24E', g3: '#6DB394', ok: '#6DB394', warn: '#D8A24E', bad: '#D2564A', grid: '#333333', axis: '#8A8A8A', empty: '#303030', surface: '#121212' };
   const PAD_T = 5, PAD_B = 1, TICK_H = 14, STROKE = 1.5, FILL_LINE = 0.28, FILL_STACK = 0.55, FALLBACK_W = 300;
 
   const svgEl = (tag, attrs) => {

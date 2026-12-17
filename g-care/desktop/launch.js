@@ -7,7 +7,8 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 
-const ZONE = 1;          // G-Care's zone in the GRAYZONE family (I)
+const ZONE = 10;         // G-Care's zone in the GRAYZONE family: X, the 11th cell (assigned 2026-12-13;
+                         // the app that looks after the Mac sits outside the work order, at its end)
 const STEPS = 11;        // one wedge cell each
 const MIN_SHOWN_MS = 1000;
 

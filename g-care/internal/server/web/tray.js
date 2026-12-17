@@ -17,7 +17,6 @@
 // also /api/memory/apps), storage /api/status every 5 s, all as before.
 
 const $ = (id) => document.getElementById(id);
-const SVG = 'http://www.w3.org/2000/svg';
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -34,16 +33,6 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 
-function icon(name) {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', 'ico');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS(SVG, 'use');
-  use.setAttribute('href', '#i-' + name);
-  svg.append(use);
-  return svg;
-}
-
 // ── language ────────────────────────────────────────────────────────────
 
 const STRINGS = {
@@ -57,27 +46,18 @@ const STRINGS = {
     'alert.memBad': 'Memory pressure is critical',
     'cpu': 'CPU usage',
     'cpuLoad': 'CPU load',
-    'userSys': 'user {u}% · sys {s}%',
     'memory': 'Memory',
     'network': 'Network',
     'diskio': 'Disk I/O',
     'battery': 'Battery',
-    'bat.charging': 'charging',
-    'bat.discharging': 'on battery',
-    'bat.charged': 'charged',
-    'bat.ac': 'on power',
-    'bat.finishing': 'finishing charge',
     'timeLeft': '{t} remaining',
     'timeToFull': '{t} to full',
-    'memoryWith': 'Memory · {p}',
-    'pressureBad': 'critical',
-    'pressureWarn': 'pressure raised',
-    'pressureOK': 'normal',
     'ofTotal': '{used} of {total}',
     'ofTotalShort': '{used} / {total}',
     'free': '{n} free',
     'nas': 'NAS',
-    'notConnected': 'Not connected · last seen {ago}',
+    'notConnected': 'Not connected',
+    'lastSeen': 'last seen {ago}',
     'ago.s': '{n} s ago',
     'ago.min': '{n} min ago',
     'ago.h': '{n} h ago',
@@ -94,12 +74,10 @@ const STRINGS = {
     'uptime.hm': '{h} h {m} m',
     'uptime.m': '{m} m',
     'n.cores': { one: '{n} core', other: '{n} cores' },
-    'load': 'load {load} · {cores}',
-    'swap': 'swap in {in} · out {out}',
+    'load.tip': 'Load {load} on {cores}',
     'storage': 'Storage',
     'procs': 'Top processes',
-    'cycles': '{n} cycles',
-    'health': 'health {p}%',
+    'procs.scale': 'Each wedge is CPU against the busiest process listed',
     'legend.user': 'User',
     'legend.sys': 'System',
     'legend.app': 'App',
@@ -121,7 +99,7 @@ const STRINGS = {
     'mem.reason.noid': 'No bundle ID',
     'mem.reason.unsupported': 'macOS only',
     'mem.quitting': "Quitting '{name}'…",
-    'mem.freed': "'{name}' quit · freed about {bytes}",
+    'mem.freed': "'{name}' quit, freed about {bytes}",
     'mem.freedNone': "'{name}' quit",
     'mem.stillRunning': "'{name}' is still running — check the app’s save dialog",
     'mem.denied': 'Automation permission is needed',
@@ -145,18 +123,15 @@ const STRINGS = {
     'axis.ago': '{n} min ago',
     'axis.mid': '{n} min ago',
     'axis.now': 'now',
-    'load3': 'load {l1} · {l5} · {l15} · {cores}',
     'pressure.normal': 'Pressure normal',
-    'pressure.warn': 'Pressure raised',
+    'pressure.warn': 'Pressure high',
     'pressure.critical': 'Pressure critical',
     'mem.none': 'No apps to show',
     'mem.waiting': 'Reading the apps…',
     'net.ifaces': 'Interfaces',
     'tbl.name': 'Name',
-    'net.ipv4': 'IPv4',
     'net.noAddr': 'No IPv4',
     'net.none': 'No interfaces in use',
-    'net.session': 'This session: ↓ {down} · ↑ {up}',
     'io.disks': 'Disks',
     'io.none': 'No disks',
     'bat.state': 'State',
@@ -165,7 +140,7 @@ const STRINGS = {
     'bat.cycles': 'Cycles',
     'bat.health': 'Health',
     'bat.none': 'No battery',
-    // the battery popover's state, on its own (the bat.* above sit mid-sentence in the "all" popover)
+    // the battery's state, on its own
     'batState.charging': 'Charging',
     'batState.discharging': 'On battery',
     'batState.charged': 'Charged',
@@ -182,6 +157,27 @@ const STRINGS = {
     'gpu.cores': { one: '{n} core', other: '{n} cores' },
     'gpu.none': 'No GPU readings',
     'gpu.each': 'Each GPU',
+    'gpu.count': '{n} GPUs',
+    // 2026-12 readouts, words beside the tally dots
+    'rd.load': 'Load',
+    'rd.load1': 'Load, 1 min',
+    'rd.load5': '5 min',
+    'rd.load15': '15 min',
+    'rd.swapInOut': 'Swap in / out',
+    'rd.swapIn': 'Swap in',
+    'rd.swapOut': 'Swap out',
+    'rd.sessionDown': 'Downloaded this session',
+    'rd.sessionUp': 'Uploaded this session',
+    'rd.cleanedAt': 'When',
+    'tbl.nameAddr': 'Name and IPv4 address',
+    'bat.low': 'Battery low',
+    'bat.veryLow': 'Battery very low',
+    'bat.remaining': 'Remaining',
+    'disk.low': 'Running low',
+    'disk.full': 'Almost full',
+    'disk.of': 'of {total}',
+    'flag.memWarn': 'Pressure high',
+    'flag.memBad': 'Pressure critical',
   },
   ko: {
     'waiting': '대기 중…',
@@ -193,27 +189,18 @@ const STRINGS = {
     'alert.memBad': '메모리 압박 위험',
     'cpu': 'CPU 사용률',
     'cpuLoad': 'CPU 부하',
-    'userSys': '사용자 {u}% · 시스템 {s}%',
     'memory': '메모리',
     'network': '네트워크',
     'diskio': '디스크 I/O',
     'battery': '배터리',
-    'bat.charging': '충전 중',
-    'bat.discharging': '배터리 사용 중',
-    'bat.charged': '충전 완료',
-    'bat.ac': '전원 연결됨',
-    'bat.finishing': '충전 마무리 중',
     'timeLeft': '남은 시간 {t}',
     'timeToFull': '완충까지 {t}',
-    'memoryWith': '메모리 · {p}',
-    'pressureBad': '위험',
-    'pressureWarn': '주의',
-    'pressureOK': '정상',
     'ofTotal': '{total} 중 {used}',
     'ofTotalShort': '{used} / {total}',
     'free': '{n} 남음',
     'nas': 'NAS',
-    'notConnected': '연결 안 됨 · 마지막 확인 {ago}',
+    'notConnected': '연결 안 됨',
+    'lastSeen': '마지막 확인 {ago}',
     'ago.s': '{n}초 전',
     'ago.min': '{n}분 전',
     'ago.h': '{n}시간 전',
@@ -230,12 +217,10 @@ const STRINGS = {
     'uptime.hm': '{h}시간 {m}분',
     'uptime.m': '{m}분',
     'n.cores': '{n}개 코어',
-    'load': '부하 {load} · {cores}',
-    'swap': '스왑 인 {in} · 아웃 {out}',
+    'load.tip': '부하 {load}, {cores}',
     'storage': '저장 공간',
     'procs': '상위 프로세스',
-    'cycles': '사이클 {n}회',
-    'health': '건강 {p}%',
+    'procs.scale': '웨지는 목록에서 가장 바쁜 프로세스 대비 CPU입니다',
     'legend.user': '사용자',
     'legend.sys': '시스템',
     'legend.app': '앱',
@@ -257,7 +242,7 @@ const STRINGS = {
     'mem.reason.noid': '번들 ID 없음',
     'mem.reason.unsupported': 'macOS에서만 가능',
     'mem.quitting': "'{name}' 종료 중…",
-    'mem.freed': "'{name}' 종료 · 약 {bytes} 확보",
+    'mem.freed': "'{name}' 종료됨, 약 {bytes} 확보",
     'mem.freedNone': "'{name}' 종료됨",
     'mem.stillRunning': "'{name}' 아직 실행 중 — 앱의 저장 확인 창을 확인하십시오",
     'mem.denied': '자동화 권한이 필요합니다',
@@ -281,7 +266,6 @@ const STRINGS = {
     'axis.ago': '{n}분 전',
     'axis.mid': '{n}분 전',
     'axis.now': '지금',
-    'load3': '부하 {l1} · {l5} · {l15} · {cores}',
     'pressure.normal': '압박 정상',
     'pressure.warn': '압박 주의',
     'pressure.critical': '압박 위험',
@@ -289,10 +273,8 @@ const STRINGS = {
     'mem.waiting': '앱 목록을 읽는 중…',
     'net.ifaces': '인터페이스',
     'tbl.name': '이름',
-    'net.ipv4': 'IPv4',
     'net.noAddr': 'IPv4 없음',
     'net.none': '사용 중인 인터페이스 없음',
-    'net.session': '세션 누적: ↓ {down} · ↑ {up}',
     'io.disks': '디스크',
     'io.none': '디스크 없음',
     'bat.state': '상태',
@@ -317,6 +299,27 @@ const STRINGS = {
     'gpu.cores': '{n}개 코어',
     'gpu.none': 'GPU 정보 없음',
     'gpu.each': 'GPU별',
+    'gpu.count': 'GPU {n}개',
+    // 2026-12 계측표, 탤리 점 옆의 글자
+    'rd.load': '부하',
+    'rd.load1': '부하 1분',
+    'rd.load5': '5분',
+    'rd.load15': '15분',
+    'rd.swapInOut': '스왑 인 / 아웃',
+    'rd.swapIn': '스왑 인',
+    'rd.swapOut': '스왑 아웃',
+    'rd.sessionDown': '이번 세션 다운로드',
+    'rd.sessionUp': '이번 세션 업로드',
+    'rd.cleanedAt': '정리한 때',
+    'tbl.nameAddr': '이름과 IPv4 주소',
+    'bat.low': '배터리 부족',
+    'bat.veryLow': '배터리 거의 없음',
+    'bat.remaining': '남은 시간',
+    'disk.low': '공간 부족',
+    'disk.full': '거의 가득 참',
+    'disk.of': '전체 {total}',
+    'flag.memWarn': '압박 주의',
+    'flag.memBad': '압박 위험',
   },
 };
 
@@ -342,6 +345,7 @@ function applyLanguage(setting) {
   nf = new Intl.NumberFormat(loc);
   df = new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
 }
 applyLanguage(document.documentElement.dataset.language || 'system'); // the engine's hint on <html>, until the settings are read
 const num = (n) => nf.format(n || 0);
@@ -392,7 +396,39 @@ if (native) document.body.classList.add('native');
 
 let MODE = 'all'; // what the popover shows (v0.5): 'all' or one menu bar item, set by setMode
 
-const levelIcon = (level) => level === 'bad' || level === 'warn' ? 'alert' : 'check';
+// A tally dot (8px): hollow grey for waiting and for "fine, nothing to
+// tell"; edge amber and darkroom red only for a warning and a failure;
+// slide cyan for something in progress; negative green for a result
+// worth telling (an app just quit). Always beside the words.
+const levelTone = (level) => level === 'bad' || level === 'warn' ? level : '';
+function dot(tone) {
+  const el = h('i', { class: 'dot', 'aria-hidden': 'true' });
+  if (tone) el.dataset.tone = tone;
+  return el;
+}
+function setDot(el, tone) { if (tone) el.dataset.tone = tone; else delete el.dataset.tone; }
+
+// The zone wedge (GRAY ZONE "surround and edge"): 11 equal cells, zone 0
+// to X, in place of a bar. pct fills them from the left, each in its own
+// zone grey (tray.css); the cell in progress is filled by its fraction.
+const WEDGE_CELLS = 11;
+function wedge(size) {
+  const el = h('span', { class: 'wedge' + (size ? ' ' + size : ''), 'aria-hidden': 'true' });
+  fillWedge(el, 0);
+  return el;
+}
+function fillWedge(el, pct) {
+  while (el.children.length < WEDGE_CELLS) el.append(document.createElement('i'));
+  const x = Math.max(0, Math.min(100, Number(pct) || 0)) / 100 * WEDGE_CELLS;
+  const sig = x.toFixed(3);
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  [...el.children].forEach((c, i) => {
+    const f = Math.max(0, Math.min(1, x - i));
+    c.classList.toggle('on', f >= 1);
+    c.style.setProperty('--f', (f * 100).toFixed(1) + '%');
+  });
+}
 
 // alertText words an alert from its kind, name and percentage; the
 // engine's English text is the fallback.
@@ -403,21 +439,31 @@ function alertText(a) {
 }
 
 // diskRows is the storage list (the "all" popover's and the storage
-// popover's): one row per volume, NAS included; the bar is blue, orange at
-// the warning level, red at the critical one (the thresholds are the
-// engine's settings); a volume not mounted now is dimmed.
-function diskRows(list) {
+// popover's): one row per volume, NAS included — a tally dot, the name, an
+// 8px zone wedge of its use, the %. The dot is hollow while the volume is
+// fine; edge amber at the warning level and darkroom red at the critical
+// one (the thresholds are the engine's settings), with the words beside
+// it; the wedge itself stays grey. A volume not mounted now is dimmed and
+// says so. compact ("all"): one line unless there is something to say;
+// the storage popover: the wedge on its own line and what is free under it.
+function diskRows(list, compact) {
   const disks = (list || []).map((d) => {
     const net = d.kind === 'network', off = net && d.connected === false;
-    const figures = t('ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }) + ' · ' + t('free', { n: fmtBytes(d.free) });
-    const li = h('li', { 'data-level': d.level, class: off ? 'off' : null, title: (d.source ? d.path + ' · ' + d.source : d.path) + '\n' + figures },
-      h('span', { class: 'd-name' }, icon(off ? 'clock' : levelIcon(d.level)), h('span', {}, d.name), net ? h('span', { class: 'd-tag' }, t('nas')) : null),
-      h('span', { class: 'd-of' }, t('free', { n: fmtBytes(d.free) })),
+    const lvl = off ? '' : levelTone(d.level);
+    const free = t('free', { n: fmtBytes(d.free) });
+    const figures = t('ofTotal', { used: fmtBytes(d.used), total: fmtBytes(d.total) }) + '\n' + free;
+    const state = off ? t('notConnected') : lvl === 'bad' ? t('disk.full') : lvl === 'warn' ? t('disk.low') : '';
+    const sub = off ? [h('span', { class: 'd-state' }, state), h('span', {}, t('lastSeen', { ago: d.lastSeen ? fmtAgo(d.lastSeen) : '—' }))]
+      : compact ? (state ? [h('span', { class: 'd-state' }, state), h('span', {}, free)] : null)
+        : [state ? h('span', { class: 'd-state' }, state) : null, h('span', {}, free), h('span', {}, t('disk.of', { total: fmtBytes(d.total) }))];
+    const w = wedge();
+    fillWedge(w, d.pct);
+    return h('li', { 'data-level': d.level, class: off ? 'off' : null, title: (d.source ? d.path + '\n' + d.source : d.path) + '\n' + figures },
+      dot(lvl),
+      h('span', { class: 'd-name' }, h('span', {}, d.name), net ? h('span', { class: 'd-tag' }, t('nas')) : null),
+      w,
       h('span', { class: 'd-pct' }, d.pct + '%'),
-      h('div', { class: 'bar' }, h('div', { class: 'bar-fill' })),
-      off ? h('span', { class: 'd-sub' }, t('notConnected', { ago: d.lastSeen ? fmtAgo(d.lastSeen) : '—' })) : null);
-    li.querySelector('.bar-fill').style.width = Math.max(0, Math.min(100, d.pct)) + '%';
-    return li;
+      sub ? h('span', { class: 'd-sub' }, ...sub) : null);
   });
   return disks.length ? disks : [h('li', { class: 't-empty' }, t('health.waiting'))];
 }
@@ -436,7 +482,7 @@ function render(st) {
   const first = !st.disks || !st.disks.length;
   const health = st.health || {};
   $('t-health').dataset.level = first ? 'wait' : health.level || 'ok';
-  $('t-health-icon').setAttribute('href', '#i-' + (first ? 'clock' : levelIcon(health.level)));
+  setDot($('t-health-dot'), first ? '' : levelTone(health.level));
   let htext = health.kind ? alertText(health) : health.text || '';
   if (health.kind && health.more > 0) htext += ' (' + t('health.more', { n: health.more }) + ')';
   $('t-health-text').textContent = first ? t('waiting') : health.level === 'ok' ? t('allFine') : htext;
@@ -446,21 +492,22 @@ function render(st) {
   if (!liveDoc) { // no live sample yet: the load-based figures from /api/status
     $('t-cpu-h').textContent = t(c.usage ? 'cpu' : 'cpuLoad');
     $('t-cpu').textContent = first ? '—' : c.pct + '%';
-    $('t-cpu-sub').textContent = first ? '' : t('load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') });
+    setLoadRow(first ? null : c);
     $('t-mem').textContent = first ? '—' : m.pct + '%';
   }
-  const pText = t(m.pressure === 'critical' ? 'pressureBad' : m.pressure === 'warn' ? 'pressureWarn' : 'pressureOK');
   if (!liveDoc) {
-    $('t-mem-h').textContent = first ? t('memory') : t('memoryWith', { p: pText });
+    setPressureFlag(first ? '' : m.pressure);
     if (first) $('t-mem-of').textContent = ''; else setMemOf(m.used, m.total);
   }
 
-  $('t-disks').replaceChildren(...diskRows(st.disks));
+  $('t-disks').replaceChildren(...diskRows(st.disks, true));
 
   $('t-uptime').textContent = first ? '—' : fmtUptime(st.uptimeSec);
   const lc = st.lastClean;
-  $('t-last').replaceChildren(...(lc ? [fmtBytes(lc.bytes), h('small', {}, df.format(new Date(lc.at)))] : [t('noneYet')]));
-  $('t-last').title = lc ? fmtBytes(lc.bytes) + ' · ' + df.format(new Date(lc.at)) : t('nothingCleaned'); // the date may be cut off on the one line
+  // the size only: the half-width cell has no room for the date, which is
+  // in the tooltip and the Storage popover's readout
+  $('t-last').textContent = lc ? fmtBytes(lc.bytes) : t('noneYet');
+  $('t-last').title = lc ? fmtBytes(lc.bytes) + '\n' + df.format(new Date(lc.at)) : t('nothingCleaned');
   renderMemApps();
   reportHeight();
 }
@@ -507,7 +554,8 @@ function reportHeight(force) {
 // interval, only while the popover is on screen.
 
 const LIVE_POINTS = 150, GH = 56;
-const G = { g1: 'var(--g1)', g2: 'var(--g2)', g3: 'var(--g3)', ok: 'var(--g-ok)', warn: 'var(--g-warn)', bad: 'var(--g-bad)' };
+// the graph series: the film point colours (the user's exception: graphs keep colour)
+const G = { g1: 'var(--g1)', g2: 'var(--g2)', g3: 'var(--g3)' };
 let liveDoc = null, liveTimer = 0;
 let liveMs = 2000;
 const liveSeconds = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(10, Math.max(1, Math.round(n))) : 2; };
@@ -532,6 +580,24 @@ function setMemOf(used, total, el = $('t-mem-of')) {
 }
 const BAT_STATES = ['charging', 'discharging', 'charged', 'ac', 'finishing'];
 
+// the "all" popover's load row: "Load 0.63" (the cores in its tooltip)
+function setLoadRow(c) {
+  setText('t-cpu-sub', c ? (c.load1 ?? 0).toFixed(2) : '—');
+  $('t-cpu-load').title = c ? t('load.tip', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }) : '';
+}
+// memory pressure on the memory label's row: nothing while normal, a tally
+// dot (edge amber, darkroom red) and its words when raised
+function setPressureFlag(p) {
+  const raised = p === 'warn' || p === 'critical';
+  $('t-mem-flag').hidden = !raised;
+  if (!raised) return;
+  setDot($('t-mem-flag').querySelector('.dot'), p === 'critical' ? 'bad' : 'warn');
+  setText('t-mem-flag-text', t(p === 'critical' ? 'flag.memBad' : 'flag.memWarn'));
+  $('t-mem-flag').title = t(p === 'critical' ? 'pressure.critical' : 'pressure.warn');
+}
+// a battery's level: ok ≥ 20, warn 10–19, bad < 10
+const batteryLevel = (pct) => pct >= 20 ? 'ok' : pct >= 10 ? 'warn' : 'bad';
+
 // cpuSeries / memSeries: stacked when the engine sent the parts (v0.4),
 // else the total alone (an older engine's six-key history).
 function cpuSeries(hist) {
@@ -551,8 +617,8 @@ function memSeries(hist) {
 const gpuList = (doc) => doc && Array.isArray(doc.gpu) ? doc.gpu.filter((g) => g && typeof g === 'object' && Number.isFinite(Number(g.pct))) : [];
 const gpuPct = (g) => Math.max(0, Math.min(100, Number(g.pct) || 0));
 const known = (v) => v != null && Number.isFinite(Number(v));
-// "Apple M2 · 10 cores"; the name alone when the engine has no core count
-const gpuNameCores = (g) => Number(g.cores) > 0 ? g.name + ' · ' + plural(Number(g.cores), 'gpu.cores') : String(g.name || '');
+// "10 cores"; '' when the engine has no core count
+const gpuCores = (g) => Number(g.cores) > 0 ? plural(Number(g.cores), 'gpu.cores') : '';
 // "1.2 / 8.0 GB" when the total is known (one unit when both have the
 // same), else "1.2 GB"; '' when unknown
 function gpuMem(g) {
@@ -583,8 +649,8 @@ function renderGpuRow(list, hist) {
   setText('t-gpu-pct', pct0(Math.max(...list.map(gpuPct))));
   drawGraph($('t-graph-gpu'), { series: gpuSeries(hist), max: 100, height: 12, cap: LIVE_POINTS, hover: false, ariaLabel: t('gpu.title') });
   const tip = list.length > 1
-    ? list.map((g) => g.name + ' ' + pct0(gpuPct(g))).join(' · ')
-    : [gpuNameCores(list[0]), ...gpuFacts(list[0]).map(([k, v]) => k + ' ' + v)].join(' · ');
+    ? list.map((g) => g.name + ' ' + pct0(gpuPct(g))).join('\n')
+    : [[list[0].name, gpuCores(list[0])].filter(Boolean).join(', '), ...gpuFacts(list[0]).map(([k, v]) => k + ' ' + v)].join('\n');
   if (sec.title !== tip) sec.title = tip;
 }
 
@@ -598,7 +664,7 @@ function renderLive() {
   setText('t-cpu-h', t('cpu'));
   setText('t-cpu', pct0(c.pct));
   setText('t-cpu-user', pct1(c.user)); setText('t-cpu-sys', pct1(c.sys));
-  setText('t-cpu-sub', t('load', { load: (c.load1 ?? 0).toFixed(2), cores: plural(c.cores, 'cores') }));
+  setLoadRow(c);
   drawGraph($('t-graph-cpu'), { series: cpuSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, hover: true, format: pct1, ariaLabel: t('cpu') });
 
   // GPU (v0.6), only when the engine reads one
@@ -606,41 +672,47 @@ function renderLive() {
 
   // Memory: the split as a bar and as stacked history (percent of the total)
   setText('t-mem', m.pct + '%');
-  const pText = t(m.pressure === 'critical' ? 'pressureBad' : m.pressure === 'warn' ? 'pressureWarn' : 'pressureOK');
-  setText('t-mem-h', t('memoryWith', { p: pText }));
+  setPressureFlag(m.pressure);
   const total = m.total || 1;
   const segs = $('t-mem-stack').querySelectorAll('.seg');
   [m.app, m.wired, m.compressed].forEach((v, i) => { const w = v ? Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%' : '0%'; if (segs[i].style.width !== w) segs[i].style.width = w; });
   setText('t-mem-app', fmtBytes(m.app)); setText('t-mem-wired', fmtBytes(m.wired)); setText('t-mem-comp', fmtBytes(m.compressed));
   setMemOf(m.used, m.total);
-  setText('t-mem-sub', t('swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }));
+  setText('t-mem-sub', swapPair(m.swapIn, m.swapOut));
   drawGraph($('t-graph-mem'), { series: memSeries(hist), max: 100, height: GH, cap: LIVE_POINTS, hover: true, format: pct1, ariaLabel: t('memory') });
 
   // Network and disk I/O: two lines each, the scale from the window's peak
   setText('t-net-down', fmtRate(n.down)); setText('t-net-up', fmtRate(n.up));
   drawGraph($('t-graph-net'), { series: [{ values: hist.down || [], color: G.g1, label: t('legend.down') }, { values: hist.up || [], color: G.g2, label: t('legend.up') }], max: 'auto', height: GH, cap: LIVE_POINTS, hover: true, format: fmtRate, ariaLabel: t('network') });
-  setText('t-net-sub', (n.ifaces || []).filter((i) => i.down || i.up).map((i) => i.name).join(' · ') || ((n.ifaces || [])[0] || {}).name || '');
+  setText('t-net-sub', (n.ifaces || []).filter((i) => i.down || i.up).map((i) => i.name).join(', ') || ((n.ifaces || [])[0] || {}).name || '');
   setText('t-io-read', fmtRate(d.read)); setText('t-io-write', fmtRate(d.write));
   drawGraph($('t-graph-io'), { series: [{ values: hist.read || [], color: G.g1, label: t('legend.read') }, { values: hist.write || [], color: G.g2, label: t('legend.write') }], max: 'auto', height: GH, cap: LIVE_POINTS, hover: true, format: fmtRate, ariaLabel: t('diskio') });
-  setText('t-io-sub', (d.disks || []).filter((x) => x.read || x.write).map((x) => x.name).join(' · ') || ((d.disks || [])[0] || {}).name || '');
+  setText('t-io-sub', (d.disks || []).filter((x) => x.read || x.write).map((x) => x.name).join(', ') || ((d.disks || [])[0] || {}).name || '');
 
-  // Battery, when there is one: the level bar in the level's colour
+  // Battery, when there is one: the level as a zone wedge; when it is low
+  // a tally dot and "Battery low" in place of the label. Then the time left
+  // (or to full; the state when there is neither), the cycles and the
+  // health, each a label and its value; the state is in the row's tooltip.
   const b = doc.battery;
   $('t-battery').hidden = !b;
   if (b) {
     setText('t-bat-pct', b.pct + '%');
-    $('t-battery').dataset.level = b.pct >= 20 ? 'ok' : b.pct >= 10 ? 'warn' : 'bad';
-    const w = Math.max(0, Math.min(100, b.pct)) + '%';
-    if ($('t-bat-fill').style.width !== w) $('t-bat-fill').style.width = w;
-    const state = t('bat.' + (BAT_STATES.includes(b.state) ? b.state : b.charging ? 'charging' : b.plugged ? 'ac' : 'discharging'));
-    let when = '';
-    if (b.state === 'discharging' || (!b.charging && !b.plugged)) { if (b.timeToEmptyMin > 0) when = t('timeLeft', { t: fmtMin(b.timeToEmptyMin) }); }
-    else if (b.charging && b.timeToFullMin > 0) when = t('timeToFull', { t: fmtMin(b.timeToFullMin) });
-    setText('t-bat-sub', when ? state + ' · ' + when : state);
-    setText('t-bat-facts', [b.cycles > 0 ? t('cycles', { n: num(b.cycles) }) : '', b.health > 0 ? t('health', { p: b.health }) : ''].filter(Boolean).join(' · '));
+    const level = batteryLevel(b.pct);
+    $('t-battery').dataset.level = level;
+    setDot($('t-bat-label').querySelector('.dot'), levelTone(level));
+    setText('t-bat-h', t(level === 'bad' ? 'bat.veryLow' : level === 'warn' ? 'bat.low' : 'battery'));
+    fillWedge($('t-bat-wedge'), b.pct);
+    const stateKey = BAT_STATES.includes(b.state) ? b.state : b.charging ? 'charging' : b.plugged ? 'ac' : 'discharging';
+    const draining = b.state === 'discharging' || (!b.charging && !b.plugged);
+    const mins = draining ? b.timeToEmptyMin : b.charging ? b.timeToFullMin : 0;
+    setText('t-bat-k1', mins > 0 ? t(draining ? 'bat.remaining' : 'bat.toFull') : t('bat.state'));
+    setText('t-bat-v1', mins > 0 ? fmtMin(mins) : t('batState.' + stateKey));
+    $('t-bat-facts').title = t('batState.' + stateKey);
+    $('t-bat-cyc').hidden = !(b.cycles > 0); setText('t-bat-v2', num(b.cycles));
+    $('t-bat-hl').hidden = !(b.health > 0); setText('t-bat-v3', b.health + '%');
   }
 
-  // Top five processes: name · a small CPU bar (--g1) · %
+  // Top five processes: name, a zone wedge of its CPU, %
   procRows($('t-procs'), (doc.processes || []).slice(0, 5));
   reportHeight();
 }
@@ -884,15 +956,15 @@ const memReason = (r) => MEM_REASONS.includes(r) ? t('mem.reason.' + r) : String
 function quitLine(st) {
   const name = st.name || '';
   switch (st.status) {
-    case 'error': return { icon: 'alert', tone: 'warn', text: st.text };
-    case 'waiting': return { icon: 'clock', tone: 'wait', text: t('mem.quitting', { name }) };
-    case 'quit': {
+    case 'error': return { tone: 'warn', text: st.text };
+    case 'waiting': return { tone: 'sel', text: t('mem.quitting', { name }) }; // in progress: slide cyan
+    case 'quit': { // a result worth telling: negative green
       const b = Number(st.freedSystem) > 0 ? st.freedSystem : st.freedApp;
-      return { icon: 'check', tone: 'ok', text: Number(b) > 0 ? t('mem.freed', { name, bytes: fmtMem(b) }) : t('mem.freedNone', { name }) };
+      return { tone: 'ok', text: Number(b) > 0 ? t('mem.freed', { name, bytes: fmtMem(b) }) : t('mem.freedNone', { name }) };
     }
-    case 'still-running': return { icon: 'alert', tone: 'warn', text: t('mem.stillRunning', { name }) };
-    case 'denied': return { icon: 'lock', tone: 'warn', text: t('mem.denied'), denied: true };
-    default: return { icon: 'alert', tone: 'bad', text: t('mem.failed', { name, error: st.error || t('mem.unknownError') }) };
+    case 'still-running': return { tone: 'warn', text: t('mem.stillRunning', { name }) };
+    case 'denied': return { tone: 'warn', text: t('mem.denied'), denied: true };
+    default: return { tone: 'bad', text: t('mem.failed', { name, error: st.error || t('mem.unknownError') }) };
   }
 }
 
@@ -900,7 +972,7 @@ function quitLine(st) {
 // rows, only under pressure) or the memory popover's (five, always).
 function memView() {
   const m = MODE === 'memory' ? 'm' : 't';
-  return { sec: $(m + '-memapps'), list: $(m + '-mapps'), mq: $(m + '-mq'), icon: $(m + '-mq-icon'), text: $(m + '-mq-text'), settings: $(m + '-mq-settings'), always: m === 'm', max: m === 'm' ? 5 : 3 };
+  return { sec: $(m + '-memapps'), list: $(m + '-mapps'), mq: $(m + '-mq'), dot: $(m + '-mq-dot'), text: $(m + '-mq-text'), settings: $(m + '-mq-settings'), always: m === 'm', max: m === 'm' ? 5 : 3 };
 }
 
 // renderMemApps shows or hides the section and writes its rows (rebuilt:
@@ -938,9 +1010,9 @@ function renderMemApps() {
   if (line) {
     const q = quitLine(line);
     mq.dataset.tone = q.tone;
-    v.icon.setAttribute('href', '#i-' + q.icon);
+    setDot(v.dot, q.tone);
     const canOpen = !!q.denied && !!native && typeof native.openAutomationSettings === 'function';
-    const text = q.denied && !canOpen ? q.text + ' · ' + t('mem.deniedHow') : q.text;
+    const text = q.denied && !canOpen ? q.text + ' ' + t('mem.deniedHow') : q.text;
     v.text.textContent = text;
     v.text.title = line.error ? text + '\n' + line.error : text;
     v.settings.hidden = !canOpen;
@@ -952,7 +1024,7 @@ function renderMemApps() {
 // One menu bar item's details: the head (the item's icon and name, a short
 // note, its current figure in large type) and that item's block of the
 // body. Each block has an 80px graph over the engine's 150 points with
-// the "5 min ago · 2.5 min ago · now" ticks. They render from the last
+// the "5 min ago", "2.5 min ago" and "now" ticks. They render from the last
 // documents at once on a change of mode, then on each poll.
 
 const ITEM_MODES = ['storage', 'cpu', 'gpu', 'memory', 'network', 'diskio', 'battery'];
@@ -965,10 +1037,14 @@ function xTicks() {
   const span = LIVE_POINTS * (liveMs / 1000) / 60;
   return [t('axis.ago', { n: fmtMinutes(span) }), t('axis.mid', { n: fmtMinutes(span / 2) }), t('axis.now')];
 }
-const batteryTone = (pct) => pct >= 20 ? G.ok : pct >= 10 ? G.warn : G.bad;
 const liveReady = () => !!(liveDoc && liveDoc.cpu && liveDoc.cpu.cores);
 
-// the head's large figure: plain text, text with a small note, or two rates
+// swap in and out as one value: "0 B / 0 B"
+const swapPair = (a, b) => fmtBytes(a) + ' / ' + fmtBytes(b);
+// splitUnit("2.48 KB/s") → ["2.48", "KB/s"]: the number large, the unit small
+const splitUnit = (s) => { const i = String(s).lastIndexOf(' '); return i > 0 ? [s.slice(0, i), s.slice(i + 1)] : [String(s), '']; };
+
+// the head's large figure (40px/300): plain text, text with a small note, or two rates
 function setBig(text, small) {
   const el = $('i-big');
   const sig = text + '\u0000' + (small || '');
@@ -981,25 +1057,36 @@ function setBigRates(a, av, b, bv) {
   const sig = [a, av, b, bv].join('\u0000');
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
-  el.replaceChildren(
-    h('span', { class: 'i-rate' }, h('span', { class: 'arrow', 'aria-hidden': 'true' }, a), h('b', {}, av)),
-    h('span', { class: 'i-rate' }, h('span', { class: 'arrow', 'aria-hidden': 'true' }, b), h('b', {}, bv)));
+  const rate = (arrow, v) => { const [n, u] = splitUnit(v); return h('span', { class: 'i-rate', title: v }, h('span', { class: 'arrow', 'aria-hidden': 'true' }, arrow), h('b', {}, n), u ? h('small', {}, u) : null); };
+  el.replaceChildren(rate(a, av), rate(b, bv));
 }
-function setNote(s) { setText('i-note', s); $('i-note').title = s; }
+// setNote writes the item popover's note at the title's right; with a tone
+// ('' for the hollow circle, warn, bad) a tally dot goes before the words.
+function setNote(s, tone) {
+  const el = $('i-note');
+  const sig = (tone === undefined ? '-' : tone) + '\u0000' + s;
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.title = s;
+  el.dataset.tone = tone || '';
+  if (tone === undefined || !s) { el.textContent = s; return; }
+  el.replaceChildren(dot(tone), h('span', {}, s));
+}
 
-// procRows writes the top processes by CPU: name · a small bar (--g1,
-// against the busiest) · % (the "all" popover lists five, cpu eight).
+// procRows writes the top processes by CPU: name, an 8px zone wedge of
+// its CPU against the busiest process listed (as the Monitor's table, and
+// as both did before the wedges: the busiest fills 0 → X, so the rows
+// compare at a glance; a process's own CPU can pass 100 % on several
+// cores), % (the "all" popover lists five, cpu eight).
 function procRows(rows, procs) {
-  const maxCpu = procs.reduce((mx, p) => Math.max(mx, p.cpu), 0);
-  while (rows.children.length < procs.length) rows.append(h('li', {}, h('span', { class: 'p-name' }), h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { class: 'bar-fill' })), h('span', { class: 'p-cpu' })));
+  const maxCpu = procs.reduce((mx, p) => Math.max(mx, Number(p.cpu) || 0), 0);
+  while (rows.children.length < procs.length) rows.append(h('li', {}, h('span', { class: 'p-name' }), wedge(), h('span', { class: 'p-cpu' })));
   while (rows.children.length > procs.length) rows.lastChild.remove();
   procs.forEach((p, i) => {
     const li = rows.children[i];
     const nameEl = li.firstChild;
     if (nameEl.textContent !== p.name) { nameEl.textContent = p.name || ''; nameEl.title = p.name || ''; }
-    const w = (maxCpu > 0 ? Math.round((p.cpu / maxCpu) * 100) : 0) + '%';
-    const fillEl = li.children[1].firstChild;
-    if (fillEl.style.width !== w) fillEl.style.width = w;
+    fillWedge(li.children[1], maxCpu > 0 ? (Number(p.cpu) || 0) / maxCpu * 100 : 0);
     const cpuEl = li.lastChild, s = pct1(p.cpu);
     if (cpuEl.textContent !== s) cpuEl.textContent = s;
   });
@@ -1015,23 +1102,31 @@ function tableRows(el, rows, key) {
 
 function renderCpuItem() {
   const ok = liveReady(), c = ok ? liveDoc.cpu : {}, hist = (ok && liveDoc.history) || {};
-  setBig(ok ? pct0(c.pct) : '—');
-  setNote(ok ? plural(c.cores, 'cores') : '');
+  // the cores as the headline's small text (as the GPU popover's): the
+  // load readout below keeps its three cells on one row in both languages
+  setBig(ok ? pct0(c.pct) : '—', ok && c.cores ? plural(c.cores, 'cores') : '');
+  setNote('');
   setText('c-user', ok ? pct1(c.user) : '—');
   setText('c-sys', ok ? pct1(c.sys) : '—');
   setText('c-idle', ok ? pct1(c.idle) : '—');
   drawGraph($('c-graph'), { series: cpuSeries(hist), max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct1, ariaLabel: t('cpu') });
+  // the load (1, 5 and 15 minutes; the live sample has only the first, the
+  // status the other two) as a readout
   const sc = (last && last.cpu) || {};
   const l2 = (v) => (Number(v) || 0).toFixed(2);
-  setText('c-load', !ok ? '' : sc.load5 != null && sc.load15 != null
-    ? t('load3', { l1: l2(c.load1), l5: l2(sc.load5), l15: l2(sc.load15), cores: plural(c.cores, 'cores') })
-    : t('load', { load: l2(c.load1), cores: plural(c.cores, 'cores') }));
+  const both = sc.load5 != null && sc.load15 != null;
+  $('c-load').hidden = !ok;
+  setText('c-l1-h', t(both ? 'rd.load1' : 'rd.load'));
+  setText('c-l1', l2(c.load1));
+  $('c-l5-f').hidden = !both; $('c-l15-f').hidden = !both;
+  if (both) { setText('c-l5', l2(sc.load5)); setText('c-l15', l2(sc.load15)); }
   procRows($('c-procs'), ok ? (liveDoc.processes || []).slice(0, 8) : []);
 }
 
-// gpu (v0.6): the busiest GPU's figure in the head with its name and cores
-// (every name with two or more), renderer · tiler · memory as far as the
-// engine read them, the history; with two or more GPUs a row each. With no
+// gpu (v0.6): the busiest GPU's figure in the head with its cores, its name
+// as the note ("2 GPUs" with two or more), renderer, tiler and memory as
+// readouts as far as the engine read them, the history; with two or more
+// GPUs a row each. With no
 // GPU the one message "No GPU readings" (no figure, no graph); '—' only
 // while the first reading is awaited.
 function renderGpuItem() {
@@ -1048,8 +1143,9 @@ function renderGpuItem() {
     if (!none) drawGraph($('g-graph'), { series: gpuSeries(hist), max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct1, ariaLabel: t('gpu.title') });
     return;
   }
-  setBig(pct0(Math.max(...list.map(gpuPct))));
-  setNote(multi ? list.map((g) => g.name).join(' · ') : gpuNameCores(list[0]));
+  setBig(pct0(Math.max(...list.map(gpuPct))), multi ? '' : gpuCores(list[0]));
+  setNote(multi ? t('gpu.count', { n: list.length }) : String(list[0].name || ''));
+  if (multi) $('i-note').title = list.map((x) => x.name).join('\n');
   // one GPU: its figures in the three columns, each only when it was read
   const g = list[0];
   const cells = multi ? [] : [['g-renderer', known(g.renderer) ? pct0(Math.max(0, Math.min(100, g.renderer))) : ''], ['g-tiler', known(g.tiler) ? pct0(Math.max(0, Math.min(100, g.tiler))) : ''], ['g-mem', gpuMem(g)]];
@@ -1057,14 +1153,16 @@ function renderGpuItem() {
   $('g-facts').hidden = multi || !cells.some(([, v]) => v);
   drawGraph($('g-graph'), { series: gpuSeries(hist), max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct1, ariaLabel: t('gpu.title') });
   if (!multi) return;
-  const view = list.map((x) => ({ name: x.name, pct: gpuPct(x), sub: gpuFacts(x).map(([k, v]) => k + ' ' + v).join(' · ') }));
+  // each GPU: its name over its figures (each a label and its value, set
+  // apart by space), a zone wedge of its %, the %
+  const view = list.map((x) => ({ name: x.name, pct: gpuPct(x), facts: gpuFacts(x) }));
   tableRows($('g-list'), () => view.map((x) => {
-    const li = h('li', { title: x.sub ? x.name + ' · ' + x.sub : x.name },
-      h('span', { class: 'g-name' }, h('b', {}, x.name), x.sub ? h('span', {}, x.sub) : null),
-      h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { class: 'bar-fill' })),
+    const w = wedge();
+    fillWedge(w, x.pct);
+    return h('li', { title: [x.name, ...x.facts.map(([k, v]) => k + ' ' + v)].join('\n') },
+      h('span', { class: 'g-name' }, h('b', {}, x.name), x.facts.length ? h('span', { class: 'g-figs' }, ...x.facts.map(([k, v]) => h('span', {}, h('i', {}, k), v))) : null),
+      w,
       h('span', { class: 'g-pct' }, pct0(x.pct)));
-    li.querySelector('.bar-fill').style.width = x.pct + '%';
-    return li;
   }), JSON.stringify([LANG, view]));
 }
 
@@ -1074,7 +1172,10 @@ function renderMemoryItem() {
     setBig(m.pct + '%', t('ofTotal', { used: fmtBytes(m.used), total: fmtBytes(m.total) }));
     setMemOf(m.used, m.total, $('i-big').querySelector('small')); // the short form when the long one does not fit
   } else setBig('—');
-  setNote(ok ? t('pressure.' + (m.pressure === 'critical' || m.pressure === 'warn' ? m.pressure : 'normal')) : '');
+  // the pressure: a tally dot (hollow while normal, edge amber, darkroom
+  // red) and the same words as the window's Monitor and the "all" popover
+  const pr = m.pressure === 'critical' || m.pressure === 'warn' ? m.pressure : 'normal';
+  setNote(ok ? t('pressure.' + pr) : '', pr === 'critical' ? 'bad' : pr === 'warn' ? 'warn' : '');
   const total = m.total || 1;
   const segs = $('m-stack').querySelectorAll('.seg');
   [m.app, m.wired, m.compressed].forEach((v, i) => { const w = v ? Math.max(0, Math.min(100, (v / total) * 100)).toFixed(2) + '%' : '0%'; if (segs[i].style.width !== w) segs[i].style.width = w; });
@@ -1082,7 +1183,8 @@ function renderMemoryItem() {
   setText('m-app', ok ? fmtBytes(m.app) : '—'); setText('m-wired', ok ? fmtBytes(m.wired) : '—');
   setText('m-comp', ok ? fmtBytes(m.compressed) : '—'); setText('m-avail', ok ? fmtBytes(avail) : '—');
   drawGraph($('m-graph'), { series: memSeries(hist), max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct1, ariaLabel: t('memory') });
-  setText('m-swap', ok ? t('swap', { in: fmtBytes(m.swapIn), out: fmtBytes(m.swapOut) }) : '');
+  $('m-swap').hidden = !ok;
+  setText('m-swap-in', ok ? fmtBytes(m.swapIn) : '—'); setText('m-swap-out', ok ? fmtBytes(m.swapOut) : '—');
   renderMemApps();
 }
 
@@ -1091,20 +1193,21 @@ function renderNetworkItem() {
   const ifs = n.ifaces || [];
   if (ok) setBigRates('↓', fmtRate(n.down), '↑', fmtRate(n.up)); else setBig('—');
   const busy = ifs.filter((i) => i.down || i.up);
-  setNote((busy.length ? busy : ifs.slice(0, 1)).map((i) => i.label || i.name).join(' · '));
+  setNote((busy.length ? busy : ifs.slice(0, 1)).map((i) => i.label || i.name).join(', '));
   const mx = GCareGraph.niceMax(hist.down, hist.up);
   drawGraph($('n-graph'), { series: [{ values: hist.down || [], color: G.g1, label: t('legend.down') }, { values: hist.up || [], color: G.g2, label: t('legend.up') }], max: mx, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: fmtRate(mx), hover: true, format: fmtRate, ariaLabel: t('network') });
-  setText('n-total', ok ? t('net.session', { down: fmtBytes(n.totalDown), up: fmtBytes(n.totalUp) }) : '');
+  $('n-total').hidden = !ok;
+  setText('n-total-down', ok ? fmtBytes(n.totalDown) : '—'); setText('n-total-up', ok ? fmtBytes(n.totalUp) : '—');
   // one row per interface: its friendly name over its device name and IPv4
-  // address ("en12 · 192.168.1.23"), then ↓ and ↑. The friendly name has the
+  // address ("en12   192.168.1.23", set apart by space), then ↓ and ↑. The friendly name has the
   // whole first line (a USB LAN adapter's port name is long, and its device
   // name can be en12 or higher); the device name is left out of the second
   // line when it is the friendly name too (no other name: Linux).
   const view = ifs.map((i) => ({ label: i.label || i.name, name: i.name, addr: i.addr || '', down: fmtRate(i.down), up: fmtRate(i.up), idle: !i.down && !i.up }));
-  tableRows($('n-ifaces'), () => view.length ? view.map((i) => h('div', { class: 'i-tr' + (i.idle ? ' idle' : ''), role: 'row', title: [i.label, i.name, i.addr].filter((x, k, a) => x && a.indexOf(x) === k).join(' · ') },
+  tableRows($('n-ifaces'), () => view.length ? view.map((i) => h('div', { class: 'i-tr' + (i.idle ? ' idle' : ''), role: 'row', title: [i.label, i.name, i.addr].filter((x, k, a) => x && a.indexOf(x) === k).join('\n') },
     h('span', { class: 'n-name', role: 'cell' },
       h('b', { class: 'n-label' }, i.label),
-      h('span', { class: 'n-addr' }, i.label !== i.name ? h('span', { class: 'n-dev' }, i.name + ' · ') : null, h('span', { class: i.addr ? null : 'none' }, i.addr || t('net.noAddr')))),
+      h('span', { class: 'n-addr' }, i.label !== i.name ? h('span', { class: 'n-dev' }, i.name) : null, h('span', { class: i.addr ? null : 'none' }, i.addr || t('net.noAddr')))),
     h('span', { class: 'r', role: 'cell' }, i.down),
     h('span', { class: 'r', role: 'cell' }, i.up))) : [h('div', { class: 'i-tr t-empty' }, t(ok ? 'net.none' : 'health.waiting'))], JSON.stringify([LANG, ok, view]));
 }
@@ -1114,7 +1217,7 @@ function renderDiskioItem() {
   const disks = d.disks || [];
   if (ok) setBigRates('R', fmtRate(d.read), 'W', fmtRate(d.write)); else setBig('—');
   const busy = disks.filter((x) => x.read || x.write);
-  setNote((busy.length ? busy : disks.slice(0, 1)).map((x) => x.name).join(' · '));
+  setNote((busy.length ? busy : disks.slice(0, 1)).map((x) => x.name).join(', '));
   const mx = GCareGraph.niceMax(hist.read, hist.write);
   drawGraph($('d-graph'), { series: [{ values: hist.read || [], color: G.g1, label: t('legend.read') }, { values: hist.write || [], color: G.g2, label: t('legend.write') }], max: mx, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: fmtRate(mx), hover: true, format: fmtRate, ariaLabel: t('diskio') });
   const view = disks.map((x) => ({ name: x.name, r: fmtRate(x.read), w: fmtRate(x.write), idle: !x.read && !x.write }));
@@ -1137,10 +1240,12 @@ function renderBatteryItem() {
     for (const id of ['b-state', 'b-time', 'b-cycles', 'b-health']) setText(id, '—');
     return;
   }
-  const level = b.pct >= 20 ? 'ok' : b.pct >= 10 ? 'warn' : 'bad';
+  const level = batteryLevel(b.pct);
   $('b-sec').dataset.level = level;
-  const w = Math.max(0, Math.min(100, b.pct)) + '%';
-  if ($('b-fill').style.width !== w) $('b-fill').style.width = w;
+  fillWedge($('b-wedge'), b.pct);
+  // low: a tally dot and the words under the wedge (the wedge stays grey)
+  $('b-flag').hidden = level === 'ok';
+  if (level !== 'ok') { $('b-flag').dataset.tone = level; setDot($('b-flag').querySelector('.dot'), level); setText('b-flag-text', t(level === 'bad' ? 'bat.veryLow' : 'bat.low')); }
   const state = t('batState.' + (BAT_STATES.includes(b.state) ? b.state : b.charging ? 'charging' : b.plugged ? 'ac' : 'discharging'));
   const draining = b.state === 'discharging' || (!b.charging && !b.plugged);
   const mins = draining ? b.timeToEmptyMin : b.charging ? b.timeToFullMin : 0;
@@ -1151,7 +1256,7 @@ function renderBatteryItem() {
   setText('b-state', state);
   setText('b-cycles', b.cycles > 0 ? num(b.cycles) : '—');
   setText('b-health', b.health > 0 ? b.health + '%' : '—');
-  drawGraph($('b-graph'), { series: [{ values: Array.isArray(hist.battery) ? hist.battery : [], color: batteryTone(b.pct), label: t('legend.level') }], max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct0, ariaLabel: t('battery') });
+  drawGraph($('b-graph'), { series: [{ values: Array.isArray(hist.battery) ? hist.battery : [], color: G.g1, label: t('legend.level') /* series 1 always: a low battery is said by the tally dot and its words, not by a red area */ }], max: 100, height: IGH, cap: LIVE_POINTS, xTicks: xTicks(), yLabel: '100%', hover: true, format: pct0, ariaLabel: t('battery') });
 }
 
 function renderStorageItem() {
@@ -1160,16 +1265,20 @@ function renderStorageItem() {
   // the head: the fullest volume that is there now (as the menu bar's figure)
   let worst = null;
   for (const d of disks) if (!(d.kind === 'network' && d.connected === false) && (!worst || d.pct > worst.pct)) worst = d;
-  setBig(worst ? worst.pct + '%' : '—', worst ? worst.name + ' · ' + t('free', { n: fmtBytes(worst.free) }) : '');
+  setBig(worst ? worst.pct + '%' : '—', worst ? worst.name : '');
   setNote(last ? healthText(st) : t('waiting'));
-  $('s-disks').replaceChildren(...diskRows(disks));
+  $('s-disks').replaceChildren(...diskRows(disks, false));
+  // the last cleanup as readouts: how much, and when
   const lc = st.lastClean;
-  $('s-last').replaceChildren(...(lc ? [fmtBytes(lc.bytes), h('small', {}, df.format(new Date(lc.at)))] : [t(last ? 'noneYet' : 'waiting')]));
-  $('s-last').title = lc ? fmtBytes(lc.bytes) + ' · ' + df.format(new Date(lc.at)) : t('nothingCleaned');
+  setText('s-last', lc ? fmtBytes(lc.bytes) : t(last ? 'noneYet' : 'waiting'));
+  $('s-last').title = lc ? '' : t('nothingCleaned');
+  $('s-last-at-f').hidden = !lc;
+  if (lc) setText('s-last-at', df.format(new Date(lc.at)));
+  // the alerts, each with its tally dot (hollow: none, or still waiting)
   const alerts = st.alerts || [];
   $('s-alerts').replaceChildren(...(alerts.length
-    ? alerts.map((a) => h('li', { 'data-level': a.level === 'bad' ? 'bad' : 'warn', title: alertText(a) }, icon('alert'), h('span', {}, alertText(a))))
-    : [h('li', { 'data-level': last && disks.length ? 'ok' : 'wait' }, icon(last && disks.length ? 'check' : 'clock'), h('span', {}, t(last && disks.length ? 'alerts.none' : 'waiting')))]));
+    ? alerts.map((a) => { const lv = a.level === 'bad' ? 'bad' : 'warn'; return h('li', { 'data-level': lv, title: alertText(a) }, dot(lv), h('span', {}, alertText(a))); })
+    : [h('li', { 'data-level': last && disks.length ? 'ok' : 'wait' }, dot(''), h('span', {}, t(last && disks.length ? 'alerts.none' : 'waiting')))]));
 }
 
 const ITEM_RENDER = { storage: renderStorageItem, cpu: renderCpuItem, gpu: renderGpuItem, memory: renderMemoryItem, network: renderNetworkItem, diskio: renderDiskioItem, battery: renderBatteryItem };

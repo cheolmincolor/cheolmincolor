@@ -10,7 +10,10 @@
 // 32×18 px (26×18 for the two bars), drawn at 2x, transparent behind, and
 // in colour (not a template image): the graphs are the user's approved
 // exception to the GRAY ZONE grey-only rule, so only the graph marks take
-// the palette and everything else stays the dark greys.
+// the film point colours (2026-12, "surround and edge") and everything else
+// stays grey. The battery and storage level bars are grey (zone VIII) while
+// all is well and take edge amber or darkroom red only at the warn and bad
+// levels: in the ordinary state the menu bar shows no status colour.
 //
 // Nothing here needs Electron, so node --test graph.test.js checks it.
 // The rasteriser is a few hundred lines on purpose: every shape is drawn
@@ -22,14 +25,15 @@
 
 const zlib = require('node:zlib');
 
-// The spec's palette (web/style.css has the same values as :root tokens).
+// The film point colours as graph series (web/style.css and tray.css have
+// the same values as :root tokens).
 const PALETTE = Object.freeze({
-  g1: '#5B8CFF',    // series 1: CPU user, GPU, network down, disk read, memory, storage bar
-  g2: '#F2B84B',    // series 2: CPU system, network up, disk write
-  g3: '#B388FF',    // memory compressed (the popover and Monitor use it; not drawn here)
-  ok: '#42D392',    // battery ≥ 20
-  warn: '#F2B84B',  // battery 10–19, storage at the warn threshold
-  bad: '#FF6B6B',   // battery < 10, storage at the bad threshold
+  g1: '#6FA8C9',    // series 1, slide cyan: CPU user, GPU, network down, disk read, memory
+  g2: '#D8A24E',    // series 2, edge amber: CPU system, network up, disk write
+  g3: '#6DB394',    // series 3, negative green: memory compressed (the popover and Monitor use it; not drawn here)
+  level: '#C6C6C6', // a battery ≥ 20 and a storage bar below the warn threshold: neutral (zone VIII)
+  warn: '#D8A24E',  // edge amber: battery 10–19, storage at the warn threshold
+  bad: '#D2564A',   // darkroom red: battery < 10, storage at the bad threshold
   empty: '#303030', // no data: the empty bar's track
   grid: '#333333',  // the baseline under a graph that has something to show
   label: '#8A8A8A', // the bar outlines, and the baseline of a graph with nothing to show (the greys the design rules allow)
@@ -50,7 +54,7 @@ const SUB = 4;            // sub-columns per device pixel (horizontal anti-alias
 
 // ── colours ──────────────────────────────────────────────────────────────
 
-// hexToRGB turns '#5B8CFF' into [r, g, b] in 0–1.
+// hexToRGB turns '#6FA8C9' into [r, g, b] in 0–1.
 function hexToRGB(hex) {
   const h = String(hex).replace('#', '');
   const n = parseInt(h, 16);
@@ -325,8 +329,8 @@ function drawBaseline(c, geo, rgb) {
 // drawCPU: user (g1) stacked under system (g2) on a 100 % scale, each band
 // with a 1-px edge line in its colour so the bands read on any menu bar.
 // The user edge is drawn last, over the system edge: at low load the two
-// edges lie almost on top of each other, and the g1 blue reads on a light
-// menu bar where the g2 orange alone is faint (about 1.5:1 on #ECECEC).
+// edges lie almost on top of each other, and the g1 cyan reads on a light
+// menu bar better than the g2 amber alone (about 2.2:1 against 1.9:1 on #ECECEC).
 function drawCPU(c, geo, s, [user, sys]) {
   const u = user.map((v) => Math.min(100, v) / 100);
   const t = user.map((v, i) => Math.min(100, v + sys[i]) / 100);
@@ -340,7 +344,7 @@ function drawCPU(c, geo, s, [user, sys]) {
 // drawLines: one or two series on the window's own scale (the maximum
 // over every value shown), each an area at FILL_ALPHA under a 1-px line;
 // the lines last to first, so the g1 line lies on top where they meet (it
-// reads on a light menu bar, the g2 orange hardly does). For memory and
+// reads a little better on a light menu bar than the g2 amber). For memory and
 // the GPU the scale is 100 % and the one line is g1.
 function drawLines(c, geo, s, list, colours, max) {
   const curves = list.map((a) => curveOf(a.map((v) => Math.min(1, v / max)), geo));
@@ -367,14 +371,15 @@ function drawSeries(c, kind, list, s) {
   else drawLines(c, geo, s, list, pctScale ? [RGB.g1] : [RGB.g1, RGB.g2], max);
 }
 
-// batteryLevel is the colour of a battery at pct: ok ≥ 20, warn 10–19, bad < 10.
+// batteryLevel is the level of a battery at pct: ok ≥ 20, warn 10–19, bad < 10.
 function batteryLevel(pct) {
   return pct >= 20 ? 'ok' : pct >= 10 ? 'warn' : 'bad';
 }
 
 // drawBattery: a battery outline (label grey, so it shows on a light or a
-// dark menu bar) with its nub, an empty-grey track inside and the level
-// in the level's colour. No percent → the empty battery.
+// dark menu bar) with its nub, an empty-grey track inside and the level:
+// the light level grey while ok (it stands out of the dark track on either
+// menu bar), edge amber or darkroom red when low. No percent → the empty battery.
 function drawBattery(c, s, pct) {
   const x0 = 1 * s, x1 = 23 * s, y0 = 4.5 * s, y1 = 13.5 * s;
   c.fillShape(x0, x1, ring(x0, y0, x1, y1, 2 * s, s), RGB.label, 1);
@@ -385,12 +390,13 @@ function drawBattery(c, s, pct) {
   const fx0 = tx0 + s, fy0 = ty0 + s, fy1 = ty1 - s;
   const full = tx1 - s - fx0;
   const wdt = pct > 0 ? Math.max(s, full * pct / 100) : 0;
-  if (wdt > 0) c.fillShape(fx0, fx0 + wdt, rrect(fx0, fy0, fx0 + wdt, fy1, s), RGB[batteryLevel(pct)], 1);
+  const level = batteryLevel(pct);
+  if (wdt > 0) c.fillShape(fx0, fx0 + wdt, rrect(fx0, fy0, fx0 + wdt, fy1, s), level === 'ok' ? RGB.level : RGB[level], 1);
 }
 
-// drawStorage: the fullest volume as a horizontal bar — g1 while ok, warn
-// orange or bad red past the engine's thresholds (the caller decides the
-// level). No percent → the empty track.
+// drawStorage: the fullest volume as a horizontal bar — the level grey
+// while ok, edge amber or darkroom red past the engine's thresholds (the
+// caller decides the level). No percent → the empty track.
 function drawStorage(c, s, pct, level) {
   const x0 = 1 * s, x1 = 25 * s, y0 = 6 * s, y1 = 12 * s;
   c.fillShape(x0, x1, ring(x0, y0, x1, y1, 1.5 * s, s), RGB.label, 1);
@@ -399,7 +405,7 @@ function drawStorage(c, s, pct, level) {
   if (Number.isNaN(pct)) return;
   const full = tx1 - tx0;
   const wdt = pct > 0 ? Math.max(s, full * pct / 100) : 0;
-  const colour = level === 'ok' ? RGB.g1 : RGB[level];
+  const colour = level === 'ok' ? RGB.level : RGB[level];
   if (wdt > 0) c.fillShape(tx0, tx0 + wdt, rrect(tx0, ty0, tx0 + wdt, ty1, 0.5 * s), colour, 1);
 }
 
