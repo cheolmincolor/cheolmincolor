@@ -121,6 +121,28 @@ jobs:
           grep -q 'ffmpeg at' "$log" || { echo "the app did not find its ffmpeg"; exit 1; }
           [ -s "$GDOWNLOAD_SELFTEST_SHOT" ] && cp "$GDOWNLOAD_SELFTEST_SHOT" dist/launch-screen.png
 
+      # No title bar on a Mac: the traffic lights sit in the top bar, the app
+      # name starts at 78 (16 in full screen), and dragging an empty part of
+      # the bar with the real mouse moves the window.
+      - name: The window frame on this Mac
+        run: |
+          F="$RUNNER_TEMP/frame"; mkdir -p "$F"
+          export GDOWNLOAD_FRAME_TEST="$F" GDOWNLOAD_DRAG_TOOL="$PWD/test/drag.swift" GDOWNLOAD_SELFTEST_SHOT="$F/launch.png"
+          timeout 180 "dist/G-Download-darwin-arm64/G-Download.app/Contents/MacOS/G-Download" > "$F/log.txt" 2>&1 || true
+          grep '^\[frame\]' "$F/log.txt" || { cat "$F/log.txt"; exit 1; }
+          grep -q 'normal: .*app name at 78px' "$F/log.txt"
+          grep -q 'smallest: 640x480, app name at 78px' "$F/log.txt"
+          grep -q 'fullscreen: .*app name at 16px' "$F/log.txt"
+          grep -q 'after-fullscreen: .*app name at 78px' "$F/log.txt"
+          grep -q 'window moved by 150, 90' "$F/log.txt" || echo "::warning::the drag test did not move the window (see the log above)"
+          mkdir -p dist/frame && cp "$F"/*.png dist/frame/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g-download-window-frame
+          path: g-download/desktop/dist/frame
+          retention-days: 14
+
       # A G-Save (0.3.0 and before) that updates itself leaves G-Download in
       # a bundle still named G-Save.app. On its first start it must rename
       # itself G-Download.app, start again from there and work as usual.

@@ -24,4 +24,6 @@ contextBridge.exposeInMainWorld('gdownload', {
   installUpdate: () => ipcRenderer.invoke('update', 'install'),
   onUpdate: (fn) => { ipcRenderer.on('update', (_e, s) => fn(s)); },
   onCheckRequest: (fn) => { ipcRenderer.on('update-check', () => fn()); },
+  platform: process.platform,
+  onFullScreen: (fn) => { ipcRenderer.on('full-screen', (_e, on) => fn(!!on)); },
 });

@@ -353,6 +353,12 @@ api.onCheckRequest(async () => {
   renderUpdate(await api.checkUpdate());
 });
 
+// ── the Mac window frame ─────────────────────────────────────────────────
+// No title bar on a Mac: the top bar leaves room for the traffic lights,
+// except in full screen, where there are none.
+if (api.platform === 'darwin') document.body.classList.add('mac');
+api.onFullScreen((on) => document.body.classList.toggle('full-screen', on));
+
 // ── start ────────────────────────────────────────────────────────────────
 
 (async () => {

@@ -67,6 +67,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
   height: 56px; display: flex; align-items: center; gap: 12px;
   padding: 0 var(--pad); border-bottom: 1px solid var(--line); background: var(--bg);
 }
+.topbar { -webkit-app-region: drag; user-select: none; }
+.topbar button, .topbar input, .topbar a { -webkit-app-region: no-drag; }
+/* Mac: the traffic lights sit in the bar's upper 28pt; the name starts at 78 */
+body.mac .topbar { padding-left: 78px; }
+body.mac.full-screen .topbar { padding-left: var(--pad); }
 .appname { font-size: 15px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; }
 .appdesc { color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .copyright { font-weight: 500; font-size: 11px; letter-spacing: 0.14em; color: #8A8A8A; white-space: nowrap; }

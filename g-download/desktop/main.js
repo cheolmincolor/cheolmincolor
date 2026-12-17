@@ -141,6 +141,9 @@ function createWindow() {
     title: 'G-Download',
     backgroundColor: '#121212', // same as the page: no white flash
     autoHideMenuBar: true,
+    // Mac: no title bar strip; the top bar runs to the top of the window and
+    // the traffic lights sit in its upper 28pt (index.html leaves them room)
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' } : {}),
     show: false,                // shown when the launch screen is done
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -159,6 +162,11 @@ function createWindow() {
     if (askStop()) { quitting = true; app.quit(); }
   });
   win.on('closed', () => { win = null; });
+  // full screen has no traffic lights, so the app name moves back to the edge
+  const sendFull = () => win && win.webContents.send('full-screen', win.isFullScreen());
+  win.on('enter-full-screen', sendFull);
+  win.on('leave-full-screen', sendFull);
+  win.webContents.on('did-finish-load', sendFull);
   win.loadURL(page);
 }
 
@@ -442,6 +450,7 @@ async function launch() {
     await ui.finish();
     launching = false;
     if (win) win.show();
+    if (process.env.GDOWNLOAD_FRAME_TEST) await frameTest(process.env.GDOWNLOAD_FRAME_TEST);
     if (process.env.GDOWNLOAD_MAIN_SHOT) {
       await new Promise((r) => setTimeout(r, 800));
       fs.writeFileSync(process.env.GDOWNLOAD_MAIN_SHOT, (await win.webContents.capturePage()).toPNG());
@@ -458,6 +467,40 @@ async function launch() {
     screen.failed(launchProblem(e));
     if (selfTest) { await screen.capture(selfTest); app.exit(1); }
   }
+}
+
+// frameTest (CI on a Mac): capture the whole window, traffic lights
+// included, as a normal window, at its smallest and in full screen, and log
+// where the app name starts. Then drag the top bar with the real mouse
+// (tools/drag.swift) and log whether the window moved.
+async function frameTest(dir) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const run = (cmd, args) => new Promise((r) => execFile(cmd, args, (e, out, err) => r(e ? 'failed: ' + (err || e.message) : out)));
+  const shot = async (name) => {
+    await wait(1200);
+    const b = win.getBounds();
+    const left = await win.webContents.executeJavaScript("getComputedStyle(document.querySelector('.topbar')).paddingLeft");
+    const r = await run('screencapture', ['-x', '-R' + [b.x, b.y, b.width, b.height].join(','), path.join(dir, name + '.png')]);
+    console.log('[frame] ' + name + ': ' + b.width + 'x' + b.height + ', app name at ' + left + (r.startsWith('failed') ? ', screenshot ' + r : ''));
+  };
+  win.setBounds({ x: 120, y: 120, width: 960, height: 680 });
+  win.focus();
+  await shot('normal');
+  const before = win.getBounds();
+  // press on an empty part of the top bar (to the right of the name) and drag 150, 90
+  const from = [before.x + 420, before.y + 28];
+  console.log('[frame] drag: ' + (await run('swift', [process.env.GDOWNLOAD_DRAG_TOOL, String(from[0]), String(from[1]), String(from[0] + 150), String(from[1] + 90)])).trim());
+  await wait(800);
+  const after = win.getBounds();
+  console.log('[frame] window moved by ' + (after.x - before.x) + ', ' + (after.y - before.y));
+  win.setBounds({ x: 120, y: 120, width: 640, height: 480 });
+  await shot('smallest');
+  win.setFullScreen(true);
+  for (let i = 0; i < 40 && !win.isFullScreen(); i++) await wait(250);
+  await shot('fullscreen');
+  win.setFullScreen(false);
+  for (let i = 0; i < 40 && win.isFullScreen(); i++) await wait(250);
+  await shot('after-fullscreen');
 }
 
 // renameFromOldName: a G-Save that updated itself to G-Download is still
