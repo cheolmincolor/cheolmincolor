@@ -487,9 +487,9 @@ async function frameTest(dir) {
   win.focus();
   await shot('normal');
   const before = win.getBounds();
-  // press on an empty part of the top bar (to the right of the name) and drag 150, 90
+  // press on an empty part of the top bar (to the right of the name) and drag 150, 40
   const from = [before.x + 420, before.y + 28];
-  console.log('[frame] drag: ' + (await run('swift', [process.env.GDOWNLOAD_DRAG_TOOL, String(from[0]), String(from[1]), String(from[0] + 150), String(from[1] + 90)])).trim());
+  console.log('[frame] drag: ' + (await run('swift', [process.env.GDOWNLOAD_DRAG_TOOL, String(from[0]), String(from[1]), String(from[0] + 150), String(from[1] + 40)])).trim());
   await wait(800);
   const after = win.getBounds();
   console.log('[frame] window moved by ' + (after.x - before.x) + ', ' + (after.y - before.y));

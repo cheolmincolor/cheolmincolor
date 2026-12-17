@@ -137,7 +137,7 @@ jobs:
           grep -q 'smallest: 640x480, app name at 78px' "$F/log.txt"
           grep -q 'fullscreen: .*app name at 16px' "$F/log.txt"
           grep -q 'after-fullscreen: .*app name at 78px' "$F/log.txt"
-          grep -q 'window moved by 150, 90' "$F/log.txt" || echo "::warning::the drag test did not move the window (see the log above)"
+          grep -q 'window moved by 150, 40' "$F/log.txt" || { echo "dragging the top bar did not move the window"; exit 1; }
           mkdir -p dist/frame && cp "$F"/*.png dist/frame/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
