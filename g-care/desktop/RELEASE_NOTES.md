@@ -1,5 +1,2 @@
-- New look, following the GRAY ZONE design rules: calmer greys, and colour only where it means something. Blue-green marks what is running or selected, amber a warning, red a failure, green a finished cleanup. Volumes that are fine show a plain circle instead of a green check.
-- Usage is shown as an 11-step grey zone wedge (disks, memory, battery, processes, apps, cleaning and update progress). A warning is a coloured dot with words next to it.
-- Figures are laid out as label and value (for example Load 0.63, Cores 4) instead of one line joined with dots, and the main numbers are larger.
-- Graphs keep their colours, now in the new palette.
-- The launch screen marks G-Care as zone X.
+- Lists are calmer: the small usage wedges in the process and app rows no longer outline their last cell in white, so a column of rows reads as figures, not checkboxes. The larger wedges (battery, cleaning, updates) keep it.
+- The launch screen shows G-Care's zone X once, above its cell, instead of twice.
