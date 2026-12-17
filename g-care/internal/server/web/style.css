@@ -84,8 +84,9 @@ button { font: inherit; }
 /* ── zone wedge (usage and progress) ───────────────────── */
 /* 11 equal cells, zone 0 → X. A filled cell wears its own zone grey, the
    cell in progress fills from the left by its fraction, an empty cell is a
-   1px #333333 outline. Zone 0 always has its #2A2A2A outline, G-Care's own
-   zone (X) its #E8E8E8 one. No colour: a warning level is told by a tally
+   1px #333333 outline. Zone 0 always has its #2A2A2A outline. G-Care's own
+   zone (X) has its #E8E8E8 one on big (28) and normal (14) wedges only, not
+   on the 8px wedges inside list rows (rule of 2026-12-17). No colour: a warning level is told by a tally
    dot and words beside the wedge. A failed run is hatched. */
 .wedge { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 3px; height: 14px; min-width: 74px; }
 .wedge.big { height: 28px; gap: 4px; }
@@ -93,7 +94,7 @@ button { font: inherit; }
 .wedge > i { position: relative; display: block; overflow: hidden; outline: 1px solid #333333; outline-offset: -1px; }
 .wedge > i.on { outline-color: transparent; }
 .wedge > i:first-child { outline-color: #2A2A2A; }
-.wedge > i:last-child { outline-color: #E8E8E8; }
+.wedge:not(.slim) > i:last-child { outline-color: #E8E8E8; }
 .wedge > i > b { position: absolute; top: 0; bottom: 0; left: 0; width: 0; display: block; }
 .wedge > i:nth-child(1) > b { background: #000000; }
 .wedge > i:nth-child(2) > b { background: #1B1B1B; }

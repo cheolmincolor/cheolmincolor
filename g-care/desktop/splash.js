@@ -21,6 +21,10 @@ function render(s) {
   if (Number.isInteger(s.zone)) {
     cells.forEach((c, i) => c.classList.toggle('own', i === s.zone));
     [...zones.children].forEach((z, i) => { z.textContent = i === s.zone ? ROMAN[i] : ''; });
+    // The numeral above the own cell would repeat the end label under the
+    // wedge (zone 0 or X): keep the one above, hide the one under it.
+    document.getElementById('end0').classList.toggle('dup', s.zone === 0);
+    document.getElementById('endX').classList.toggle('dup', s.zone === ROMAN.length - 1);
   }
   if (Number.isInteger(s.done)) cells.forEach((c, i) => c.classList.toggle('on', i < s.done));
   if (s.status != null) document.getElementById('status').textContent = s.status;

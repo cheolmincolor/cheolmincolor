@@ -75,7 +75,8 @@ body:not(.native) .native-only { display: none !important; }
    A filled cell is its own zone grey; the cell in progress fills from the
    left by its fraction (--f, set by tray.js); an empty cell is a 1px
    #333333 outline. Zone 0 always has its #2A2A2A outline (black on a
-   near-black page), G-Care's own zone (X) its #E8E8E8 one. 8px inside a
+   near-black page). G-Care's own zone (X) has its #E8E8E8 one on the 14px
+   wedge only, not on the 8px row wedges (rule of 2026-12-17). 8px inside a
    list row, 14px (.n) for the battery's level. A warning is said by a tally
    dot and words beside the wedge, never by colouring it. */
 .wedge { display: flex; gap: 3px; height: 8px; min-width: 0; }
@@ -92,7 +93,8 @@ body:not(.native) .native-only { display: none !important; }
 .wedge i:nth-child(8) { --z: var(--z7); }
 .wedge i:nth-child(9) { --z: var(--z8); }
 .wedge i:nth-child(10) { --z: var(--z9); }
-.wedge i:nth-child(11) { --z: var(--z10); border-color: #E8E8E8; }
+.wedge i:nth-child(11) { --z: var(--z10); }
+.wedge.n i:nth-child(11) { border-color: #E8E8E8; }
 .off .wedge { opacity: .55; }
 
 /* ── readouts: the name above (12px #8A8A8A), the value under it (20px);

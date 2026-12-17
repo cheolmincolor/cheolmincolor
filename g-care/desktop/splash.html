@@ -30,6 +30,8 @@ body {
 .wedge i.on { background: var(--g); border-color: var(--g); }
 .wedge i.z0 { border-color: #2A2A2A; }      /* zone 0 always: black on a near-black page */
 .wedge i.own { border-color: #E8E8E8 !important; } /* this app's zone (G-Care: X, the last cell) */
+/* an app whose own zone is 0 or X has its numeral above the cell: the end label under it is hidden (2026-12-17) */
+.foot .dup { visibility: hidden; }
 .foot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; font-size: 11px; color: #8A8A8A; }
 body.failed { -webkit-app-region: no-drag; cursor: pointer; }
 body.failed .foot #status { color: #E8E8E8; }
@@ -45,7 +47,7 @@ body.failed .foot #status { color: #E8E8E8; }
   <div>
     <div class="zones" id="zones"></div>
     <div class="wedge" id="wedge"></div>
-    <div class="foot"><span>0</span><span id="status"></span><span>X</span></div>
+    <div class="foot"><span id="end0">0</span><span id="status"></span><span id="endX">X</span></div>
   </div>
   <script src="splash.js"></script>
 </body>
