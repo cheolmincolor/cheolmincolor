@@ -213,9 +213,12 @@ def chrome_checks(js):
                 len(btn) == 3 and top28 and right < g["logo"][0] and g["pad"] == "78px" and g["mac"]))
     fr0 = on_main(lambda: win.frame())
 
-    def to_top():  # 화면 맨 위(메뉴 막대 아래)에 붙여 아래로 끌 자리를 만듦
+    min0 = on_main(lambda: win.contentMinSize())
+
+    def to_top():  # 끌기 확인용: 창을 낮춰(600pt) 화면 맨 위에 붙여 아래로 내려갈 자리를 만듦 (CI 화면은 Dock 을 빼면 679pt)
+        win.setContentMinSize_(AppKit.NSMakeSize(min0.width, 600))
         vf = AppKit.NSScreen.screens()[0].visibleFrame()
-        win.setFrameTopLeftPoint_(AppKit.NSMakePoint(vf.origin.x, vf.origin.y + vf.size.height))
+        win.setFrame_display_(AppKit.NSMakeRect(vf.origin.x, vf.origin.y + vf.size.height - 600, 1020, 600), True)
     on_main(to_top)
     time.sleep(0.5)
     fr = on_main(lambda: win.frame())
@@ -274,6 +277,7 @@ def chrome_checks(js):
     else:
         out.append((f"빈 곳을 두 번 누르면 확대되고, 다시 두 번 누르면 원래대로 (맥 설정 {act})",
                     key(fr4) != key(fr3) and abs(key(fr5)[2] - key(fr3)[2]) <= 2 and abs(key(fr5)[3] - key(fr3)[3]) <= 2))
+    on_main(lambda: win.setContentMinSize_(min0))
     on_main(lambda: win.setFrame_display_(fr0, True))  # 원래 자리·크기로
     time.sleep(0.8)
     # 4) 가장 작은 창: © GRAY ZONE 과 버튼이 겹치지 않음
