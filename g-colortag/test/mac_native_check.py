@@ -234,6 +234,20 @@ def chrome_checks(js):
     out.append((f"신호등은 기본 자리(위 28pt 안), 앱 아이콘과 겹치지 않음 (신호등 끝 x={right:.0f}, 아이콘 시작 x={g['logo'][0]:.0f})",
                 len(btn) == 3 and top28 and right < g["logo"][0] and g["pad"] == "78px" and g["mac"]))
     fr0 = on_main(lambda: win.frame())
+    # 보통 창 캡처는 실제 창 크기 그대로 (끌기 확인을 위해 창을 낮추기 전에)
+    time.sleep(0.5)
+    img_n = capture_window(win.windowNumber(), os.path.join(OUT, "chrome_normal.png"))
+    thumb(os.path.join(OUT, "chrome_normal.png"), "보통 창")
+    gx = json.loads(js("JSON.stringify((() => { const R = (s) => { const e = document.querySelector(s); if (!e || e.offsetParent === null) return null; "
+                       "const b = e.getBoundingClientRect(); return [b.left, b.right]; }; return { brand: R('header .brand'), gz: R('#gzmark'), upd: R('#upd'), "
+                       "sh: document.scrollingElement.scrollHeight, ih: innerHeight, sw: document.scrollingElement.scrollWidth, iw: innerWidth }; })())"))
+    ch = on_main(lambda: win.contentView().frame().size.height)
+    ex0, ex1 = gx["brand"][1] + 12, min(r[0] for r in (gx["upd"], gx["gz"]) if r) - 12
+    band_ok, right_ok = band_check(img_n, fr0.size.width, ex0, ex1, "보통 창 캡처")
+    step(f"화면 크기: 내용 {gx['iw']}×{gx['ih']} / 문서 {gx['sw']}×{gx['sh']} / 창 내용 높이 {ch:.0f}")
+    out.append(("보통 창 캡처: 제목 표시줄 띠 없이 상단 바 바탕(#121212)이 창 맨 위부터", band_ok))
+    out.append((f"보통 창: 스크롤 막대 없음 (문서 높이 {gx['sh']} = 화면 높이 {gx['ih']}, 창 내용 {ch:.0f})",
+                right_ok and gx["sh"] <= gx["ih"] and abs(gx["ih"] - ch) <= 1))
 
     min0 = on_main(lambda: win.contentMinSize())
 
@@ -244,18 +258,6 @@ def chrome_checks(js):
     on_main(to_top)
     time.sleep(0.5)
     fr = on_main(lambda: win.frame())
-    img_n = capture_window(win.windowNumber(), os.path.join(OUT, "chrome_normal.png"))
-    thumb(os.path.join(OUT, "chrome_normal.png"), "보통 창")
-    gx = json.loads(js("JSON.stringify((() => { const R = (s) => { const e = document.querySelector(s); if (!e || e.offsetParent === null) return null; "
-                       "const b = e.getBoundingClientRect(); return [b.left, b.right]; }; return { brand: R('header .brand'), gz: R('#gzmark'), upd: R('#upd'), "
-                       "sh: document.scrollingElement.scrollHeight, ih: innerHeight, sw: document.scrollingElement.scrollWidth, iw: innerWidth }; })())"))
-    ch = on_main(lambda: win.contentView().frame().size.height)
-    ex0, ex1 = gx["brand"][1] + 12, min(r[0] for r in (gx["upd"], gx["gz"]) if r) - 12
-    band_ok, right_ok = band_check(img_n, fr.size.width, ex0, ex1, "보통 창 캡처")
-    step(f"화면 크기: 내용 {gx['iw']}×{gx['ih']} / 문서 {gx['sw']}×{gx['sh']} / 창 내용 높이 {ch:.0f}")
-    out.append(("보통 창 캡처: 제목 표시줄 띠 없이 상단 바 바탕(#121212)이 창 맨 위부터", band_ok))
-    out.append((f"보통 창: 스크롤 막대 없음 (문서 높이 {gx['sh']} = 화면 높이 {gx['ih']}, 창 내용 {ch:.0f})",
-                right_ok and gx["sh"] <= gx["ih"] and abs(gx["ih"] - ch) <= 1))
     scr_h = on_main(lambda: AppKit.NSScreen.screens()[0].frame().size.height)
     to_screen = lambda f, x, y: (f.origin.x + x, scr_h - (f.origin.y + f.size.height) + y)  # noqa: E731
     left_edge = g["brand"][2]
