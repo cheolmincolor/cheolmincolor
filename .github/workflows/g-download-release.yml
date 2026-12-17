@@ -128,7 +128,10 @@ jobs:
         run: |
           F="$RUNNER_TEMP/frame"; mkdir -p "$F"
           export GDOWNLOAD_FRAME_TEST="$F" GDOWNLOAD_DRAG_TOOL="$PWD/test/drag.swift" GDOWNLOAD_SELFTEST_SHOT="$F/launch.png"
-          timeout 180 "dist/G-Download-darwin-arm64/G-Download.app/Contents/MacOS/G-Download" > "$F/log.txt" 2>&1 || true
+          "dist/G-Download-darwin-arm64/G-Download.app/Contents/MacOS/G-Download" > "$F/log.txt" 2>&1 &
+          pid=$!
+          for i in $(seq 1 180); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+          kill -9 "$pid" 2>/dev/null || true
           grep '^\[frame\]' "$F/log.txt" || { cat "$F/log.txt"; exit 1; }
           grep -q 'normal: .*app name at 78px' "$F/log.txt"
           grep -q 'smallest: 640x480, app name at 78px' "$F/log.txt"
