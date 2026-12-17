@@ -161,6 +161,131 @@ def control_window():
     AppHelper.callAfter(lambda: CONTROL["win"].close())
 
 
+def on_main(fn):
+    """메인 스레드에서 fn 을 실행하고 결과를 돌려받음."""
+    from PyObjCTools import AppHelper
+    box, ev = {}, threading.Event()
+
+    def run():
+        try:
+            box["v"] = fn()
+        except Exception as e:
+            box["e"] = e
+        ev.set()
+    AppHelper.callAfter(run)
+    ev.wait(10)
+    if "e" in box:
+        raise box["e"]
+    return box.get("v")
+
+
+def mouse(kind, x, y, clicks=1):
+    """화면 좌표(왼쪽 위 기준)에 실제 마우스 이벤트를 보냄."""
+    import Quartz as Q
+    t = {"down": Q.kCGEventLeftMouseDown, "up": Q.kCGEventLeftMouseUp, "drag": Q.kCGEventLeftMouseDragged,
+         "move": Q.kCGEventMouseMoved}[kind]
+    e = Q.CGEventCreateMouseEvent(None, t, (x, y), Q.kCGMouseButtonLeft)
+    Q.CGEventSetIntegerValueField(e, Q.kCGMouseEventClickState, clicks)
+    Q.CGEventPost(Q.kCGHIDEventTap, e)
+    time.sleep(0.03)
+
+
+def chrome_checks(js):
+    """제목 표시줄 띠 없음 · 신호등 자리 · 빈 곳 끌기 · 두 번 누르기 · 가장 작은 창 · 전체 화면."""
+    import AppKit
+    import chrome
+    from webview.platforms.cocoa import BrowserView
+    out = []
+    win = BrowserView.instances[app.WINDOW.uid].window
+    st = on_main(chrome.state)
+    step(f"창 모양: {st}")
+    out.append(("창: 제목 표시줄 띠 없음 (내용이 창 맨 위까지, 제목 표시줄 투명, 제목 숨김)",
+                bool(st.get("fullsize") and st.get("transparent") and st.get("title_hidden"))))
+    g = json.loads(js("JSON.stringify((() => { const R = (s) => { const e = document.querySelector(s); if (!e || e.offsetParent === null) return null; "
+                      "const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }; "
+                      "return { logo: R('header .logo'), brand: R('header .brand'), upd: R('#upd'), gz: R('#gzmark'), guide: R('#guideBtn'), add: R('#addBtn'), "
+                      "pad: getComputedStyle(document.querySelector('header')).paddingLeft, mac: document.documentElement.classList.contains('macwin') }; })())"))
+    btn = st.get("buttons", {})
+    right = max((b[0] + b[2] for b in btn.values() if b[4]), default=0)
+    top28 = all(b[1] >= 0 and b[1] + b[3] <= 28 for b in btn.values() if b[4])
+    step(f"신호등 {btn} · 앱 아이콘 {g['logo']} · 여백 {g['pad']}")
+    out.append((f"신호등은 기본 자리(위 28pt 안), 앱 아이콘과 겹치지 않음 (신호등 끝 x={right:.0f}, 아이콘 시작 x={g['logo'][0]:.0f})",
+                len(btn) == 3 and top28 and right < g["logo"][0] and g["pad"] == "78px" and g["mac"]))
+    fr = on_main(lambda: win.frame())
+    capture_window(win.windowNumber(), os.path.join(OUT, "chrome_normal.png"))
+    scr_h = on_main(lambda: AppKit.NSScreen.screens()[0].frame().size.height)
+    to_screen = lambda f, x, y: (f.origin.x + x, scr_h - (f.origin.y + f.size.height) + y)  # noqa: E731
+    left_edge = g["brand"][2]
+    right_edge = min(r[0] for r in (g["upd"], g["gz"], g["guide"]) if r)
+    ex, ey = (left_edge + right_edge) / 2, 28  # 상단 바의 빈 곳
+    # 1) 빈 곳 끌기
+    time.sleep(0.5)
+    sx, sy = to_screen(fr, ex, ey)
+    mouse("move", sx, sy)
+    mouse("down", sx, sy)
+    for k in range(1, 11):
+        mouse("drag", sx + 12 * k, sy + 6 * k)
+    mouse("up", sx + 120, sy + 60)
+    time.sleep(0.8)
+    fr2 = on_main(lambda: win.frame())
+    dx, dy = fr2.origin.x - fr.origin.x, fr2.origin.y - fr.origin.y
+    step(f"빈 곳 끌기: 창 이동 ({dx:.0f}, {-dy:.0f}) (기대 약 120, 60)")
+    out.append((f"상단 바의 빈 곳을 끌면 창이 옮겨짐 (이동 {dx:.0f}, {-dy:.0f})", abs(dx - 120) <= 12 and abs(-dy - 60) <= 12))
+    # 2) 버튼은 그대로 눌림 (태그 안내 버튼 → 안내 화면)
+    b = g["guide"]
+    bx, by = to_screen(fr2, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+    mouse("move", bx, by)
+    mouse("down", bx, by)
+    mouse("up", bx, by)
+    time.sleep(0.8)
+    fr3 = on_main(lambda: win.frame())
+    opened = bool(js("GCT.intro()"))
+    out.append(("상단 바의 버튼은 그대로 눌림 (태그 안내가 열리고 창은 그대로)",
+                opened and abs(fr3.origin.x - fr2.origin.x) < 1 and abs(fr3.origin.y - fr2.origin.y) < 1))
+    js("GCT.closeIntro()")
+    time.sleep(0.6)
+    # 3) 빈 곳 두 번 누르기 → 맥 설정대로 확대 (기본: 확대)
+    act = (AppKit.NSUserDefaults.standardUserDefaults().persistentDomainForName_("NSGlobalDomain") or {}).get("AppleActionOnDoubleClick")
+    sx, sy = to_screen(fr3, ex, ey)
+    mouse("move", sx, sy)
+    for c in (1, 2):
+        mouse("down", sx, sy, c)
+        mouse("up", sx, sy, c)
+    time.sleep(1.5)
+    fr4 = on_main(lambda: win.frame())
+    grew = fr4.size.width > fr3.size.width + 50 or fr4.size.height > fr3.size.height + 50
+    step(f"두 번 누르기 (맥 설정 {act}): 창 {fr3.size.width:.0f}×{fr3.size.height:.0f} → {fr4.size.width:.0f}×{fr4.size.height:.0f}")
+    out.append((f"빈 곳을 두 번 누르면 맥 설정대로 확대 (설정 {act or '기본값'})",
+                grew if str(act) not in ("Minimize", "None") else True))
+    on_main(lambda: win.setFrame_display_(fr, True))  # 원래 자리·크기로
+    time.sleep(0.8)
+    # 4) 가장 작은 창: © GRAY ZONE 과 버튼이 겹치지 않음
+    on_main(lambda: win.setContentSize_(AppKit.NSMakeSize(1020, 700)))
+    time.sleep(1.0)
+    m = json.loads(js("JSON.stringify(['header .brand', '#upd', '#gzmark', '#guideBtn', '#addBtn'].map((s) => { const e = document.querySelector(s); "
+                      "if (!e || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }))"))
+    m = [r for r in m if r]
+    ov = any(a[0] < c[2] and c[0] < a[2] and a[1] < c[3] and c[1] < a[3] for i, a in enumerate(m) for c in m[i + 1:])
+    capture_window(win.windowNumber(), os.path.join(OUT, "chrome_min.png"))
+    step(f"가장 작은 창 1020×700: {m}")
+    out.append(("가장 작은 창에서 앱 이름 · © GRAY ZONE · 버튼이 겹치지 않음", not ov and m[-1][2] <= 1020))
+    # 5) 맥 전체 화면: 여백 16
+    on_main(lambda: win.toggleFullScreen_(None))
+    time.sleep(3.5)
+    pad = js("getComputedStyle(document.querySelector('header')).paddingLeft")
+    capture_window(win.windowNumber(), os.path.join(OUT, "chrome_fullscreen.png"))
+    st2 = on_main(chrome.state)
+    on_main(lambda: win.toggleFullScreen_(None))
+    time.sleep(3.5)
+    pad2 = js("getComputedStyle(document.querySelector('header')).paddingLeft")
+    step(f"전체 화면: 여백 {pad} (전체 화면 {st2.get('fullscreen')}) → 나온 뒤 {pad2}")
+    out.append((f"맥 전체 화면에서는 앱 이름이 왼쪽 16pt, 나오면 다시 78pt ({pad} → {pad2})",
+                bool(st2.get("fullscreen")) and pad == "16px" and pad2 == "78px"))
+    on_main(lambda: win.setFrame_display_(fr, True))
+    time.sleep(1.0)
+    return out
+
+
 def launch_hook():
     from webview.platforms.cocoa import BrowserView
     w = BrowserView.instances[app.SPLASH.uid].window
@@ -340,6 +465,11 @@ def test():
         if js("GCT.updModal()"):
             js("document.querySelector('#updLater').click()")
         INTRO_CHECKS.append(("시작하기 → 로딩 화면 닫힘", not js("GCT.intro()")))
+        try:
+            INTRO_CHECKS.extend(chrome_checks(js))
+        except Exception:
+            step("창 모양 확인 오류: " + traceback.format_exc())
+            INTRO_CHECKS.append(("창 모양 확인", False))
         vdir = tempfile.mkdtemp()
         movie = os.path.join(vdir, "bars.mov")
         make_video(movie)

@@ -391,6 +391,9 @@
   .time.tc:empty { display: none; }
   body.fsmode .time.tc { border-left-color: #5E5E5E; }
   #sndBtn { display: none; flex: none; } body.direct #sndBtn { display: inline-block; }
+  /* 맥 창: 제목 표시줄 띠 없이 상단 바가 창 맨 위. 신호등 자리만큼 왼쪽 여백 (전체 화면이면 신호등이 없으므로 16) */
+  html.macwin header { padding-left: 78px; }
+  html.macwin body.macfs header { padding-left: 16px; }
 </style>
 </head>
 <body>
@@ -1412,6 +1415,24 @@ $("#aboutBtn").addEventListener("click", () => {
 });
 $("#aboutClose").addEventListener("click", () => $("#about").classList.remove("show"));
 $("#about").addEventListener("click", (e) => { if (e.target.id === "about") $("#about").classList.remove("show"); });
+/* ------------------------------------------------------------ 맥 창 끌기: 상단 바의 빈 곳 (버튼·입력칸 제외)을 앱에 알림 */
+let dragKey = "";
+function reportDrag() {
+  if (!document.documentElement.classList.contains("macwin")) return;
+  const hd = document.querySelector("header"), r = hd.getBoundingClientRect();
+  const blocked = introOpen || updOpen || $("#about").classList.contains("show") || !!fsTag || document.body.classList.contains("dragging");
+  const holes = Array.from(hd.querySelectorAll("button, input, select, a, .upd.pill"))
+    .filter((el) => el.offsetParent !== null)
+    .map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v)); });
+  const msg = { on: !blocked && r.height > 0, h: Math.round(r.bottom), holes };
+  const key = JSON.stringify(msg);
+  if (key === dragKey) return;
+  dragKey = key;
+  api("drag", msg).catch(() => { dragKey = ""; });
+}
+setInterval(reportDrag, 250);
+window.addEventListener("resize", reportDrag);
+
 /* ------------------------------------------------------------ 확인 뷰어: 프레임 이동·타임코드·영상 넘기기 */
 function tcText(f, t) {  // 타임코드 시:분:초:프레임 (파일에 시작 타임코드가 있으면 거기서부터, 드롭 프레임은 ; 로 표시)
   const fps = f.fps || 0;
@@ -1471,7 +1492,7 @@ document.addEventListener("keydown", (e) => {  // Esc: 열린 창 닫기, Enter:
 });
 
 window.GCT = { get player() { return player; }, api, apply, selectFile, state: () => S, choice: () => choice, enterFs, exitFs, fs: () => fsTag,
-  closeIntro, openIntro, intro: () => introOpen, updModal: () => updOpen, openUpdate };
+  closeIntro, openIntro, intro: () => introOpen, updModal: () => updOpen, openUpdate, reportDrag, dragInfo: () => dragKey };
 poll();
 </script>
 </body>

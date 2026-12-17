@@ -458,6 +458,10 @@ class Core:
         if name == "launch_ready":  # 런치 화면: 글꼴 로드와 첫 내용 준비가 끝남 → 이제 창을 보임
             show_splash()
             return {"ok": True}
+        if name == "drag":  # 화면이 알려 주는 상단 바의 끌 수 있는 곳 (맥 창 끌기·두 번 누르기)
+            import chrome
+            chrome.set_drag(data.get("on"), data.get("h"), data.get("holes"))
+            return {"ok": True}
         if name == "launch_painted":  # 런치 화면이 실제로 한 번 그려짐 → 이제 메인 화면을 불러와도 됨
             LAUNCH["painted"] = True
             return {"ok": True}
@@ -714,6 +718,11 @@ def init_native():
         NV = qtplayer.AVBackend(wv, media_path)
         NV_STATE = "on"
         log("native player on")
+        try:  # 제목 표시줄 띠 없애고 상단 바를 창 맨 위에 (공통 규칙)
+            import chrome
+            chrome.install(WINDOW.uid, log)
+        except Exception:
+            log("window chrome off:", traceback.format_exc())
     except Exception:
         NV_STATE = "off"
         log("native player off:", traceback.format_exc())
