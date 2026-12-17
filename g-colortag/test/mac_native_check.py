@@ -190,6 +190,28 @@ def mouse(kind, x, y, clicks=1):
     time.sleep(0.03)
 
 
+def thumb(path, label):
+    """캡처를 작게 줄여 기록(로그)에 남김: 사람이 CI 산출물을 못 받아도 볼 수 있게."""
+    import base64
+    small = path[:-4] + "_small.jpg"
+    subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "70", "-Z", "900", path, "--out", small],
+                   capture_output=True)
+    if os.path.exists(small):
+        print(f"<<<THUMB {label}>>>" + base64.b64encode(open(small, "rb").read()).decode() + "<<<END>>>", flush=True)
+
+
+def band_check(img, win_w, empty_x0, empty_x1, name):
+    """창 맨 위(제목 표시줄 자리)와 오른쪽 끝(스크롤 막대 자리)이 상단 바·화면 바탕(#121212)인지 실제 픽셀로."""
+    import Quartz
+    sc = Quartz.CGImageGetWidth(img) / win_w
+    xs = [empty_x0 + (empty_x1 - empty_x0) * k / 4 for k in range(5)]
+    top = [gray_at(img, x * sc, 6 * sc, 2)[0] for x in xs]          # 신호등 높이, 글자 위
+    mid = [gray_at(img, x * sc, 24 * sc, 2)[0] for x in xs]         # 예전 띠의 아래쪽
+    right = [gray_at(img, (win_w - 5) * sc, y * sc, 2)[0] for y in (150, 300, 450)]
+    step(f"{name}: 창 맨 위 밝기 {top} · 24pt {mid} · 오른쪽 끝 {right} (바탕 #121212 = 18)")
+    return all(abs(v - 18) <= 4 for v in top + mid), all(abs(v - 18) <= 6 for v in right)
+
+
 def chrome_checks(js):
     """제목 표시줄 띠 없음 · 신호등 자리 · 빈 곳 끌기 · 두 번 누르기 · 가장 작은 창 · 전체 화면."""
     import AppKit
@@ -222,7 +244,18 @@ def chrome_checks(js):
     on_main(to_top)
     time.sleep(0.5)
     fr = on_main(lambda: win.frame())
-    capture_window(win.windowNumber(), os.path.join(OUT, "chrome_normal.png"))
+    img_n = capture_window(win.windowNumber(), os.path.join(OUT, "chrome_normal.png"))
+    thumb(os.path.join(OUT, "chrome_normal.png"), "보통 창")
+    gx = json.loads(js("JSON.stringify((() => { const R = (s) => { const e = document.querySelector(s); if (!e || e.offsetParent === null) return null; "
+                       "const b = e.getBoundingClientRect(); return [b.left, b.right]; }; return { brand: R('header .brand'), gz: R('#gzmark'), upd: R('#upd'), "
+                       "sh: document.scrollingElement.scrollHeight, ih: innerHeight, sw: document.scrollingElement.scrollWidth, iw: innerWidth }; })())"))
+    ch = on_main(lambda: win.contentView().frame().size.height)
+    ex0, ex1 = gx["brand"][1] + 12, min(r[0] for r in (gx["upd"], gx["gz"]) if r) - 12
+    band_ok, right_ok = band_check(img_n, fr.size.width, ex0, ex1, "보통 창 캡처")
+    step(f"화면 크기: 내용 {gx['iw']}×{gx['ih']} / 문서 {gx['sw']}×{gx['sh']} / 창 내용 높이 {ch:.0f}")
+    out.append(("보통 창 캡처: 제목 표시줄 띠 없이 상단 바 바탕(#121212)이 창 맨 위부터", band_ok))
+    out.append((f"보통 창: 스크롤 막대 없음 (문서 높이 {gx['sh']} = 화면 높이 {gx['ih']}, 창 내용 {ch:.0f})",
+                right_ok and gx["sh"] <= gx["ih"] and abs(gx["ih"] - ch) <= 1))
     scr_h = on_main(lambda: AppKit.NSScreen.screens()[0].frame().size.height)
     to_screen = lambda f, x, y: (f.origin.x + x, scr_h - (f.origin.y + f.size.height) + y)  # noqa: E731
     left_edge = g["brand"][2]
@@ -287,7 +320,11 @@ def chrome_checks(js):
                       "if (!e || e.offsetParent === null) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }))"))
     m = [r for r in m if r]
     ov = any(a[0] < c[2] and c[0] < a[2] and a[1] < c[3] and c[1] < a[3] for i, a in enumerate(m) for c in m[i + 1:])
-    capture_window(win.windowNumber(), os.path.join(OUT, "chrome_min.png"))
+    img_m = capture_window(win.windowNumber(), os.path.join(OUT, "chrome_min.png"))
+    thumb(os.path.join(OUT, "chrome_min.png"), "가장 작은 창")
+    bm, rm = band_check(img_m, 1020, m[0][2] + 12, m[1][0] - 12, "가장 작은 창 캡처")
+    sh = json.loads(js("JSON.stringify([document.scrollingElement.scrollHeight, innerHeight])"))
+    out.append(("가장 작은 창 캡처: 제목 표시줄 띠 없음, 스크롤 막대 없음", bm and rm and sh[0] <= sh[1]))
     step(f"가장 작은 창 1020×700: {m}")
     out.append(("가장 작은 창에서 앱 이름 · © GRAY ZONE · 버튼이 겹치지 않음", not ov and m[-1][2] <= 1020))
     # 5) 맥 전체 화면: 여백 16
@@ -295,6 +332,7 @@ def chrome_checks(js):
     time.sleep(3.5)
     pad = js("getComputedStyle(document.querySelector('header')).paddingLeft")
     capture_window(win.windowNumber(), os.path.join(OUT, "chrome_fullscreen.png"))
+    thumb(os.path.join(OUT, "chrome_fullscreen.png"), "전체 화면")
     st2 = on_main(chrome.state)
     on_main(lambda: win.toggleFullScreen_(None))
     time.sleep(3.5)

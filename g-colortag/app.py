@@ -697,6 +697,13 @@ def launch_sequence():
         LAUNCH_HOOK()
     WINDOW.show()
     SPLASH.destroy()
+    if sys.platform == "darwin":  # 창이 보이면서 덮어쓴 제목 표시줄 설정을 다시 적용
+        try:
+            import chrome
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(chrome.apply_style)
+        except Exception:
+            log("window chrome reapply failed:", traceback.format_exc())
     log("main window shown")
     LAUNCH["shown"] = True
 NV = None            # 퀵타임 엔진(AVFoundation) 플레이어
