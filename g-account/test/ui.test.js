@@ -21,10 +21,10 @@ async function open(browser, opts = {}) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.exposeFunction('__gz', (name, args) => env.service.run(name, args));
-  await page.addInitScript(() => {
-    window.gz = { call: (n, a) => window.__gz(n, a), onMenu: (fn) => { window.__menu = fn; }, onUpdate: (fn) => { window.__update = fn; } };
+  await page.addInitScript((platform) => {
+    window.gz = { call: (n, a) => window.__gz(n, a), onMenu: (fn) => { window.__menu = fn; }, onUpdate: (fn) => { window.__update = fn; }, platform, onFullscreen: (fn) => { window.__fs = fn; } };
     window.confirm = () => true;
-  });
+  }, opts.platform || 'linux');
   await page.goto(PAGE);
   await page.waitForSelector(opts.wait || (opts.ready === false ? '.steps' : '.kpis'));
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
@@ -853,6 +853,86 @@ test('화면', async (t) => {
     assert.equal(await page.evaluate(() => { const h = document.querySelector('header'); const t = h.querySelector('h1'); return h.scrollWidth <= h.clientWidth && t.scrollWidth <= t.clientWidth && t.getBoundingClientRect().height < 30; }), true, '머리줄이 넘치거나 줄바꿈됨');
     await shot('7-narrow-dark');
     assert.deepEqual(errors, []);
+    await close();
+  });
+
+  await t.test('Mac: 제목 띠 없음 — 신호등·앱 이름·버튼이 겹치지 않고, 빈 곳은 창 손잡이', async () => {
+    // 신호등 단추 기본 자리(제목 띠 28pt 기준): 대략 x 7~72, y 4~24
+    const LIGHTS = { x: 0, y: 0, w: 72, h: 28 };
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const box = async (page, sel) => { const b = await page.locator(sel).first().boundingBox(); return b && { x: b.x, y: b.y, w: b.width, h: b.height }; };
+    const lights = (page) => page.evaluate(() => { // 캡처용 가짜 신호등
+      if (document.getElementById('fakeLights')) return;
+      const d = document.createElement('div'); d.id = 'fakeLights';
+      d.style.cssText = 'position:fixed;left:0;top:0;z-index:99;display:flex;gap:8px;padding:8px 0 0 13px;pointer-events:none';
+      for (const c of ['#FF5F57', '#FEBC2E', '#28C840']) { const i = document.createElement('i'); i.style.cssText = 'width:12px;height:12px;border-radius:50%;background:' + c; d.appendChild(i); }
+      document.body.appendChild(d);
+    });
+    const check = async (page, name, fs) => {
+      const h1 = await box(page, 'header h1');
+      const head = ['header .copyright', '#year', '#sheetLink', '#refresh', '#settings'];
+      const boxes = [];
+      for (const s of head) { if (await page.locator(s).isVisible()) boxes.push([s, await box(page, s)]); }
+      if (fs) { // 전체 화면: 덧붙인 여백 없이 본래 자리(좁은 창이면 16pt)
+        const hb = await box(page, 'header');
+        assert.equal(Math.round(h1.x), Math.round(hb.x), name + ': 전체 화면은 여백 없음');
+        if (hb.x < 20) assert.equal(Math.round(h1.x), 16, name + ': 전체 화면 16pt');
+      }
+      else {
+        const top = await page.evaluate(() => document.querySelector('header').getBoundingClientRect().top);
+        if (top < 28) assert.ok(h1.x >= 78, name + ': 앱 이름 ' + h1.x + ' ≥ 78');
+        assert.equal(hit(h1, LIGHTS), false, name + ': 앱 이름이 신호등과 겹침');
+        for (const [s, b] of boxes) assert.equal(hit(b, LIGHTS), false, name + ': ' + s + ' 가 신호등과 겹침');
+        for (const b of await page.locator('nav button').all()) if (await b.isVisible()) { const r = await b.boundingBox(); assert.equal(hit({ x: r.x, y: r.y, w: r.width, h: r.height }, LIGHTS), false, name + ': 탭이 신호등과 겹침'); }
+      }
+      const all = [['h1', h1], ...boxes];
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.equal(hit(all[i][1], all[j][1]), false, name + ': ' + all[i][0] + ' ↔ ' + all[j][0] + ' 겹침');
+      const vw = await page.evaluate(() => document.documentElement.clientWidth);
+      for (const [s, b] of all) assert.ok(b.x + b.w <= vw + 0.5, name + ': ' + s + ' 가 창 밖');
+      const region = await page.evaluate(() => ({
+        head: getComputedStyle(document.querySelector('header')).webkitAppRegion || getComputedStyle(document.querySelector('header')).getPropertyValue('-webkit-app-region'),
+        btn: getComputedStyle(document.querySelector('#settings')).getPropertyValue('-webkit-app-region'),
+        sel: getComputedStyle(document.querySelector('#year')).getPropertyValue('-webkit-app-region'),
+      }));
+      assert.equal(region.head, 'drag', name + ': 머리줄 빈 곳은 끌기');
+      assert.equal(region.btn, 'no-drag', name + ': 버튼은 눌림');
+      assert.equal(region.sel, 'no-drag', name + ': 연도는 눌림');
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fab')).getPropertyValue('-webkit-app-region')), 'no-drag', name + ': 등록 버튼은 눌림');
+    };
+    for (const [w, h] of [[500, 560], [719, 700], [980, 860]]) {
+      const { page, errors, shot, close } = await open(browser, { platform: 'darwin', ctx: { viewport: { width: w, height: h } } });
+      assert.equal(await page.evaluate(() => document.body.classList.contains('mac')), true);
+      await lights(page);
+      await check(page, w + '×' + h, false);
+      await shot('mac-' + w);
+      if (w === 500) { // 창(시트)이 떠 있으면 그 위는 눌림
+        await page.click('#settings');
+        await page.waitForSelector('.scrim');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.scrim')).getPropertyValue('-webkit-app-region')), 'no-drag');
+        await page.keyboard.press('Escape');
+        await done(page);
+      }
+      await page.evaluate(() => window.__fs(true));
+      await page.evaluate(() => document.getElementById('fakeLights').remove());
+      await check(page, w + '×' + h + ' 전체 화면', true);
+      await shot('mac-' + w + '-fs');
+      await page.evaluate(() => window.__fs(false));
+      await check(page, w + '×' + h + ' 다시 창', false);
+      assert.deepEqual(errors, []);
+      await close();
+    }
+    for (const w of [500, 760, 980]) { // 처음 설정 화면(탭 없음, 머리줄이 맨 위)
+      const { page, shot, close } = await open(browser, { platform: 'darwin', ready: false, ctx: { viewport: { width: w, height: 600 } } });
+      await lights(page);
+      const h1 = await box(page, 'header h1');
+      assert.ok(h1.x >= 78, '설정 ' + w + ': 앱 이름 ' + h1.x);
+      await shot('mac-setup-' + w);
+      await close();
+    }
+    // Mac 이 아니면 그대로
+    const { page, close } = await open(browser, { ctx: { viewport: { width: 500, height: 560 } } });
+    assert.equal(Math.round((await box(page, 'header h1')).x), 16);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('header')).getPropertyValue('-webkit-app-region')), 'none');
     await close();
   });
 });

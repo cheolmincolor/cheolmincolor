@@ -397,6 +397,15 @@ body.setup header { top: 0; }
 /* 인쇄·PDF: 견적서만 */
 #printArea { display: none; }
 @page { size: A4; margin: 0; }
+/* ---------- Mac: 제목 띠 없음. 맨 위 줄이 곧 창의 손잡이 ---------- */
+/* 신호등 단추(기본 자리)를 피해 앱 이름은 창 왼쪽에서 78pt, 전체 화면에서는 16pt 에서 시작합니다. */
+body.mac header, body.mac nav { -webkit-app-region: drag; -webkit-user-select: none; user-select: none; }
+body.mac header button, body.mac header select, body.mac header a, body.mac header input, body.mac nav button { -webkit-app-region: no-drag; }
+/* 머리줄 위에 겹쳐 뜨는 것(등록 버튼·창·알림)은 눌리게 */
+body.mac .fab, body.mac .scrim, body.mac .upd-scrim, body.mac .toast { -webkit-app-region: no-drag; }
+@media (max-width: 719px) { body.mac header { padding-left: 62px; } }
+body.mac.setup header { padding-left: max(0px, min(62px, calc(62px - (100vw - 760px) / 2))); }
+body.mac.fs header { padding-left: 0; }
 @media print {
   html, body { background: #FFFFFF !important; margin: 0 !important; padding: 0 !important; }
   body > :not(#printArea) { display: none !important; }

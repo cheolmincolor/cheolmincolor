@@ -231,6 +231,8 @@ function createWindow(opts = {}) {
     backgroundColor: '#121212',
     icon: path.join(__dirname, 'build', 'icon.png'),
     show: false,
+    // Mac: 제목 띠를 없애고 머리줄을 창 맨 위에 둡니다(신호등 단추는 기본 자리). Windows 는 그대로.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -241,6 +243,11 @@ function createWindow(opts = {}) {
   });
   if (!opts.hidden) win.once('ready-to-show', () => win.show());
   win.on('closed', () => { win = null; });
+  // 전체 화면에서는 신호등 단추가 사라지므로 머리줄 왼쪽 여백을 78 → 16 으로 줄입니다.
+  const sendFs = (on) => { if (win && !win.isDestroyed()) win.webContents.send('gz:fullscreen', on); };
+  win.on('enter-full-screen', () => sendFs(true));
+  win.on('leave-full-screen', () => sendFs(false));
+  win.webContents.on('did-finish-load', () => sendFs(win.isFullScreen()));
   // 화면 안의 링크(시트 열기 등)는 기본 브라우저로 엽니다. 앱 창은 다른 페이지로 이동하지 않습니다.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);

@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld('gz', {
   onMenu: (fn) => ipcRenderer.on('gz:menu', (_e, action) => fn(action)),
   loaded: () => ipcRenderer.send('gz:loaded'), // 첫 화면을 그렸음(런치 화면이 이때 넘어갑니다)
   onUpdate: (fn) => ipcRenderer.on('gz:update', (_e, state) => fn(state)),
+  platform: process.platform, // Mac 이면 머리줄을 창 맨 위에(제목 띠 없음)
+  onFullscreen: (fn) => ipcRenderer.on('gz:fullscreen', (_e, on) => fn(on)),
 });

@@ -173,6 +173,9 @@ document.addEventListener('click', function (e) {
   if (e.target.classList && e.target.classList.contains('upd-scrim')) closeUpd(); // 바깥을 누르면 「나중에」와 같음
 });
 if (window.gz && window.gz.onUpdate) window.gz.onUpdate(setUpdate);
+// Mac: 제목 띠 없이 머리줄이 창 맨 위. 전체 화면이면 왼쪽 여백을 줄입니다(78 → 16).
+if (window.gz && window.gz.platform === 'darwin') document.body.classList.add('mac');
+if (window.gz && window.gz.onFullscreen) window.gz.onFullscreen(function (on) { document.body.classList.toggle('fs', !!on); });
 
 // ---------- 처음 설정 ----------
 function showSetup(st, message) {
