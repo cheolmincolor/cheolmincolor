@@ -90,6 +90,10 @@ function joinPath(a, b) {
 // browser everything below that uses it is simply skipped.
 const native = window.gcopyNative || null;
 if (native) document.body.classList.add('native');
+// Mac window without a title bar: room for the traffic lights, except in full
+// screen, where the Mac hides them (style.css, "window chrome").
+if (native && native.platform === 'darwin') document.documentElement.classList.add('mac-chrome');
+if (native && native.onFullScreen) native.onFullScreen((on) => document.documentElement.toggleAttribute('data-fullscreen', on));
 
 // Preferences live in the engine (see /api/settings), so they survive
 // restarts in the desktop app, whose window address changes every launch.

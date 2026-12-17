@@ -37,4 +37,7 @@ contextBridge.exposeInMainWorld('gcopyNative', {
   onUpdate: (fn) => { ipcRenderer.on('update', (_e, state) => fn(state)); },
   // the menu's "Check for Updates…": the window shows the check and its result
   onCheckRequest: (fn) => { ipcRenderer.on('update-check', () => fn()); },
+
+  // true while the window is in full screen (the Mac hides the traffic lights then).
+  onFullScreen: (fn) => { ipcRenderer.on('fullscreen', (_e, on) => fn(!!on)); },
 });

@@ -98,6 +98,11 @@ function createWindow(url) {
     title: 'G-Copy',
     backgroundColor: '#151515', // same as the page, so there is no white flash while it loads
     autoHideMenuBar: true,
+    // Mac: no title bar strip. The page's top bar sits at the very top, the
+    // traffic lights stay in their usual place over its left end, and the
+    // bar's empty space moves the window (-webkit-app-region in style.css).
+    // The title stays set, for the Window menu and Mission Control.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' } : {}),
     show: false, // shown when the launch screen is done
     webPreferences: {
       backgroundThrottling: false, // keeps following scheduled runs while hidden
@@ -108,6 +113,11 @@ function createWindow(url) {
       spellcheck: false,
     },
   });
+  // Full screen hides the traffic lights: the page moves its name back to the edge.
+  const sendFullScreen = () => { if (win && !win.isDestroyed()) win.webContents.send('fullscreen', win.isFullScreen()); };
+  win.on('enter-full-screen', sendFullScreen);
+  win.on('leave-full-screen', sendFullScreen);
+  win.webContents.on('did-finish-load', sendFullScreen);
   // The window shows the engine's pages and nothing else.
   win.webContents.on('will-navigate', (e, to) => { if (new URL(to).origin !== engineOrigin) e.preventDefault(); });
   win.webContents.setWindowOpenHandler(({ url: to }) => {

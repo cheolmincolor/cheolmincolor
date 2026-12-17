@@ -553,3 +553,12 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
   .zone-names { font-size: 10px; }
   .wedge.big { gap: 3px; }
 }
+
+/* ── window chrome (Mac) ─────────────────────────────────────────────────
+   No title bar strip: the top bar is the top of the window. The traffic
+   lights sit in its left 78px (16px again in full screen, where the Mac hides
+   them). Its empty space moves the window; a double-click zooms or minimises
+   as set in System Settings. Buttons, fields and links stay clickable. */
+.mac-chrome .top { -webkit-app-region: drag; }
+.mac-chrome:not([data-fullscreen]) .top { padding-left: max(78px, calc((100% - 1120px) / 2 + 28px)); }
+.mac-chrome .top button, .mac-chrome .top input, .mac-chrome .top a, .mac-chrome .top select, .mac-chrome dialog { -webkit-app-region: no-drag; }

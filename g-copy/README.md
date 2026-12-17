@@ -263,6 +263,7 @@ GOOS=darwin GOARCH=arm64 go build -o dist/gcopy-mac-arm64 .
 - **계측표**: 복사 중에는 Progress / Copied / Speed / Time left / Files를 이름(12px)과 값(20px, Progress는 44px)으로 나란히 보여 줍니다.
 - **슬레이트 행**: 원본·대상·대기열은 [점 또는 디스크 아이콘][이름 + 위치][작은 웨지][수치][버튼] 한 줄입니다.
 - 글꼴은 Pretendard(앱에 내장, `internal/server/web/fonts`와 `desktop/assets/fonts`), 런치 화면의 큰 `GRAY ZONE` 글자만 Manrope 600입니다. 둘 다 SIL OFL.
+- **제목 표시줄 없음 (Mac)**: 창 위의 빈 제목 표시줄 띠가 없고 상단 바가 창 맨 위에 붙습니다. 신호등 단추는 macOS 기본 자리(상단 바 왼쪽 위)에 있고, 앱 아이콘과 이름은 창 왼쪽 끝에서 78 띄웁니다(전체 화면에서는 신호등이 숨으므로 보통 여백). 상단 바의 빈 곳을 끌면 창이 옮겨지고, 두 번 누르면 맥 설정대로 확대하거나 Dock으로 내립니다. 바 안의 버튼은 그대로 눌립니다(`desktop/main.js`의 `titleBarStyle: 'hidden'`, `style.css`의 "window chrome").
 - 메인 화면 우상단에 `© GRAY ZONE` 표기가 항상 보입니다. 상단 바는 스크롤해도 고정되고, 창이 좁으면(640 이하) 버튼이 아이콘만 남습니다.
 - **일시정지·재개**: 복사 중에 Pause를 누르면 쓰던 4 MB 조각까지만 마치고 멈춥니다. 그동안은 아무것도 읽거나 쓰지 않고 Mac이 잠들 수 있으며, Resume을 누르면 그 자리에서 이어갑니다. 남은 시간과 평균 속도는 멈춰 있던 시간을 빼고 계산합니다.
 - **대기열**: 백업이 진행 중일 때 "Add Another Backup"을 누르면 진행 중인 백업은 위쪽 배너로 옮겨 가고, 새 백업을 설정해 "Add to Queue"로 줄을 세울 수 있습니다. 한 번에 하나만 복사하며, 앞의 백업이 끝나면 다음 것이 자동으로 시작합니다. 순서 바꾸기(Move Up)와 빼기(Remove)가 됩니다. 대기열은 앱을 끄면 비워집니다(다음에 앱을 열 때 백업이 저절로 시작하지 않도록).
