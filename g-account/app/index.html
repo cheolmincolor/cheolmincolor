@@ -426,12 +426,13 @@ body.mac.fs header { padding-left: 0; }
   </header>
   <main id="app"><div class="loading">장부를 불러오는 중…</div></main>
 </div>
-<button class="fab" id="add" title="작업 등록 (⌘N)">+ 작업 등록</button>
 <nav><div class="in">
   <button data-tab="home">요약</button>
   <button data-tab="ledger">장부</button>
   <button data-tab="unpaid">미수금<span class="badge" id="unpaidBadge" hidden></span></button>
 </div></nav>
+<!-- 탭 줄보다 뒤에 둡니다: Mac 에서 탭 줄(창 끌기 영역) 위에 떠도 눌리도록(Electron 은 끌기 영역을 문서 순서대로 덮어 계산) -->
+<button class="fab" id="add" title="작업 등록 (⌘N)">+ 작업 등록</button>
 <div id="modal"></div>
 <div id="upd"></div>
 <div id="toast"></div>

@@ -897,7 +897,25 @@ test('화면', async (t) => {
       assert.equal(region.head, 'drag', name + ': 머리줄 빈 곳은 끌기');
       assert.equal(region.btn, 'no-drag', name + ': 버튼은 눌림');
       assert.equal(region.sel, 'no-drag', name + ': 연도는 눌림');
-      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.fab')).getPropertyValue('-webkit-app-region')), 'no-drag', name + ': 등록 버튼은 눌림');
+      // Electron 처럼 끌기 영역을 문서 순서대로 겹쳐 계산(뒤에 오는 것이 이김)해, 눌러야 할 것의 가운데가 끌기가 아닌지 봅니다.
+      const dragged = await page.evaluate(() => {
+        const regs = [];
+        for (const el of document.querySelectorAll('*')) {
+          const v = getComputedStyle(el).getPropertyValue('-webkit-app-region');
+          if (v !== 'drag' && v !== 'no-drag') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.height) regs.push([v, r]);
+        }
+        const isDrag = (x, y) => { let d = false; for (const [v, r] of regs) if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) d = v === 'drag'; return d; };
+        const bad = [];
+        for (const el of document.querySelectorAll('button, select, a, input')) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue;
+          if (isDrag(r.left + r.width / 2, r.top + r.height / 2)) bad.push(el.id || el.className || el.textContent.trim());
+        }
+        return bad;
+      });
+      assert.deepEqual(dragged, [], name + ': 끌기 영역에 덮여 눌리지 않는 것');
     };
     for (const [w, h] of [[500, 560], [719, 700], [980, 860]]) {
       const { page, errors, shot, close } = await open(browser, { platform: 'darwin', ctx: { viewport: { width: w, height: h } } });
