@@ -1,1 +1,3 @@
 - Eject a card or external disk without leaving the app: an eject button on its source or destination card (after the backup, or while setting up) and in the folder picker's disk list. A disk that a running or queued backup uses is not ejected, and the reason is shown.
+- New look: lines instead of boxes, an 11-step grey zone wedge for progress and disk use, a row of figures while copying (Progress, Copied, Speed, Time left, Files), and small coloured dots only where something needs your attention.
+- Mac: no empty title bar strip. The top bar is the top of the window; drag its empty space to move the window.
