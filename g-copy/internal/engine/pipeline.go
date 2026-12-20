@@ -609,7 +609,11 @@ func (j *Job) copyPass(f *srcFile, works []*destWork, add func(int64)) []byte {
 		return nil
 	}
 	defer src.Close()
-	noCache(src)
+	// The source is read through the OS cache, as Finder does, so the system
+	// reads ahead. Uncached reads lose that read-ahead, which can make drives
+	// served by a helper program (such as Codex Device Manager) much slower
+	// than Finder (seen on an M1 Max). Only the destination side bypasses the
+	// cache, so verification reads what is really on the disk.
 
 	var writers []*destWork
 	for _, w := range works {
