@@ -1,1 +1,6 @@
-- Faster reading from drives that Finder reads quickly but G-Copy read slowly (seen with a Codex drive on an M1 Max). The source is now read the way Finder reads it; copies are still verified straight from the destination disk.
+- New colour app icon: a green tile, easier to find in the Dock.
+- A copy report opens when a backup finishes: the verdict, the figures and one line per destination first; Full Report shows every file with its checksum, and Print or Save as PDF prints it. The auto-open can be turned off.
+- This session list: every backup since the app was opened stays listed, and a failure in the middle of a queue stays red until you clear it. History rows open again, and can be removed one by one or all at once.
+- Another card with the same name: if the folder already holds different files of these names, G-Copy stops and asks (Copy to A001-2, Replace, or Cancel). A full destination says Not enough space, and the others can still run.
+- Safer results: an empty source is never a success, a run that only compared size and date says Up to date, and starting without verification takes a second click. Ejecting a card whose last backup did not verify asks once more.
+- Field conveniences: one-click Add as Source for a newly connected card, a sound and Dock badge when a backup ends, keys (Return start, Space pause, Esc put away, Cmd+E eject), Korean text, and a finished result's source or destination row can be removed.
