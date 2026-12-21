@@ -43,6 +43,12 @@ func (s *Server) findState(id string) (engine.State, bool) {
 			return st, true
 		}
 	}
+	for _, st := range s.session {
+		if st.ID == id {
+			s.mu.Unlock()
+			return st, true
+		}
+	}
 	s.mu.Unlock()
 	historyMu.Lock()
 	h := s.loadHistory()

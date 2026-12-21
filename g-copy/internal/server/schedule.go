@@ -309,6 +309,7 @@ func (s *Server) startQueued() {
 // jobFinished is called by the engine at the end of every run.
 func (s *Server) jobFinished(st engine.State) {
 	s.appendHistory(st)
+	s.sessionAdd(st)
 	s.sched.mu.Lock()
 	if id, ok := s.sched.byJob[st.ID]; ok {
 		delete(s.sched.byJob, st.ID)

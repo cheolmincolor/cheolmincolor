@@ -42,17 +42,23 @@ func (s *Server) appendHistory(st engine.State) {
 	if len(h) > historyMax {
 		h = h[:historyMax]
 	}
+	_ = s.saveHistoryLocked(h)
+}
+
+// saveHistoryLocked writes the history. Called with historyMu held.
+func (s *Server) saveHistoryLocked(h []engine.State) error {
 	data, err := json.MarshalIndent(h, "", " ")
 	if err != nil {
-		return
+		return err
 	}
-	if os.MkdirAll(s.configDir, 0o755) != nil {
-		return
+	if err := os.MkdirAll(s.configDir, 0o755); err != nil {
+		return err
 	}
 	tmp := s.historyPath() + ".tmp"
-	if os.WriteFile(tmp, data, 0o644) == nil {
-		_ = os.Rename(tmp, s.historyPath())
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
 	}
+	return os.Rename(tmp, s.historyPath())
 }
 
 // Preferences (last destinations, options, recent folders) are kept by the

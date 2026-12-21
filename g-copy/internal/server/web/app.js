@@ -989,12 +989,14 @@ function renderBanner(job) {
     tone = job.status === 'done' ? (loose ? 'warn' : 'ok') : job.status === 'cancelled' ? 'warn' : 'bad';
     text = jobKind(job) + ' ' + verdict + ' · ' + jobName(job) + ' · ' + num(job.filesCopied) + ' copied' +
       (job.filesFailed ? ', ' + num(job.filesFailed) + ' failed' : '');
-    if (native) native.setProgress(-1, false);
-    if (announceSched === job.id || announceSched === 'ask:' + job.id) {
-      announceSched = null;
-      if (native) native.notify('G-Copy — ' + jobKind(job) + ' ' + verdict, jobName(job) + ': ' + num(job.filesCopied) + ' copied' + (job.filesFailed ? ', ' + num(job.filesFailed) + ' failed' : ''));
-      loadSchedules();
+    // A queue that went on past a failure: its last run's green must not hide it.
+    const others = (state.finished || []).filter((j) => j.id !== job.id && !cleanRun(j));
+    if (others.length) {
+      text = plural((state.finished || []).length, 'backup') + ' finished · ' + others.length + ' need' + (others.length === 1 ? 's' : '') + ' a look (' + others.map((j) => j.options.sources.map(baseName).join(', ')).join('; ') + ') — see This session below · last: ' + text;
+      tone = 'bad';
     }
+    if (native) native.setProgress(-1, false);
+    if (announceSched === job.id || announceSched === 'ask:' + job.id) announceSched = null; // announced from This session (noticeFinished)
   }
   const b = $('sched-banner');
   b.hidden = false;
@@ -1058,8 +1060,13 @@ async function startJob(opts) {
 const otherRunning = () => !!bannerJob && !FINISHED.includes(bannerJob.status);
 
 async function loadQueue() {
-  try { state.queue = (await api('/api/queue')).queue; } catch { return; }
+  let r;
+  try { r = await api('/api/queue'); } catch { return; }
+  state.queue = r.queue;
+  state.finished = r.finished || [];
   renderQueue();
+  noticeFinished(state.finished);
+  renderSession();
 }
 
 function renderQueue() {
@@ -1084,6 +1091,92 @@ function renderQueue() {
   )));
 }
 const act2 = async (path, body) => { try { state.queue = (await api(path, body)).queue; renderQueue(); } catch { /* shown by api() */ } };
+
+// ── this session: every backup that finished since the app was opened ──
+//
+// The engine keeps them (a queued backup starts 50ms after the one before
+// it, faster than this screen asks), so a failure in the middle of a queue
+// stays here until it is cleared — with two clicks, as it needs a look.
+
+let seenRuns = null;   // ids already shown here; null until the first answer
+const pageOpened = Date.now();
+let clearArmed = null; // { id, timer }: a run that needs a look, clicked once
+
+const cleanRun = (job) => { const t = verdict(job).tone; return t === 'ok' || t === 'idle'; };
+
+function runLine(job) {
+  const v = verdict(job);
+  const bits = [v.title];
+  if (job.filesCopied) bits.push(num(job.filesCopied) + ' copied · ' + fmtBytes(job.bytesCopied));
+  else if (job.filesSkipped && job.status === 'done') bits.push(plural(job.filesSkipped, 'file') + ' already there');
+  if (job.filesFailed) bits.push(num(job.filesFailed) + ' failed');
+  const short = (job.dests || []).filter((d) => d.failed > 0 || (!d.complete && job.status !== 'cancelled'));
+  if (short.length && job.status !== 'done') bits.push('on ' + short.map((d) => baseName(d.path)).join(', '));
+  return bits.join(' · ');
+}
+
+function renderSession() {
+  const runs = state.finished || [];
+  if (bannerJob && FINISHED.includes(bannerJob.status)) renderBanner(bannerJob); // its summary counts these
+  $('session-panel').hidden = runs.length === 0;
+  if (!runs.length) return;
+  const look = runs.filter((j) => !cleanRun(j)).length;
+  $('session-sub').textContent = plural(runs.length, 'backup') + ' finished' + (look ? ' · ' + look + ' need' + (look === 1 ? 's' : '') + ' a look' : ', all verified');
+  $('btn-clear-finished').hidden = look === runs.length;
+  const busy = state.mode === 'running' || state.mode === 'confirm';
+  const onScreen = (j) => state.mode === 'finished' && state.job && state.job.id === j.id;
+  $('session-list').replaceChildren(...runs.map((j) => {
+    const v = verdict(j);
+    const armed = clearArmed && clearArmed.id === j.id;
+    return h('li', { class: cleanRun(j) ? '' : 'failed' },
+      h('span', { class: 'q-n' }, tally(v.tone)),
+      h('span', { class: 'q-name', title: j.options.sources.concat(j.options.destinations).join('\n') }, jobName(j)),
+      h('span', { class: 'q-acts' },
+        h('button', { class: 'btn small', type: 'button', 'aria-label': 'Report for ' + jobName(j), onclick: () => openReport(j.id, false) }, 'Report'),
+        onScreen(j) ? null : h('button', { class: 'btn small', type: 'button', disabled: busy, title: busy ? 'Available when the backup that is running has finished' : null, 'aria-label': 'View the result of ' + jobName(j), onclick: () => viewPast(j) }, 'View'),
+        h('button', { class: 'btn small' + (armed ? ' armed' : ''), type: 'button', 'aria-label': 'Clear ' + jobName(j) + ' from this list', onclick: () => clearRun(j) }, armed ? 'Click Again to Clear' : 'Clear')),
+      h('span', { class: 'q-scan' }, (j.options.queued ? 'Queued · ' : j.options.label ? 'Scheduled · ' : '') + runLine(j) + ' · ' + fmtStamp(j.endedAt).slice(11, 16)),
+    );
+  }));
+}
+
+async function clearRun(j) {
+  if (!cleanRun(j) && !(clearArmed && clearArmed.id === j.id)) {
+    if (clearArmed) clearTimeout(clearArmed.timer);
+    clearArmed = { id: j.id, timer: setTimeout(() => { clearArmed = null; renderSession(); }, 4000) };
+    renderSession();
+    return;
+  }
+  if (clearArmed) { clearTimeout(clearArmed.timer); clearArmed = null; }
+  try { state.finished = (await api('/api/session/clear', { id: j.id })).finished; } catch { return; }
+  renderSession();
+}
+
+$('btn-clear-finished').addEventListener('click', async () => {
+  try { state.finished = (await api('/api/session/clear', { finished: true })).finished; } catch { return; }
+  renderSession();
+});
+
+// noticeFinished: a run that ended without this screen showing it (queued,
+// scheduled, or one the person stepped away from) is announced and its
+// report opened — even when the next backup started before the screen
+// could see it end.
+function noticeFinished(runs) {
+  if (seenRuns === null) seenRuns = new Set(runs.filter((j) => Date.parse(j.endedAt) < pageOpened).map((j) => j.id)); // ended before this page was opened: not news
+  const fresh = runs.filter((j) => !seenRuns.has(j.id));
+  fresh.forEach((j) => seenRuns.add(j.id));
+  const shown = state.job ? state.job.id : null;
+  const quiet = fresh.filter((j) => j.id !== shown);
+  if (!quiet.length) return;
+  const bad = quiet.filter((j) => !cleanRun(j));
+  if (native) {
+    if (quiet.length === 1) native.notify('G-Copy — ' + jobKind(quiet[0]) + ': ' + verdict(quiet[0]).title, jobName(quiet[0]) + ' · ' + runLine(quiet[0]));
+    else native.notify('G-Copy — ' + quiet.length + ' backups finished', bad.length ? bad.length + ' need' + (bad.length === 1 ? 's' : '') + ' a look: ' + bad.map(jobName).join('; ') : 'All verified.');
+  }
+  loadSchedules();
+  const pick = bad[0] || quiet[0];
+  if (state.mode !== 'running' && state.mode !== 'confirm') setTimeout(() => openReport(pick.id, true), 300);
+}
 
 // What a queued backup would copy, and whether each destination will still
 // have room when its turn comes (after the backups before it).
@@ -1606,16 +1699,22 @@ $('rp-auto').addEventListener('change', () => store.set('autoReport', $('rp-auto
 // ── history ─────────────────────────────────────────────────────────────
 
 $('btn-history').addEventListener('click', async () => {
-  const list = $('hist-list');
-  list.replaceChildren();
+  $('hist-list').replaceChildren();
   $('history').showModal();
-  let items;
-  try { items = (await api('/api/history')).history; } catch { return; }
+  try { renderHistory((await api('/api/history')).history); } catch { /* shown by api() */ }
+});
+
+let histClearArmed = null;
+
+function renderHistory(items) {
+  const list = $('hist-list');
+  $('hist-foot').hidden = !items.length;
   if (!items.length) {
     list.replaceChildren(h('li', { class: 'empty' }, 'No history yet. Finished backups appear here.'));
     return;
   }
   const df = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const busy = state.mode === 'running' || state.mode === 'confirm';
   list.replaceChildren(...items.map((j) => {
     const loose = (j.options.noVerify && j.filesCopied > 0) || (j.dests || []).some((d) => d.unverified > 0);
     const tone = j.status === 'done' ? (loose ? 'warn' : 'ok') : j.status === 'cancelled' ? 'warn' : 'bad';
@@ -1629,11 +1728,28 @@ $('btn-history').addEventListener('click', async () => {
     if (j.options.label) detail = (j.options.queued ? 'Queued · ' : 'Scheduled · ' + j.options.label + ' · ') + detail;
     if (j.status === 'cancelled') detail = 'Cancelled · ' + detail;
     if (j.status === 'failed') detail = (j.message || num(j.filesFailed) + ' failed · ' + plural(j.errorCount, 'problem')) + (j.message ? '' : ' · ' + detail);
-    // A run that failed or was cancelled can be opened again, with its list of problems.
-    const busy = state.mode === 'running' || state.mode === 'confirm';
-    const view = j.status === 'done' ? null : h('button', { class: 'btn small view', type: 'button', disabled: busy, title: busy ? 'Available when the backup that is running has finished' : null, onclick: () => viewPast(j) }, 'View Problems');
-    return h('li', {}, ico, h('span', { class: 'what', title: what }, what), h('span', { class: 'when' }, df.format(new Date(j.startedAt))), view, h('span', { class: 'detail' }, detail));
+    // Every run can be opened again: its result (with its problems), or its report.
+    const acts = h('span', { class: 'acts' },
+      h('button', { class: 'btn small', type: 'button', 'aria-label': 'Report for ' + what, onclick: () => { $('history').close(); openReport(j.id, false); } }, 'Report'),
+      h('button', { class: 'btn small view', type: 'button', disabled: busy, title: busy ? 'Available when the backup that is running has finished' : null, onclick: () => viewPast(j) }, j.status === 'done' ? 'View' : 'View Problems'),
+      h('button', { class: 'btn small', type: 'button', 'aria-label': 'Remove ' + what + ' from the history', title: 'Takes it out of this list. The backup and its report on the destination stay.', onclick: async () => {
+        try { renderHistory((await api('/api/history/remove', { id: j.id })).history); } catch { /* shown by api() */ }
+      } }, 'Remove'));
+    return h('li', {}, ico, h('span', { class: 'what', title: what }, what), h('span', { class: 'when' }, df.format(new Date(j.startedAt))), acts, h('span', { class: 'detail' }, detail));
   }));
+}
+
+$('btn-hist-clear').addEventListener('click', async () => {
+  const b = $('btn-hist-clear');
+  if (!histClearArmed) {
+    b.textContent = 'Click Again to Clear the History';
+    b.classList.add('armed');
+    histClearArmed = setTimeout(() => { histClearArmed = null; b.textContent = 'Clear History…'; b.classList.remove('armed'); }, 4000);
+    return;
+  }
+  clearTimeout(histClearArmed); histClearArmed = null;
+  b.textContent = 'Clear History…'; b.classList.remove('armed');
+  try { renderHistory((await api('/api/history/clear', {})).history); } catch { /* shown by api() */ }
 });
 
 // viewPast shows an earlier run's result again, the way "View Result" does

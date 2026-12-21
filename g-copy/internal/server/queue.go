@@ -145,7 +145,10 @@ func (s *Server) queueView() map[string]any {
 			d.ahead += pd.Need
 		}
 	}
-	return map[string]any{"queue": items}
+	s.mu.Lock()
+	finished := s.sessionListLocked()
+	s.mu.Unlock()
+	return map[string]any{"queue": items, "finished": finished}
 }
 
 // ── scanning queued backups in the background ───────────────────────────

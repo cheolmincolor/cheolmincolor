@@ -468,7 +468,7 @@ input[type="time"]::-webkit-datetime-edit-ampm-field:focus { background: #5E5E5E
 /* small button (history rows) */
 .btn.small { height: 26px; padding: 0 10px; font-size: 12px; }
 .hist li { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-.hist .view { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
+.hist .acts { grid-column: 4; grid-row: 1 / span 2; align-self: center; display: flex; gap: 6px; }
 .hist .when { grid-column: 3; }
 .hist .detail { grid-column: 2 / 4; }
 
@@ -612,3 +612,13 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
   body.printing .tally[data-tone="idle"] { border-color: #5E5E5E !important; }
   body.printing .rp-table tr { break-inside: avoid; }
 }
+
+/* this session: backups finished since the app was opened */
+.session .ss-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.session .queue-sub { grid-column: 1 / -1; }
+.session .btn.armed { border-color: #E8E8E8; color: var(--text); font-weight: 600; }
+@media (max-width: 640px) { .queue li { grid-template-columns: 16px minmax(0, 1fr); } .queue .q-acts { grid-column: 2 / -1; flex-wrap: wrap; } }
+#history .dlg-foot { align-items: center; }
+.hist-note { font-size: 12px; color: var(--faint); }
+#btn-hist-clear.armed { border-color: #E8E8E8; font-weight: 600; }
+@media (max-width: 640px) { .hist li { grid-template-columns: auto minmax(0, 1fr); } .hist .when { grid-column: 2; } .hist .acts { grid-column: 2; grid-row: auto; flex-wrap: wrap; } .hist .detail { grid-column: 2; } .hist-note { display: none; } }

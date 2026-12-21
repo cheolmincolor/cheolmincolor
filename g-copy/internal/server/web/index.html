@@ -189,6 +189,15 @@
     <p class="queue-sub" id="queue-sub"></p>
     <ol id="queue-list"></ol>
   </section>
+
+  <section class="queue session" id="session-panel" aria-labelledby="session-title" hidden>
+    <div class="ss-head">
+      <h2 id="session-title">This session</h2>
+      <button class="btn small" id="btn-clear-finished" type="button">Clear Finished</button>
+    </div>
+    <p class="queue-sub" id="session-sub"></p>
+    <ol id="session-list"></ol>
+  </section>
 </main>
 
 <dialog id="picker" aria-labelledby="picker-title">
@@ -306,6 +315,11 @@
     <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <ul class="hist" id="hist-list"></ul>
+  <div class="dlg-foot" id="hist-foot" hidden>
+    <span class="hist-note">Removing a row does not touch the backup or its report on the destination.</span>
+    <span class="grow"></span>
+    <button class="btn" id="btn-hist-clear" type="button">Clear History…</button>
+  </div>
 </dialog>
 
 <dialog id="report" aria-labelledby="rp-title">

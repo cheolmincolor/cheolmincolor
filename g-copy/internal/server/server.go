@@ -36,9 +36,10 @@ type Server struct {
 
 	mu       sync.Mutex
 	job      *engine.Job
-	queue    []*QueueItem  // backups waiting for the running one to finish (see queue.go)
-	scanKick chan struct{} // wakes the background scanner of the queue
-	closing  bool          // shutting down: start nothing new
+	queue    []*QueueItem   // backups waiting for the running one to finish (see queue.go)
+	scanKick chan struct{}  // wakes the background scanner of the queue
+	closing  bool           // shutting down: start nothing new
+	session  []engine.State // backups finished since the app was opened (see session.go)
 
 	sched scheduler
 	now   func() time.Time // the clock; replaced in tests
@@ -102,6 +103,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/queue/{id}/hold", s.handleQueueHold)
 	api.HandleFunc("POST /api/queue/{id}", s.handleQueueUpdate)
 	api.HandleFunc("GET /api/history", s.handleHistory)
+	api.HandleFunc("POST /api/history/remove", s.handleHistoryRemove)
+	api.HandleFunc("POST /api/history/clear", s.handleHistoryClear)
+	api.HandleFunc("POST /api/session/clear", s.handleSessionClear)
 	api.HandleFunc("GET /api/report", s.handleReport)
 	api.HandleFunc("GET /api/schedules", s.handleSchedules)
 	api.HandleFunc("POST /api/schedules", s.handleScheduleCreate)
