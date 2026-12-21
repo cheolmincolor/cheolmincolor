@@ -220,6 +220,10 @@ func (j *Job) prepare() error {
 			}
 			dr.bases = append(dr.bases, base)
 		}
+		// made once, here: the screen reads them while the run goes on
+		dr.clash = make([]atomic.Int64, len(dr.bases))
+		dr.same = make([]atomic.Int64, len(dr.bases))
+		dr.clashTo = make([]string, len(dr.bases))
 		destInfos = append(destInfos, fi)
 		j.dests = append(j.dests, dr)
 	}
@@ -343,8 +347,6 @@ func (j *Job) compareFiles() error {
 	for d, dr := range j.dests {
 		baseExists := make([]bool, len(dr.bases))
 		dr.unverified = make([]*unvList, len(dr.bases))
-		dr.clash = make([]atomic.Int64, len(dr.bases))
-		dr.same = make([]atomic.Int64, len(dr.bases))
 		lists := map[string]*unvList{} // without subfolders, sources share one folder and one list
 		for s, b := range dr.bases {
 			_, err := os.Stat(b)

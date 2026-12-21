@@ -51,7 +51,8 @@ func TestAnotherCardWithTheSameNameGoesToANewFolder(t *testing.T) {
 	if st.Status != StatusConfirming || st.Clash != ClashPending || st.Dests[0].Clash != 3 {
 		t.Fatalf("it must stop and ask: %s clash=%q n=%d", st.Status, st.Clash, st.Dests[0].Clash)
 	}
-	if len(st.Dests[0].ClashTo) != 1 || st.Dests[0].ClashTo[0] != filepath.Join(dst, "A001-2") {
+	// (compared by their ends: on a Mac the temporary folder is /private/var, shown as /var)
+	if len(st.Dests[0].ClashTo) != 1 || !strings.HasSuffix(st.Dests[0].ClashTo[0], string(filepath.Separator)+filepath.Join("SSD", "A001-2")) {
 		t.Fatalf("new folder offered: %v", st.Dests[0].ClashTo)
 	}
 	if err := j.Confirm(true); err == nil {
@@ -65,7 +66,7 @@ func TestAnotherCardWithTheSameNameGoesToANewFolder(t *testing.T) {
 	if st.Status != StatusDone || st.FilesCopied != 3 || st.Dests[0].Replaced != 0 || st.Clash != ClashNewFolder {
 		t.Fatalf("after New Folder: %s copied %d replaced %d %+v", st.Status, st.FilesCopied, st.Dests[0].Replaced, st.Errors)
 	}
-	if st.Dests[0].Folders[0] != filepath.Join(dst, "A001-2") {
+	if !strings.HasSuffix(st.Dests[0].Folders[0], string(filepath.Separator)+filepath.Join("SSD", "A001-2")) {
 		t.Errorf("folder: %v", st.Dests[0].Folders)
 	}
 	for n, want := range day1 { // the first day's card is as it was
@@ -89,7 +90,7 @@ func TestAnotherCardWithTheSameNameCanReplace(t *testing.T) {
 	}
 	j.Wait()
 	st := j.Snapshot()
-	if st.Status != StatusDone || st.Dests[0].Replaced != 3 || st.Dests[0].Folders[0] != filepath.Join(dst, "A001") {
+	if st.Status != StatusDone || st.Dests[0].Replaced != 3 || !strings.HasSuffix(st.Dests[0].Folders[0], string(filepath.Separator)+filepath.Join("SSD", "A001")) {
 		t.Fatalf("after Replace: %s replaced %d %v", st.Status, st.Dests[0].Replaced, st.Dests[0].Folders)
 	}
 	if m, _ := filepath.Glob(filepath.Join(dst, ReplacedDirName, "*", "A001", "*.MP4")); len(m) != 3 {

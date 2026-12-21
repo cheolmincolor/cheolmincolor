@@ -46,12 +46,14 @@ func (j *Job) askClash() error {
 	}
 	var n int64
 	for _, dr := range j.dests {
-		dr.clashTo = make([]string, len(dr.bases))
 		for s, b := range dr.bases {
 			c := dr.suspect(s)
 			n += c
 			if c > 0 && j.opts.Subfolder {
-				dr.clashTo[s] = freeFolder(b)
+				to := freeFolder(b)
+				dr.baseMu.Lock()
+				dr.clashTo[s] = to
+				dr.baseMu.Unlock()
 			}
 		}
 	}
@@ -82,7 +84,9 @@ func (j *Job) askClash() error {
 				if to == "" {
 					continue
 				}
+				dr.baseMu.Lock()
 				dr.bases[s] = to
+				dr.baseMu.Unlock()
 				dr.unverified[s] = loadUnverified(to)
 				dr.clash[s].Store(0)
 				dr.same[s].Store(0)

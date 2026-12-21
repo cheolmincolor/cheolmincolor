@@ -36,6 +36,7 @@ type destRun struct {
 
 	unverified []*unvList     // per source: copies made without verification (see unverified.go)
 	pending    atomic.Int64   // how many such copies are on this destination, still unchecked
+	baseMu     sync.Mutex     // guards bases and clashTo while askClash changes them (Snapshot reads them)
 	clash      []atomic.Int64 // per source: files there with this name but another size
 	same       []atomic.Int64 // per source: files there with this name, size and date
 	clashTo    []string       // per source: the new folder askClash would use instead
@@ -593,13 +594,17 @@ func (j *Job) Snapshot() State {
 			Path: dr.shown, Copied: dr.copied.Load(), Reverified: dr.reverified.Load(),
 			Replaced: dr.replaced.Load(), Failed: dr.failed.Load(), Bytes: dr.bytes.Load(),
 			DatesFixed: dr.datesFixed.Load(), Network: dr.network, Unverified: dr.pending.Load(),
-			Stopped: dr.dead.Load(), Reports: []string{}, Folders: append([]string{}, dr.bases...),
+			Stopped: dr.dead.Load(), Reports: []string{},
 		}
+		dr.baseMu.Lock()
+		ds.Folders = append([]string{}, dr.bases...)
+		clashTo := append([]string{}, dr.clashTo...)
+		dr.baseMu.Unlock()
 		for i := range dr.clash {
 			ds.Clash += dr.suspect(i)
 		}
 		ds.ClashTo = []string{}
-		for _, c := range dr.clashTo {
+		for _, c := range clashTo {
 			if c != "" {
 				ds.ClashTo = append(ds.ClashTo, c)
 			}
