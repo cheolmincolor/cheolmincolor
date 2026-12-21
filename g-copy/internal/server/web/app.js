@@ -245,7 +245,7 @@ function card(item, kind, index) {
     h('span', { class: 'card-acts' },
       h('button', {
         class: 'iconbtn remove', type: 'button', 'aria-label': 'Remove ' + baseName(item.path),
-        onclick: () => { (kind === 'src' ? state.sources : state.dests).splice(index, 1); saveDests(); renderSetup(); },
+        onclick: () => removeItem(kind, index),
       }, icon('x')),
       item.ejectEl = h('button', { // shown before the X (see style.css)
         class: 'iconbtn eject', type: 'button', hidden: true,
@@ -254,6 +254,30 @@ function card(item, kind, index) {
     cap,
     extra,
   );
+}
+
+// removeItem takes a source or destination off the list. On a finished
+// result it also puts the result away and goes back to setting up, keeping
+// the other rows, so the next backup can start with one row fewer.
+async function removeItem(kind, index) {
+  if (state.mode === 'finished') {
+    try { await api('/api/job/dismiss', { id: state.job && state.job.id }); } catch { return; }
+    state.job = null;
+    state.saved = null;
+    sizes.clear();
+    state.sources = state.sources.map((x) => item(x.path));
+    state.dests = state.dests.map((x) => item(x.path));
+    (kind === 'src' ? state.sources : state.dests).splice(index, 1);
+    saveDests();
+    setMode('setup');
+    document.title = 'G-Copy';
+    renderSetup();
+    refreshDests();
+    return;
+  }
+  (kind === 'src' ? state.sources : state.dests).splice(index, 1);
+  saveDests();
+  renderSetup();
 }
 
 // ── ejecting a disk, so the next card can go in without the Finder ─────
