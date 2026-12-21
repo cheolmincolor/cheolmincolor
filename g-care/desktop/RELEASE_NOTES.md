@@ -1,2 +1,1 @@
-- Lists are calmer: the small usage wedges in the process and app rows no longer outline their last cell in white, so a column of rows reads as figures, not checkboxes. The larger wedges (battery, cleaning, updates) keep it.
-- The launch screen shows G-Care's zone X once, above its cell, instead of twice.
+- New colour app icon: a coral tile, easier to tell apart from the other GRAY ZONE apps in the Dock and the menu bar list.
