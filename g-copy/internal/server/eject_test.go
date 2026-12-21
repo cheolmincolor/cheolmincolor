@@ -141,3 +141,58 @@ func TestEjectProblemText(t *testing.T) {
 		}
 	}
 }
+
+// A card whose last backup is not complete is not ejected unless asked twice.
+func TestEjectAsksAboutACardThatIsNotFullyBackedUp(t *testing.T) {
+	s, c, dir, ejected := ejectSetup(t, "")
+	card := filepath.Join(dir, "CARD_A")
+	s.appendHistory(engine.State{Status: engine.StatusFailed, FilesCopied: 2, FilesFailed: 1,
+		Options: engine.Options{Sources: []string{card}, Destinations: []string{"/x/SSD"}},
+		Sources: []engine.SourceState{{Path: card, Files: 3}},
+		Dests:   []engine.DestState{{Path: "/x/SSD", Failed: 1}}})
+	code, out := c.do("POST", "/api/eject", map[string]any{"path": card}, nil)
+	if code != http.StatusConflict || out["notBackedUp"] != true || !strings.Contains(out["error"].(string), "missing files on SSD") {
+		t.Fatalf("not refused: %d %v", code, out)
+	}
+	if len(ejected()) != 0 {
+		t.Fatal("ejected anyway")
+	}
+	code, out = c.do("POST", "/api/eject", map[string]any{"path": card, "force": true}, nil)
+	if code != http.StatusOK || len(ejected()) != 1 {
+		t.Fatalf("force did not eject: %d %v", code, out)
+	}
+}
+
+func TestEjectSaysAVerifiedCardIsSafe(t *testing.T) {
+	s, c, dir, _ := ejectSetup(t, "")
+	card := filepath.Join(dir, "CARD_A")
+	s.appendHistory(engine.State{Status: engine.StatusDone, FilesCopied: 8,
+		Options: engine.Options{Sources: []string{card}, Destinations: []string{"/x/SSD", "/x/RAID"}},
+		Sources: []engine.SourceState{{Path: card, Files: 8}},
+		Dests:   []engine.DestState{{Path: "/x/SSD", Complete: true, Copied: 8}, {Path: "/x/RAID", Complete: true, Copied: 8}}})
+	code, out := c.do("POST", "/api/eject", map[string]any{"path": card}, nil)
+	if code != http.StatusOK || out["backedUp"] != "All 8 files are on 2 destinations, verified." {
+		t.Fatalf("%d %v", code, out)
+	}
+}
+
+func TestJudgeBackup(t *testing.T) {
+	cases := []struct {
+		st    engine.State
+		files int64
+		why   string
+	}{
+		{engine.State{Status: engine.StatusCancelled}, 3, "cancelled"},
+		{engine.State{Status: engine.StatusFailed}, 3, "could not run"},
+		{engine.State{Status: engine.StatusDone, Dests: []engine.DestState{{Complete: true}}}, 0, "found no files"},
+		{engine.State{Status: engine.StatusDone, FilesCopied: 2, Options: engine.Options{NoVerify: true}, Dests: []engine.DestState{{Complete: true, Copied: 2}}}, 2, "without verification"},
+		{engine.State{Status: engine.StatusDone, FilesSkipped: 2, Dests: []engine.DestState{{Complete: true, Unverified: 2}}}, 2, "without verification"},
+		{engine.State{Status: engine.StatusDone, FilesSkipped: 2, Dests: []engine.DestState{{Complete: true, Skipped: 2}}}, 2, ""},
+	}
+	for i, k := range cases {
+		b := judgeBackup(k.st, k.files)
+		if k.why == "" && !b.Safe || k.why != "" && (b.Safe || !strings.Contains(b.Why, k.why)) {
+			t.Errorf("%d: %+v", i, b)
+		}
+	}
+}

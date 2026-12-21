@@ -148,13 +148,14 @@ function createWindow(url) {
 
 // askStopBackup asks before a running backup is cut short; true = stop it.
 function askStopBackup() {
+  const waiting = queueWaiting > 0 ? ' ' + (queueWaiting === 1 ? 'The backup waiting in the queue is' : 'The ' + queueWaiting + ' backups waiting in the queue are') + ' removed too: add ' + (queueWaiting === 1 ? 'it' : 'them') + ' again after you open G-Copy.' : '';
   const box = {
     type: 'warning',
     buttons: ['Keep Backing Up', 'Stop and Quit'],
     defaultId: 0,
     cancelId: 0,
     message: 'A backup is in progress',
-    detail: 'Quitting now stops the copy. Files that are already complete stay on the destination, and running the same backup again continues where it left off.',
+    detail: 'Quitting now stops the copy. Files that are already complete stay on the destination, and running the same backup again continues where it left off.' + waiting,
   };
   return (win ? dialog.showMessageBoxSync(win, box) : dialog.showMessageBoxSync(box)) === 1;
 }
@@ -289,6 +290,13 @@ ipcMain.on('progress', (event, fraction, running, paused) => {
   if (keepAwake && awake < 0) awake = powerSaveBlocker.start('prevent-app-suspension');
   if (!keepAwake && awake >= 0) { powerSaveBlocker.stop(awake); awake = -1; }
   if (was !== busy || wasHeld !== onHold) updateTray();
+});
+
+// How many backups wait in the queue (they are not kept when G-Copy quits).
+let queueWaiting = 0;
+ipcMain.on('queue', (event, count) => {
+  if (!trusted(event)) return;
+  queueWaiting = Math.max(0, Number(count) || 0);
 });
 
 ipcMain.on('schedules', (event, count, text) => {

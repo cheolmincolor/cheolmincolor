@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld('gcopyNative', {
   // A system notification, shown only when the window is in the background.
   notify: (title, body) => ipcRenderer.send('notify', title, body),
 
+  // How many backups wait in the queue (said when quitting during a backup).
+  setQueueCount: (count) => ipcRenderer.send('queue', count),
+
   // How many schedules are on, and what runs next (for the menu bar).
   setScheduleInfo: (count, text) => ipcRenderer.send('schedules', count, text),
 

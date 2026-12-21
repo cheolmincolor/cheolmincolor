@@ -240,6 +240,7 @@ select:focus-visible, input[type="text"]:focus-visible { outline: 2px solid #FFF
 .badge .ico { display: none; }
 #result[data-tone="bad"] .badge { background: var(--bad); }
 #result[data-tone="warn"] .badge, .badge.warn { background: var(--warn); }
+#result[data-tone="idle"] .badge { background: none; border: 1.5px solid #8A8A8A; }
 .verdict-text { flex: 1; min-width: 0; }
 .verdict-text h2 { font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
 .verdict-text p { color: var(--muted); overflow-wrap: anywhere; margin-top: 2px; }

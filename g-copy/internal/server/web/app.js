@@ -133,7 +133,7 @@ async function api(path, body) {
     throw new Error('unauthorized');
   }
   unblock();
-  if (!res.ok) throw new Error(data.error || 'Something went wrong (' + res.status + ')');
+  if (!res.ok) { const err = new Error(data.error || 'Something went wrong (' + res.status + ')'); err.data = data; throw err; }
   return data;
 }
 
@@ -150,6 +150,12 @@ const state = {
 };
 
 const FINISHED = ['done', 'failed', 'cancelled'];
+// A run whose sources hold no files at all (a card that did not mount
+// properly, or the wrong folder): never shown as a success.
+const emptyRun = (job) => job.status === 'done' && (job.sources || []).length > 0 && job.sources.every((x) => x.files === 0) && !job.filesCopied && !job.filesSkipped && !job.filesVerified;
+// A destination that was only compared by size and date this time, so
+// nothing on it was read back: "Up to date", not "Verified".
+const onlyCompared = (s) => s.complete && !s.copied && !s.reverified && !s.datesFixed && !s.failed;
 const isVolume = (p) => state.volumes.some((v) => v.path === p && v.kind !== 'home');
 const item = (p) => ({ path: p, isVolume: isVolume(p) });
 
@@ -312,15 +318,20 @@ async function refreshVolumes(force) {
 }
 
 let ejecting = false;
+// A card whose last backup is not complete is ejected only on a second
+// press within a few seconds (the engine says why it is not safe).
+let ejectArmed = null;
 async function ejectDisk(path) { // → { ejected, path } once it is out, else null
   const v = diskOf(path);
   if (!v || ejecting) return null;
+  const force = !!ejectArmed && ejectArmed.path === v.path;
+  if (ejectArmed) { clearTimeout(ejectArmed.timer); ejectArmed = null; }
   let done = null;
   ejecting = true;
   for (const it of [...state.sources, ...state.dests]) if (it.ejectEl && diskOf(it.path) === v) it.ejectEl.disabled = true;
   showEject('wait', 'Ejecting ' + v.name + '…');
   try {
-    const r = await api('/api/eject', { path });
+    const r = await api('/api/eject', { path, force });
     const gone = (it) => it.path === r.path || it.path.startsWith(r.path.replace(/\/+$/, '') + '/');
     if (state.mode === 'setup') { // its folders cannot be used any more
       const n = state.sources.length + state.dests.length;
@@ -335,10 +346,13 @@ async function ejectDisk(path) { // → { ejected, path } once it is out, else n
         if (it.cardEl) it.cardEl.querySelector('.path').textContent = 'Ejected';
       }
     }
-    showEject('ok', r.ejected + ' was ejected. You can unplug it now.');
+    showEject(force ? 'warn' : 'ok', r.ejected + ' was ejected. ' + (force ? 'Its last backup is not complete — keep the card until it has been backed up.' : (r.backedUp ? r.backedUp + ' ' : '') + 'You can unplug it now.'));
     done = r;
   } catch (e) {
-    showEject('bad', e.message || ('Could not eject ' + v.name + '.'));
+    if (e.data && e.data.notBackedUp) {
+      ejectArmed = { path: v.path, timer: setTimeout(() => { ejectArmed = null; }, 8000) };
+      showEject('bad', e.message + ' Press Eject again to eject it anyway.');
+    } else showEject('bad', e.message || ('Could not eject ' + v.name + '.'));
   } finally {
     ejecting = false;
     await refreshVolumes(true);
@@ -418,6 +432,8 @@ function renderDestProgress(job) {
     if (finished) {
       // copied but not verified: complete, yet never shown with the "verified" tick
       if (s.complete && (s.unverified > 0 || (unverified && s.copied > 0))) { setRing(d, 1, 'warn', 'Not verified'); return ''; }
+      if (emptyRun(job)) { setRing(d, 0, 'warn', 'Nothing copied'); return ''; }
+      if (onlyCompared(s)) { setRing(d, 1, 'idle', 'Up to date'); return ''; }
       if (s.complete) { setRing(d, 1, 'ok', unverified ? 'Done' : 'Verified'); return 'ok'; }
       if (job.status === 'cancelled') { setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'warn', 'Cancelled'); return ''; }
       setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'bad', 'Failed');
@@ -432,6 +448,17 @@ function renderDestProgress(job) {
   });
   drawFlow();
 }
+
+// The Start button's words: what pressing it does.
+let startArmed = 0;
+function startLabel() {
+  if (state.editing) return 'Save Changes';
+  const plain = $('opt-verify').checked;
+  if (otherRunning()) return plain ? 'Add to Queue' : 'Add to Queue Without Verify';
+  return plain ? 'Start Backup' : 'Start Without Verify';
+}
+
+function disarmStart() { if (startArmed) { clearTimeout(startArmed); startArmed = 0; } }
 
 function renderSetup() {
   flowState = []; // plain lines until something runs
@@ -474,7 +501,7 @@ function renderSetup() {
 
   const ready = state.sources.length > 0 && state.dests.length > 0;
   // While another backup runs, a new one waits its turn in the queue.
-  $('btn-start').textContent = state.editing ? 'Save Changes' : otherRunning() ? 'Add to Queue' : 'Start Backup';
+  if (!startArmed) $('btn-start').textContent = startLabel();
   const editing = state.editing && (state.queue || []).find((x) => x.id === state.editing);
   $('edit-note').hidden = !editing;
   $('edit-note').textContent = editing ? 'Editing queued backup ' + ((state.queue || []).indexOf(editing) + 1) + ' (' + editing.name + '). Change the folders or options, then Save Changes.' : '';
@@ -583,7 +610,9 @@ function destExtra(job, i) {
   } else if (d.complete && d.unverified > 0) {
     out.push(h('span', { class: 'unverified' }, d.copied > 0 ? plural(d.copied, 'file') + copiedText : 'Nothing new to copy'));
   } else if (d.complete) {
-    out.push(h('span', { class: 'ok' }, d.copied > 0 ? '✓ ' + plural(d.copied, 'file') + copiedText : d.reverified > 0 ? '✓ ' + plural(d.reverified, 'file') + ' re-checked' : '✓ Up to date'));
+    out.push(d.copied > 0 || d.reverified > 0 || d.datesFixed > 0
+      ? h('span', { class: 'ok' }, d.copied > 0 ? '✓ ' + plural(d.copied, 'file') + copiedText : d.reverified > 0 ? '✓ ' + plural(d.reverified, 'file') + ' re-checked' : '✓ Up to date')
+      : h('span', {}, d.skipped > 0 ? 'Up to date · size and date match, not read again' : 'Nothing to copy'));
   } else {
     out.push(h('span', {}, plural(d.copied, 'file') + copiedText));
   }
@@ -678,8 +707,13 @@ function renderResult(job) {
   const unverified = !!job.options.noVerify;
   let tone = 'ok', ico = 'check', title, sub, retry = false;
 
+  let verifyAgain = false;
   if (job.status === 'done') {
-    if (job.filesCopied > 0 && unverified) {
+    if (emptyRun(job)) {
+      tone = 'warn'; ico = 'alert';
+      title = 'Nothing found in the source';
+      sub = job.sources.map((x) => baseName(x.path)).join(', ') + (job.sources.length === 1 ? ' has' : ' have') + ' no files. Check that the card is mounted and that you chose the right folder.';
+    } else if (job.filesCopied > 0 && unverified) {
       tone = 'warn'; ico = 'alert';
       title = 'Copied, not verified';
       sub = plural(job.filesCopied, 'file') + (job.filesCopied === 1 ? ' was' : ' were') + ' copied. Verification was turned off, so the copies were not read back and compared with the source. To check them, turn verification on and run this backup again: it checks them by itself.';
@@ -698,8 +732,10 @@ function renderResult(job) {
       title = 'Sync complete';
       sub = 'Nothing needed copying; files no longer in the source were cleaned up on the destination.';
     } else {
+      tone = 'idle';
       title = 'Already up to date';
-      sub = 'Nothing to copy: ' + plural(job.filesSkipped, 'file') + ' are already on the destination with the same size and date.';
+      sub = 'Nothing to copy: ' + plural(job.filesSkipped, 'file') + ' are already on the destination with the same size and date. They were not read again this time — "Verify Again" reads every copy back and compares it with the source.';
+      verifyAgain = !unverified;
     }
   } else if (job.status === 'cancelled') {
     tone = 'warn'; ico = 'stop'; retry = true;
@@ -731,6 +767,7 @@ function renderResult(job) {
   $('res-title').textContent = title;
   $('res-sub').textContent = sub;
   $('btn-retry').hidden = !retry;
+  $('btn-verify-again').hidden = !verifyAgain;
   // The bright button is the one the text recommends: after a failure or a
   // cancel that is "Run Again" ("New Backup" clears the source list).
   $('btn-retry').classList.toggle('primary', retry);
@@ -776,7 +813,7 @@ function renderResult(job) {
     h('p', { class: 'where' }, [e.path, e.dest].filter(Boolean).join('  →  ')),
   )));
 
-  document.title = (job.status === 'done' ? (tone === 'warn' ? 'Not verified' : '✓ Done') : job.status === 'cancelled' ? 'Cancelled' : '⚠ Check needed') + ' — G-Copy';
+  document.title = (job.status === 'done' ? (emptyRun(job) ? 'Nothing found' : tone === 'warn' ? 'Not verified' : tone === 'idle' ? 'Up to date' : '✓ Done') : job.status === 'cancelled' ? 'Cancelled' : '⚠ Check needed') + ' — G-Copy';
   if (native) {
     native.setProgress(-1, false);
     if (announce !== job.id) return;
@@ -908,7 +945,7 @@ async function poll() {
   if (job.status === 'idle') state.detached = false;
   await loadQueue();
   if (state.mode === 'setup' || state.mode === 'finished') refreshVolumes();
-  if (state.mode === 'setup') $('btn-start').textContent = state.editing ? 'Save Changes' : otherRunning() ? 'Add to Queue' : 'Start Backup';
+  if (state.mode === 'setup' && !startArmed) $('btn-start').textContent = startLabel();
   if (state.editing && !(state.queue || []).some((x) => x.id === state.editing)) { // it started, or was removed elsewhere
     state.editing = null;
     renderSetup();
@@ -1023,6 +1060,7 @@ function renderQueue() {
   const q = state.queue || [];
   $('queue-panel').hidden = q.length === 0;
   const waiting = q.filter((x) => !x.error).length;
+  if (native && native.setQueueCount) native.setQueueCount(waiting);
   $('queue-sub').textContent = waiting ? plural(waiting, 'backup') + ' waiting. ' + (waiting === 1 ? 'It starts' : 'They start one after another') + ' when the running backup has finished.' : 'These could not start.';
   const act = async (path) => { try { state.queue = (await api(path, {})).queue; renderQueue(); } catch { /* shown by api() */ } };
   const editingHere = (it) => state.editing === it.id;
@@ -1141,7 +1179,21 @@ async function addToQueue(opts) {
   }
 }
 
-$('btn-start').addEventListener('click', () => (state.editing ? saveQueued(options()) : otherRunning() ? addToQueue(options()) : startJob(options())));
+// Copying without verification takes a second click, so it is never the
+// thing that happens by habit.
+$('btn-start').addEventListener('click', () => {
+  if (!$('opt-verify').checked && !state.editing) {
+    if (!startArmed) {
+      $('btn-start').textContent = 'Click Again to Copy Without Verifying';
+      startArmed = setTimeout(() => { startArmed = 0; $('btn-start').textContent = startLabel(); }, 3000);
+      return;
+    }
+    clearTimeout(startArmed);
+    startArmed = 0;
+  }
+  $('btn-start').textContent = startLabel();
+  return state.editing ? saveQueued(options()) : otherRunning() ? addToQueue(options()) : startJob(options());
+});
 
 // Step away from the running backup to set up another: it carries on, shown in the banner.
 $('btn-add-job').addEventListener('click', () => {
@@ -1183,6 +1235,15 @@ $('btn-cancel').addEventListener('click', async () => {
   try { await api('/api/job/cancel', {}); } catch { /* shown by api() */ }
 });
 
+// Verify Again: the same backup, re-reading every copy already there.
+$('btn-verify-again').addEventListener('click', async () => {
+  const opts = { ...state.job.options, reverify: true, noVerify: false };
+  delete opts.label; delete opts.queued; delete opts.unattended;
+  try { await api('/api/job/dismiss', { id: state.job.id }); } catch { return; }
+  state.job = null;
+  await startJob(opts);
+});
+
 $('btn-retry').addEventListener('click', async () => {
   const opts = state.job.options;
   try { await api('/api/job/dismiss', { id: state.job.id }); } catch { return; }
@@ -1208,7 +1269,7 @@ $('btn-new').addEventListener('click', async () => {
   refreshDests();
 });
 
-for (const id of ['opt-subfolder', 'opt-reverify', 'opt-mirror', 'opt-verify']) $(id).addEventListener('change', renderSetup);
+for (const id of ['opt-subfolder', 'opt-reverify', 'opt-mirror', 'opt-verify']) $(id).addEventListener('change', () => { disarmStart(); renderSetup(); });
 
 // ── folder picker ───────────────────────────────────────────────────────
 
@@ -1865,7 +1926,9 @@ async function refreshDests() {
   storeReady = true;
   const o = store.get('opts', null);
   if (o) {
-    $('opt-verify').checked = o.verify !== false; // settings from versions with a checksum menu (xxHash64 / MD5): on
+    // Verification is on every time G-Copy opens: turning it off is for one
+    // backup, never something the next person inherits without noticing.
+    $('opt-verify').checked = true;
     $('opt-subfolder').checked = o.subfolder !== false;
     $('opt-reverify').checked = recheckWanted = !!o.reverify;
     $('opt-mirror').checked = !!o.mirror;

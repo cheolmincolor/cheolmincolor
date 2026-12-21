@@ -85,7 +85,8 @@ func (s *Server) inUse(mount string) string {
 
 func (s *Server) handleEject(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Path string `json:"path"`
+		Path  string `json:"path"`
+		Force bool   `json:"force"` // eject even though its last backup is not complete
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -101,6 +102,11 @@ func (s *Server) handleEject(w http.ResponseWriter, r *http.Request) {
 	}
 	if why := s.inUse(v.Path); why != "" {
 		writeErr(w, http.StatusConflict, v.Name+" is in use by "+why+".")
+		return
+	}
+	last := s.lastBackupOf(v.Path)
+	if !req.Force && last.Found && !last.Safe {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": v.Name + " is not fully backed up: " + last.Why + ".", "notBackedUp": true})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
@@ -120,7 +126,85 @@ func (s *Server) handleEject(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, ejectProblem(v.Name, msg))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"ejected": v.Name, "path": v.Path})
+	writeJSON(w, http.StatusOK, map[string]string{"ejected": v.Name, "path": v.Path, "backedUp": last.Summary})
+}
+
+// lastBackup is what the most recent backup of a disk (as a source) says
+// about it, so a card is not ejected — and then formatted — on the strength
+// of a backup that failed, was cancelled, found nothing or was not verified.
+type lastBackup struct {
+	Found   bool   // the disk was a source in some recorded backup
+	Safe    bool   // that backup holds every file, verified, on every destination
+	Why     string // when not safe: what happened, in plain words
+	Summary string // when safe: "All 8 files are verified on 2 destinations."
+}
+
+func (s *Server) lastBackupOf(mount string) lastBackup {
+	historyMu.Lock()
+	h := s.loadHistory()
+	historyMu.Unlock()
+	for _, st := range h { // newest first
+		var files int64
+		found := false
+		for _, src := range st.Sources {
+			if within(src.Path, mount) {
+				found = true
+				files += src.Files
+			}
+		}
+		if !found {
+			for _, p := range st.Options.Sources {
+				found = found || within(p, mount)
+			}
+		}
+		if !found {
+			continue
+		}
+		return judgeBackup(st, files)
+	}
+	return lastBackup{}
+}
+
+func judgeBackup(st engine.State, files int64) lastBackup {
+	b := lastBackup{Found: true}
+	var short []string
+	unverified := st.Options.NoVerify && st.FilesCopied > 0
+	for _, d := range st.Dests {
+		if !d.Complete {
+			short = append(short, filepath.Base(d.Path))
+		}
+		if d.Unverified > 0 {
+			unverified = true
+		}
+	}
+	switch {
+	case st.Status == engine.StatusCancelled:
+		b.Why = "its last backup was cancelled"
+	case st.Status == engine.StatusFailed && st.FilesCopied == 0 && st.FilesSkipped == 0:
+		b.Why = "its last backup could not run"
+	case st.Status == engine.StatusFailed || len(short) > 0:
+		b.Why = "its last backup is missing files on " + strings.Join(short, ", ")
+		if len(short) == 0 {
+			b.Why = "its last backup had problems"
+		}
+	case files == 0 && st.FilesCopied == 0 && st.FilesSkipped == 0:
+		b.Why = "its last backup found no files on it"
+	case unverified:
+		b.Why = "its last backup was copied without verification"
+	default:
+		b.Safe = true
+		n := len(st.Dests)
+		dest := "destination"
+		if n != 1 {
+			dest = "destinations"
+		}
+		fileWord := "files are"
+		if files == 1 {
+			fileWord = "file is"
+		}
+		b.Summary = fmt.Sprintf("All %d %s on %d %s, verified.", files, fileWord, n, dest)
+	}
+	return b
 }
 
 // ejectProblem says why a disk could not be ejected, in plain words.
