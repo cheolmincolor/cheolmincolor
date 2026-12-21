@@ -37,6 +37,7 @@
   <div class="top-actions">
     <button class="update-pill" id="update-pill" type="button" aria-label="Update ready" hidden><span class="dot" aria-hidden="true"></span><span class="lbl" id="update-pill-text">Update ready</span></button>
     <span class="gz-mark">© GRAY ZONE</span>
+    <button class="btn ghost lang" id="btn-lang" type="button" lang="ko">한국어</button>
     <button class="btn ghost" id="btn-schedules" type="button" aria-label="Schedules" title="Schedules"><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg><span class="lbl">Schedules<span class="next-run" id="next-run"></span></span></button>
     <button class="btn ghost" id="btn-history" type="button" aria-label="History" title="History"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span class="lbl">History</span></button>
   </div>
@@ -48,6 +49,13 @@
     <span class="sb-text" id="sb-text"></span>
     <button class="link" id="sb-view" type="button">View</button>
     <button class="iconbtn" id="sb-close" type="button" aria-label="Dismiss" hidden><svg class="ico"><use href="#i-x"/></svg></button>
+  </div>
+
+  <div class="banner" id="disk-banner" role="status" hidden>
+    <svg class="ico" aria-hidden="true"><use href="#i-disk"/></svg>
+    <span class="sb-text" id="db-text"></span>
+    <button class="link" id="db-add" type="button">Add as Source</button>
+    <button class="iconbtn" id="db-close" type="button" aria-label="Dismiss"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
 
   <div class="banner" id="eject-banner" role="status" hidden>
@@ -95,11 +103,11 @@
       <label class="verify"><span class="switch"><input type="checkbox" id="opt-verify" checked><span></span></span><span>Verify every copied file (recommended)<small>xxHash64 checksum</small></span></label>
     </div>
     <div class="go">
-      <p class="verify-warn" id="verify-warn" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg>Files will be copied without verification.</p>
+      <p class="verify-warn" id="verify-warn" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg><span id="verify-warn-text">Files will be copied without verification.</span></p>
       <p class="edit-note" id="edit-note" role="status" hidden></p>
       <button class="btn ghost" id="btn-edit-cancel" type="button" hidden>Cancel Editing</button>
       <button class="btn ghost" id="btn-save-sched" type="button" disabled>Save as Schedule…</button>
-      <button class="btn primary big" id="btn-start" type="button" disabled>Start Backup</button>
+      <button class="btn primary big" id="btn-start" type="button" aria-keyshortcuts="Enter" title="Return" disabled>Start Backup</button>
     </div>
     <p class="hint" id="hint"></p>
     <p class="hint mirror-hint" id="mirror-hint" hidden>Sync: files deleted from the source are not deleted from the destination but moved to its <b>_G-Copy_Removed</b> folder. You see the list before anything is moved.</p>
@@ -136,7 +144,7 @@
       <p class="stats" id="run-stats"></p>
       <div class="run-actions">
         <button class="btn ghost" id="btn-add-job" type="button" title="Set up another backup. It waits in the queue and starts when this one has finished."><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add Another Backup</button>
-        <button class="btn ghost" id="btn-pause" type="button" hidden><svg class="ico" aria-hidden="true"><use id="pause-icon" href="#i-pause"/></svg><span id="pause-text">Pause</span></button>
+        <button class="btn ghost" id="btn-pause" type="button" aria-keyshortcuts="Space" title="Space" hidden><svg class="ico" aria-hidden="true"><use id="pause-icon" href="#i-pause"/></svg><span id="pause-text">Pause</span></button>
         <button class="btn ghost" id="btn-cancel" type="button">Cancel</button>
       </div>
     </div>
@@ -173,7 +181,7 @@
         <button class="btn ghost" id="btn-verify-again" type="button" hidden>Verify Again</button>
         <button class="btn ghost" id="btn-run-without" type="button" hidden>Run Without</button>
         <button class="btn ghost" id="btn-retry" type="button">Run Again</button>
-        <button class="btn primary" id="btn-new" type="button">New Backup</button>
+        <button class="btn primary" id="btn-new" type="button" aria-keyshortcuts="Escape" title="Esc">New Backup</button>
       </div>
     </div>
     <dl class="facts" id="res-facts"></dl>
@@ -313,6 +321,8 @@
 <dialog id="history" aria-labelledby="history-title">
   <div class="dlg-head">
     <h3 id="history-title">History</h3>
+    <span class="grow"></span>
+    <button class="btn small" id="btn-hist-copy" type="button" title="Copies today's backups as text, for a report or a message" hidden>Copy Summary</button>
     <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <ul class="hist" id="hist-list"></ul>

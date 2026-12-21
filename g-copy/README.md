@@ -120,6 +120,21 @@ go build -o gcopy .
 - 성공하면 "CARD_A was ejected. You can unplug it now." 알림이 나옵니다
 - Mac에서는 `diskutil eject`(네트워크 공유는 `diskutil unmount`)를 씁니다. 파티션이 여러 개인 디스크는 모두 꺼냅니다
 
+## 현장에서 편한 기능
+
+- **카피 리포트**: 백업이 끝나면 리포트가 저절로 뜹니다(판정, 시각, 수치, 원본·대상, MHL 위치, 다시 읽어 확인한 파일과 체크섬). View Report로 다시 열고, Print or Save as PDF…로 흰 종이에 출력합니다. "Open this report when a backup finishes"로 끌 수 있습니다.
+- **This session**: 앱을 켠 뒤 끝난 백업이 한 줄씩 남습니다. 대기열 중간의 실패도 사람이 지우기 전까지 빨간 점으로 남고(Clear 두 번), Clear Finished는 잘 끝난 줄만 지웁니다. 배너는 앞의 실패를 초록으로 덮지 않습니다.
+- **이름이 같은 다른 카드**: 원본 이름의 폴더에 이름은 같고 크기가 다른 파일이 (같은 파일보다) 많으면 멈추고 묻습니다: Copy to A001-2 / Replace (Old Files Kept) / Cancel. 예약 실행은 바꾸고(기존 파일 보관) 그렇게 적습니다.
+- **대상 하나가 꽉 찼을 때**: 그 대상만 Not enough space, 나머지는 Not started이고, Run Without TINY로 남은 대상에 바로 복사합니다.
+- **버튼 위치**: 복사 중 Pause/Cancel과 끝난 뒤 판정·버튼은 어떤 창 크기에서도 창 아래에 붙어 보입니다.
+- **새 카드 연결**: 외장 디스크가 새로 보이면 "A005 connected · 512 GB [Add as Source]", 복사 중이면 [Add to Queue with the Same Destinations].
+- **대상 줄**: 실제로 들어갈 곳(→ SSD/A001_C001)과, 지난번에서 불러온 대상에는 from last time 표시.
+- **오류 묶기**: 같은 원인의 오류는 "… — 9 files on LOCKED [Show files]" 한 줄로.
+- **소리·Dock 배지 (데스크톱 앱)**: 끝나면 짧은 소리(문제면 다른 소리), 문제는 창을 볼 때까지 Dock에 `!`. 메뉴 Backup → Sound When Finished로 끕니다.
+- **키보드**: Return = Start, Space = Pause/Resume, Esc = 결과 치우기(New Backup), Cmd+E = 원본 꺼내기.
+- **한국어**: 상단의 한국어/English 버튼으로 판정·경고·대상 상태를 한국어로 봅니다(버튼 이름은 영어 그대로, 문장이 버튼 이름을 따옴표로 가리킴).
+- History는 계측표처럼 열을 맞춘 줄(Result · Files · Size · Time · When)이고, Copy Summary로 오늘 백업 목록을 글로 복사합니다.
+
 ## 동기화
 
 원본에서 지운 파일을 대상에서도 정리합니다. 대상이 원본과 똑같아집니다.
@@ -270,7 +285,7 @@ GOOS=darwin GOARCH=arm64 go build -o dist/gcopy-mac-arm64 .
   - **수정**: 대기 중인 백업의 Edit를 누르면 원본·대상·옵션이 설정 화면에 다시 채워지고 "Save Changes"로 저장합니다. 수정하는 동안 그 백업은 차례가 와도 시작하지 않고(뒤의 백업은 먼저 시작할 수 있음), Cancel Editing이나 Release로 풀립니다.
   - **미리 확인**: 대기 중인 백업도 뒤에서 하나씩 원본을 읽고 대상과 비교해(복사는 하지 않음) 이번에 복사할 양을 구합니다. 대상마다 "차례가 왔을 때 남을 공간"을 앞의 백업들(진행 중인 것 포함)이 쓸 양을 빼서 보여 주고, 모자라면 주의 표시와 "Will not fit"을 띄웁니다. 백업이 하나 끝날 때마다 다시 계산합니다. 한 디스크의 파티션·APFS 볼륨은 같은 디스크로 셉니다(넉넉히 경고하는 쪽).
 - **용량 표시**: 원본을 고르면 카드에 파일 수와 용량이 나오고, 백업이 시작되어 스캔·비교가 끝나면 원본 카드에 "전체 / 이번에 복사할 양", 대상 카드에 "이번 백업 / 복사 전 여유 / 복사 후 여유"가 막대와 함께 표시됩니다.
-- 실패·취소한 실행은 History의 "View Problems"로 다시 열어 문제 목록을 볼 수 있습니다.
+- History의 모든 줄은 다시 열 수 있습니다(View, 실패·취소는 View Problems, Report). 줄마다 Remove, 아래에 Clear History…(두 번 눌러 확인)가 있고, 백업 파일과 대상의 리포트는 건드리지 않습니다.
 - 런치 화면이 오류로 멈추면 한 줄로 원인과 할 일을 적고, 클릭하거나 키를 누르면 종료합니다.
 - 시작할 때마다 런치 화면에서 업데이트를 확인합니다(11번째 칸, "Checking for updates"). 답을 받은 뒤 넘어가되 5초를 넘기면 뒤에서 계속 확인하고, 인터넷이 없으면 "Could not check for updates (continuing)"을 1.2초 보여 준 뒤 평소처럼 엽니다. 새 버전이 있으면 메인 화면이 열린 뒤 업데이트 창이 저절로 한 번 뜹니다(버전마다 한 번, 백업 중이거나 다른 창이 열려 있으면 끝난 뒤). 창에는 현재 → 새 버전, 바뀐 점, 내려받기 진행률이 나오고 Later / Restart to Update로 고릅니다. Later를 고르면 앱을 끌 때 설치됩니다. 메뉴의 "Check for Updates…"도 같은 창에 결과를 보여 줍니다. 자동 업데이트를 꺼 두면 받지는 않고 "Update x.y.z available"만 표시합니다.
 - 앱 아이콘은 이 규칙의 대상이 아니며 그대로 둡니다.

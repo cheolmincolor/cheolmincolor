@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('gcopyNative', {
 
   // A system notification, shown only when the window is in the background.
   notify: (title, body) => ipcRenderer.send('notify', title, body),
+  finished: (outcome) => ipcRenderer.send('finished', outcome), // a sound, and a Dock badge for a problem
 
   // How many backups wait in the queue (said when quitting during a backup).
   setQueueCount: (count) => ipcRenderer.send('queue', count),

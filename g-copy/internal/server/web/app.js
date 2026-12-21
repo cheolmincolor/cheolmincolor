@@ -224,7 +224,7 @@ function setRing(d, frac, state, value) {
   if (!d.wedgeEl) return;
   setWedge(d.wedgeEl, frac, state === 'bad' ? 'fail' : state);
   if (d.dotEl) d.dotEl.dataset.tone = { run: 'now', ok: 'ok', warn: 'warn', bad: 'bad' }[state] || 'idle';
-  if (d.metaEl && value != null) d.metaEl.textContent = value;
+  if (d.metaEl && value != null) d.metaEl.textContent = ringText(value);
 }
 
 function card(item, kind, index) {
@@ -317,7 +317,60 @@ async function refreshVolumes(force) {
   volsAt = Date.now();
   try { state.volumes = (await api('/api/volumes')).volumes; } catch { return; }
   syncEject();
+  noticeDisks();
 }
+
+// ── a card was just connected ─────────────────────────────────────────
+//
+// Twenty or thirty cards a day: when a new external disk shows up, offer it
+// as the source in one click, or, while a backup runs, queue it to the same
+// destinations.
+
+let knownDisks = null; // paths of the external disks seen so far
+let newDisk = null;    // the one offered in the banner
+
+function noticeDisks() {
+  const ext = (state.volumes || []).filter((v) => v.kind === 'external');
+  if (knownDisks === null) { knownDisks = new Set(ext.map((v) => v.path)); return; }
+  for (const p of [...knownDisks]) if (!ext.some((v) => v.path === p)) { knownDisks.delete(p); if (newDisk && newDisk.path === p) newDisk = null; }
+  const inUse = (v) => [...state.sources, ...state.dests].some((x) => x.path === v.path || x.path.startsWith(v.path.replace(/\/+$/, '') + '/'));
+  for (const v of ext) {
+    if (knownDisks.has(v.path)) continue;
+    knownDisks.add(v.path);
+    if (!inUse(v)) newDisk = v; // a destination plugged back in is not a card
+  }
+  renderDiskBanner();
+}
+
+function renderDiskBanner() {
+  const b = $('disk-banner');
+  if (!newDisk || [...state.sources, ...state.dests].some((x) => x.path === newDisk.path)) { b.hidden = true; return; }
+  const busy = state.mode === 'running' || state.mode === 'confirm';
+  b.hidden = false;
+  $('db-text').textContent = newDisk.name + (ko() ? ' 연결됨' : ' connected') + (newDisk.total > 0 ? ' · ' + fmtBytes(newDisk.total) : '');
+  $('db-add').textContent = busy ? 'Add to Queue with the Same Destinations' : 'Add as Source';
+  $('db-add').disabled = false;
+}
+
+$('db-close').addEventListener('click', () => { newDisk = null; $('disk-banner').hidden = true; });
+$('db-add').addEventListener('click', async () => {
+  const v = newDisk;
+  if (!v) return;
+  $('db-add').disabled = true;
+  if ((state.mode === 'running' || state.mode === 'confirm') && state.job) {
+    const opts = { ...state.job.options, sources: [v.path] };
+    for (const k of ['label', 'queued', 'unattended', 'hintSpeed']) delete opts[k];
+    try { state.queue = (await api('/api/queue', opts)).queue; } catch (e) { $('db-text').textContent = e.message; $('db-add').disabled = false; return; }
+    newDisk = null;
+    $('disk-banner').hidden = true;
+    renderQueue();
+    return;
+  }
+  if (state.mode === 'finished') { $('btn-new').click(); await new Promise((r) => setTimeout(r, 50)); }
+  newDisk = null;
+  $('disk-banner').hidden = true;
+  await addPaths('src', [v.path]);
+});
 
 let ejecting = false;
 // A card whose last backup is not complete is ejected only on a second
@@ -482,18 +535,25 @@ function renderSetup() {
     s.extraEl.replaceChildren();
     s.metaEl.textContent = !e || e.pending ? 'Checking size…' : e.failed ? '' : plural(e.files, 'file') + ' · ' + fmtBytes(e.bytes);
   }
+  // Where the files will really go, on every destination row; and which
+  // destinations came back from last time (yesterday's project folder?).
+  const subf = $('opt-subfolder').checked || state.sources.length > 1;
+  const names = state.sources.map((x) => baseName(x.path));
   for (const d of state.dests) {
     d.capEl.hidden = true;
-    if (d.free == null) { d.metaEl.textContent = ''; continue; }
+    const where = baseName(d.path) + (subf && names.length ? '/' + (names.length === 1 ? names[0] : '{' + names.join(', ') + '}') : '');
+    const kids = [h('span', { class: 'goes', title: d.path + (subf && names.length ? '/' + names.join(', ') : '') }, '→ ' + where + (names.length ? '' : (subf ? '/<source name>' : ''))),
+      d.fromLast ? h('span', { class: 'from-last', title: 'Chosen in an earlier session. Check that it is the right place for today.' }, 'from last time') : null];
+    if (d.free == null) { d.metaEl.textContent = ''; d.extraEl.replaceChildren(...kids); continue; }
     d.metaEl.textContent = fmtBytes(d.free) + ' free' + (d.total > 0 ? ' of ' + fmtBytes(d.total) : '');
     setRing(d, d.total > 0 ? 1 - d.free / d.total : 0, 'cap');
-    const kids = [];
     if (need.checking) kids.push(h('span', {}, 'Checking size…'));
-    else if (need.known && need.bytes > d.free) kids.push(h('span', { class: 'space', title: 'The source holds ' + fmtBytes(need.bytes) + '. Files already on this destination are not copied again, so it may still fit.' }, icon('alert'), 'Not enough space for this source'));
+    else if (need.known && need.bytes > d.free) kids.push(h('span', { class: 'space', title: 'The source holds ' + fmtBytes(need.bytes) + '. Files already on this destination are not copied again, so it may still fit.' }, icon('alert'), ko() ? '이 원본을 담기에 공간이 부족합니다' : 'Not enough space for this source'));
     d.extraEl.replaceChildren(...kids);
   }
   const verify = $('opt-verify').checked;
   $('verify-warn').hidden = verify;
+  $('verify-warn-text').textContent = ko() ? '검증 없이 복사합니다. 사본을 원본과 비교하지 않습니다.' : 'Files will be copied without verification.';
   $('tagline').textContent = verify ? 'Copy · Verify · Copies only what is new' : 'Copy · Copies only what is new';
   const rv = $('opt-reverify');
   if (!verify && !rv.disabled) { recheckWanted = rv.checked; rv.checked = false; }
@@ -717,40 +777,41 @@ function verdict(job) {
   const algo = job.options.algo === 'md5' ? 'MD5' : 'xxHash64';
   const unverified = !!job.options.noVerify;
   let tone = 'ok', ico = 'check', title, sub, retry = false;
+  let key = '', nUnv = 0, kShort = [], kWhole = [];
 
   let verifyAgain = false;
   if (job.status === 'done') {
     if (emptyRun(job)) {
       tone = 'warn'; ico = 'alert';
-      title = 'Nothing found in the source';
+      title = 'Nothing found in the source'; key = 'empty';
       sub = job.sources.map((x) => baseName(x.path)).join(', ') + (job.sources.length === 1 ? ' has' : ' have') + ' no files. Check that the card is mounted and that you chose the right folder.';
     } else if (job.filesCopied > 0 && unverified) {
       tone = 'warn'; ico = 'alert';
-      title = 'Copied, not verified';
+      title = 'Copied, not verified'; key = 'copiedUnverified';
       sub = plural(job.filesCopied, 'file') + (job.filesCopied === 1 ? ' was' : ' were') + ' copied. Verification was turned off, so the copies were not read back and compared with the source. To check them, turn verification on and run this backup again: it checks them by itself.';
     } else if (job.filesCopied > 0) {
-      title = 'Backup complete';
+      title = 'Backup complete'; key = 'complete';
       sub = 'All ' + plural(job.filesCopied, 'copied file') + ' were read back from the destination and match the source (' + algo + ').';
     } else if (job.filesVerified > 0) {
-      title = 'Verification complete';
+      title = 'Verification complete'; key = 'verified';
       sub = 'All ' + plural(job.filesVerified, 'file') + ' already on the destination were read back and match the source (' + algo + ').';
     } else if (job.dests.some((d) => d.unverified > 0)) {
       const n = Math.max(...job.dests.map((d) => d.unverified));
       tone = 'warn'; ico = 'alert';
-      title = 'Up to date, but not verified';
+      title = 'Up to date, but not verified'; key = 'upToDateUnverified'; nUnv = n;
       sub = 'Nothing needed copying. ' + plural(n, 'file') + ' on the destination ' + (n === 1 ? 'was' : 'were') + ' copied earlier without verification and ' + (n === 1 ? 'has' : 'have') + ' not been checked since. Turn verification on and run this backup again: it checks them by itself.';
     } else if (job.dests.some((d) => d.removed > 0)) {
-      title = 'Sync complete';
+      title = 'Sync complete'; key = 'sync';
       sub = 'Nothing needed copying; files no longer in the source were cleaned up on the destination.';
     } else {
       tone = 'idle';
-      title = 'Already up to date';
+      title = 'Already up to date'; key = 'upToDate';
       sub = 'Nothing to copy: ' + plural(job.filesSkipped, 'file') + ' are already on the destination with the same size and date. They were not read again this time — "Verify Again" reads every copy back and compares it with the source.';
       verifyAgain = !unverified;
     }
   } else if (job.status === 'cancelled') {
     tone = 'warn'; ico = 'stop'; retry = true;
-    title = 'Cancelled';
+    title = 'Cancelled'; key = 'cancelled';
     sub = plural(job.filesCopied, unverified ? 'copied file' : 'verified file') + ' stay on the destination. "Run Again" copies only the rest.';
   } else {
     tone = 'bad'; ico = 'alert'; retry = true;
@@ -758,23 +819,50 @@ function verdict(job) {
     const whole = job.dests.filter((d) => d.complete);
     const names = (list) => list.map((d) => baseName(d.path)).join(', ');
     if (job.message) {
-      title = 'The backup could not run';
+      title = 'The backup could not run'; key = 'couldNotRun';
       sub = job.message;
     } else if (short.length && whole.length) {
       // say which destination is short, and which one is safe
-      title = plural(Math.max(...short.map((d) => d.failed)), 'file') + ' could not be copied to ' + names(short);
+      title = plural(Math.max(...short.map((d) => d.failed)), 'file') + ' could not be copied to ' + names(short); key = 'partly'; kShort = short; kWhole = whole;
       sub = names(whole) + ' has every file. Fix the problem below, then "Run Again" copies only the missing files.';
     } else if (job.filesFailed > 0) {
-      title = plural(job.filesFailed, 'file') + ' could not be backed up';
+      title = plural(job.filesFailed, 'file') + ' could not be backed up'; key = 'failed';
       sub = 'Everything else was copied' + (unverified ? ' (not verified)' : ' and verified') + '. Fix the problem below, then "Run Again" copies only the failed files.';
     } else {
-      title = plural(job.errorCount, 'problem') + ' to check';
+      title = plural(job.errorCount, 'problem') + ' to check'; key = 'problems';
       sub = (unverified ? 'The files were copied (not verified)' : 'The copied files are verified') + ', but the items below need a look.';
     }
   }
 
+  if (lang === 'ko' && KO_VERDICT[key]) ({ title, sub } = KO_VERDICT[key]({ job, algo, unverified, n: nUnv, short: kShort, whole: kWhole, title, sub }));
   return { tone, ico, title, sub, retry, verifyAgain };
 }
+
+// ── 한국어: 판정과 경고 ──────────────────────────────────────────────────
+//
+// The verdicts and warnings, where a misread costs a card. Buttons keep
+// their English names; the sentences quote them so they can be found.
+
+let lang = 'en';
+const ko = () => lang === 'ko';
+const dn = (list) => list.map((d) => baseName(d.path)).join(', ');
+const KO_VERDICT = {
+  empty: ({ job }) => ({ title: '원본에서 파일을 찾지 못했습니다', sub: job.sources.map((x) => baseName(x.path)).join(', ') + '에 파일이 없습니다. 카드가 연결되어 있는지, 올바른 폴더를 골랐는지 확인하세요.' }),
+  copiedUnverified: ({ job }) => ({ title: '복사됨 — 검증하지 않음', sub: num(job.filesCopied) + '개 파일을 복사했습니다. 검증이 꺼져 있어 사본을 다시 읽어 원본과 비교하지 않았습니다. 확인하려면 검증을 켜고 이 백업을 다시 실행하세요. 자동으로 검사합니다.' }),
+  complete: ({ job, algo }) => ({ title: '백업 완료', sub: '복사한 ' + num(job.filesCopied) + '개 파일을 모두 대상에서 다시 읽었고, 원본과 일치합니다 (' + algo + ').' }),
+  verified: ({ job, algo }) => ({ title: '검증 완료', sub: '대상에 있던 ' + num(job.filesVerified) + '개 파일을 모두 다시 읽었고, 원본과 일치합니다 (' + algo + ').' }),
+  upToDateUnverified: ({ n }) => ({ title: '최신 상태 — 검증되지 않음', sub: '복사할 것이 없습니다. 대상의 ' + num(n) + '개 파일은 예전에 검증 없이 복사된 뒤 아직 검사하지 않았습니다. 검증을 켜고 다시 실행하면 자동으로 검사합니다.' }),
+  sync: () => ({ title: '동기화 완료', sub: '복사할 것이 없었고, 원본에 없는 파일을 대상에서 정리했습니다.' }),
+  upToDate: ({ job }) => ({ title: '이미 최신 상태', sub: '복사할 것이 없습니다. ' + num(job.filesSkipped) + '개 파일이 같은 크기·날짜로 대상에 이미 있습니다. 이번에는 다시 읽지 않았습니다 — "Verify Again"을 누르면 모든 사본을 다시 읽어 원본과 비교합니다.' }),
+  cancelled: ({ job, unverified }) => ({ title: '취소됨', sub: (unverified ? '복사한' : '검증한') + ' 파일 ' + num(job.filesCopied) + '개는 대상에 남아 있습니다. "Run Again"을 누르면 나머지만 복사합니다.' }),
+  couldNotRun: ({ sub }) => ({ title: '백업을 실행하지 못했습니다', sub }),
+  partly: ({ short, whole }) => ({ title: dn(short) + '에 파일 ' + num(Math.max(...short.map((d) => d.failed))) + '개를 복사하지 못했습니다', sub: dn(whole) + '에는 모든 파일이 있습니다. 아래 문제를 해결한 뒤 "Run Again"을 누르면 빠진 파일만 복사합니다.' }),
+  failed: ({ job, unverified }) => ({ title: '파일 ' + num(job.filesFailed) + '개를 백업하지 못했습니다', sub: '나머지는 모두 ' + (unverified ? '복사했습니다(검증하지 않음)' : '복사하고 검증했습니다') + '. 아래 문제를 해결한 뒤 "Run Again"을 누르면 실패한 파일만 복사합니다.' }),
+  problems: ({ job, unverified }) => ({ title: '확인할 문제 ' + num(job.errorCount) + '건', sub: (unverified ? '파일은 복사했지만(검증하지 않음)' : '복사한 파일은 검증했지만') + ', 아래 항목을 확인해야 합니다.' }),
+};
+// A destination's status next to its wedge.
+const KO_RING = { Verified: '검증됨', Done: '완료', Failed: '실패', 'Not started': '시작 안 함', 'Not enough space': '공간 부족', 'Not verified': '검증 안 됨', 'Up to date': '최신', 'Nothing copied': '복사된 것 없음', Cancelled: '취소됨', Waiting: '대기' };
+const ringText = (v) => (ko() && v != null ? (KO_RING[v] || v.replace(/^Paused · /, '일시정지 · ')) : v);
 
 function renderResult(job) {
   const unverified = !!job.options.noVerify;
@@ -833,16 +921,26 @@ function renderResult(job) {
   wrap.hidden = job.errors.length === 0;
   $('res-errors-title').textContent = plural(job.errorCount, 'problem') +
     (job.errorCount > job.errors.length ? ' (first ' + job.errors.length + ' shown)' : '');
-  $('res-errors').replaceChildren(...job.errors.map((e) => h('li', {},
-    h('p', { class: 'why' }, e.message),
-    h('p', { class: 'where' }, [e.path, e.dest].filter(Boolean).join('  →  ')),
-  )));
+  // One cause, many files (a locked folder, a full disk): one line per cause
+  // and destination, with its files folded, so other problems are not buried.
+  const groups = new Map();
+  for (const e of job.errors) {
+    const k = e.message + '\0' + (e.dest || '');
+    if (!groups.has(k)) groups.set(k, { message: e.message, dest: e.dest, paths: [] });
+    groups.get(k).paths.push(e.path);
+  }
+  $('res-errors').replaceChildren(...[...groups.values()].map((g) => g.paths.length === 1
+    ? h('li', {}, h('p', { class: 'why' }, g.message), h('p', { class: 'where' }, [g.paths[0], g.dest].filter(Boolean).join('  →  ')))
+    : h('li', {},
+      h('p', { class: 'why' }, g.message + ' — ' + plural(g.paths.length, 'file') + (g.dest ? ' on ' + baseName(g.dest) : '')),
+      h('details', { class: 'where' }, h('summary', {}, 'Show files'), h('ul', {}, ...g.paths.map((p) => h('li', {}, p)))))));
 
   document.title = (job.status === 'done' ? (emptyRun(job) ? 'Nothing found' : tone === 'warn' ? 'Not verified' : tone === 'idle' ? 'Up to date' : '✓ Done') : job.status === 'cancelled' ? 'Cancelled' : '⚠ Check needed') + ' — G-Copy';
   if (native) native.setProgress(-1, false);
   if (announce !== job.id) return;
   announce = null; // tell the user once, in case the window is in the background
   if (native) native.notify('G-Copy — ' + title, sub);
+  soundFor([job]);
   setTimeout(() => openReport(job.id, true), 600); // the report, once the result is on screen
 }
 
@@ -902,6 +1000,10 @@ function renderConfirm(job) {
   $('cf-title').textContent = 'The destinations have ' + plural(total, 'file') + ' that are not in the source';
   $('cf-sub').textContent = '"Move and Continue" moves these files (' + fmtBytes(bytes) + ') to each destination\'s ' +
     '_G-Copy_Removed folder after the backup. Nothing is deleted, so you can get them back.';
+  if (ko()) {
+    $('cf-title').textContent = '대상에 원본에 없는 파일이 ' + num(total) + '개 있습니다';
+    $('cf-sub').textContent = '"Move and Continue"는 이 파일들(' + fmtBytes(bytes) + ')을 백업이 끝난 뒤 각 대상의 _G-Copy_Removed 폴더로 옮깁니다. 지우지 않으므로 되돌릴 수 있습니다.';
+  }
   $('cf-dests').replaceChildren(...job.dests.map((d) => h('section', { class: 'cf-dest' },
     h('header', {}, h('strong', { title: d.path }, baseName(d.path)),
       h('span', {}, d.toRemove > 0 ? plural(d.toRemove, 'file') + ' · ' + fmtBytes(d.toRemoveBytes) : 'none')),
@@ -930,6 +1032,11 @@ function renderClash(job) {
   $('cf-title').textContent = 'This may be a different card: ' + plural(total, 'file') + ' with the same name ' + (total === 1 ? 'is' : 'are') + ' already there';
   $('cf-sub').textContent = 'The folder ' + names + ' on the destination has files with the same names as this source but other sizes — often another card with the same name. ' +
     (to.length ? '"Copy to ' + to.join(', ') + '" keeps the two cards apart. ' : '') + '"Replace" puts this card\'s files in their place; the old ones are moved to _G-Copy_Replaced, not deleted.';
+  if (ko()) {
+    $('cf-title').textContent = '다른 카드일 수 있습니다: 이름이 같은 파일 ' + num(total) + '개가 이미 있습니다';
+    $('cf-sub').textContent = '대상의 ' + names + ' 폴더에 이 원본과 이름은 같지만 크기가 다른 파일이 있습니다 — 이름이 같은 다른 카드인 경우가 많습니다. ' +
+      (to.length ? '"Copy to ' + to.join(', ') + '"는 두 카드를 따로 보관합니다. ' : '') + '"Replace"는 이 카드의 파일로 바꾸고, 기존 파일은 지우지 않고 _G-Copy_Replaced로 옮깁니다.';
+  }
   $('cf-dests').replaceChildren(...job.dests.map((d) => h('section', { class: 'cf-dest' },
     h('header', {}, h('strong', { title: d.path }, baseName(d.path)),
       h('span', {}, d.clash > 0 ? plural(d.clash, 'file') + ' with the same name, another size' : 'no clash')),
@@ -1008,7 +1115,7 @@ async function poll() {
   }
   if (job.status === 'idle') state.detached = false;
   await loadQueue();
-  if (state.mode === 'setup' || state.mode === 'finished') refreshVolumes();
+  refreshVolumes(); // also while copying: a new card can be queued
   if (state.mode === 'setup' && !startArmed) $('btn-start').textContent = startLabel();
   if (state.editing && !(state.queue || []).some((x) => x.id === state.editing)) { // it started, or was removed elsewhere
     state.editing = null;
@@ -1180,7 +1287,8 @@ function renderSession() {
   $('session-panel').hidden = runs.length === 0;
   if (!runs.length) return;
   const look = runs.filter((j) => !cleanRun(j)).length;
-  $('session-sub').textContent = plural(runs.length, 'backup') + ' finished' + (look ? ' · ' + look + ' need' + (look === 1 ? 's' : '') + ' a look' : ', all verified');
+  $('session-sub').textContent = ko() ? '백업 ' + runs.length + '개 완료' + (look ? ' · ' + look + '개 확인 필요' : ', 모두 검증됨')
+    : plural(runs.length, 'backup') + ' finished' + (look ? ' · ' + look + ' need' + (look === 1 ? 's' : '') + ' a look' : ', all verified');
   $('btn-clear-finished').hidden = look === runs.length;
   const busy = state.mode === 'running' || state.mode === 'confirm';
   const onScreen = (j) => state.mode === 'finished' && state.job && state.job.id === j.id;
@@ -1197,6 +1305,14 @@ function renderSession() {
       h('span', { class: 'q-scan' }, (j.options.queued ? 'Queued · ' : j.options.label ? 'Scheduled · ' : '') + runLine(j) + ' · ' + fmtStamp(j.endedAt).slice(11, 16)),
     );
   }));
+}
+
+// soundFor: the desktop app plays a sound (another for a problem) and badges
+// its Dock icon for one that needs a look.
+function soundFor(runs) {
+  if (!native || !native.finished || !runs.length) return;
+  const tones = runs.map((j) => verdict(j).tone);
+  native.finished(tones.includes('bad') ? 'bad' : tones.every((t) => t === 'ok' || t === 'idle') ? 'ok' : 'warn');
 }
 
 async function clearRun(j) {
@@ -1232,6 +1348,7 @@ function noticeFinished(runs) {
     if (quiet.length === 1) native.notify('G-Copy — ' + jobKind(quiet[0]) + ': ' + verdict(quiet[0]).title, jobName(quiet[0]) + ' · ' + runLine(quiet[0]));
     else native.notify('G-Copy — ' + quiet.length + ' backups finished', bad.length ? bad.length + ' need' + (bad.length === 1 ? 's' : '') + ' a look: ' + bad.map(jobName).join('; ') : 'All verified.');
   }
+  soundFor(quiet);
   loadSchedules();
   const pick = bad[0] || quiet[0];
   if (state.mode !== 'running' && state.mode !== 'confirm') setTimeout(() => openReport(pick.id, true), 300);
@@ -1250,15 +1367,18 @@ function queueScanLines(it) {
   const cFiles = p.sources.reduce((n, s) => n + s.copyFiles, 0), cBytes = p.sources.reduce((n, s) => n + s.copyBytes, 0);
   const out = [h('span', { class: 'q-scan' }, plural(files, 'file') + ' · ' + fmtBytes(bytes) + ' — ' + (cFiles ? plural(cFiles, 'file') + ' · ' + fmtBytes(cBytes) + ' to copy' : 'nothing new to copy') + (sc.state === 'scanning' ? ' (checking again…)' : ''))];
   for (const pd of p.dests || []) if (pd.clash > 0) out.push(h('span', { class: 'q-room' }, h('span', { class: 'short' }, icon('alert'), baseName(pd.path) + ': ' + plural(pd.clash, 'file') + ' with the same name but another size are already there — maybe another card. It asks before replacing them.')));
+  const fits = [];
   for (const r of sc.room || []) {
     const name = baseName(r.path);
     if (r.freeNow < 0) { out.push(h('span', { class: 'q-room' }, h('span', {}, name + ': needs ', h('b', {}, fmtBytes(r.need)), ' (free space unknown)'))); continue; }
+    // Fits: one word (the figures are in its tooltip). Only a problem gets the sentence.
+    if (r.fits) { fits.push(h('span', { title: name + ' needs ' + fmtBytes(r.need) + '; about ' + fmtBytes(r.freeAtTurn) + ' free when its turn comes' + (r.ahead > 0 ? ' (' + fmtBytes(r.ahead) + ' still to be written before it)' : '') }, name + ': ', h('b', {}, 'Fits'))); continue; }
     out.push(h('span', { class: 'q-room' },
       h('span', {}, name + ': needs ', h('b', {}, fmtBytes(r.need))),
-      r.fits ? h('span', {}, 'about ', h('b', {}, fmtBytes(r.freeAtTurn)), ' free when its turn comes' + (r.ahead > 0 ? ' (' + fmtBytes(r.ahead) + ' still to be written before it)' : ''))
-        : h('span', { class: 'short' }, icon('alert'), 'Will not fit: about ' + fmtBytes(Math.max(0, r.freeAtTurn)) + ' free when its turn comes' + (r.ahead > 0 ? ', after ' + fmtBytes(r.ahead) + ' for the backups before it' : '')),
+      h('span', { class: 'short' }, icon('alert'), 'Will not fit: about ' + fmtBytes(Math.max(0, r.freeAtTurn)) + ' free when its turn comes' + (r.ahead > 0 ? ', after ' + fmtBytes(r.ahead) + ' for the backups before it' : '')),
     ));
   }
+  if (fits.length) out.splice(1, 0, h('span', { class: 'q-room' }, ...fits));
   return out;
 }
 
@@ -1775,38 +1895,85 @@ $('btn-history').addEventListener('click', async () => {
 
 let histClearArmed = null;
 
+// A history row reads like a slate: the verdict, then figures in columns.
+function histStatus(j) {
+  const v = verdict(j);
+  const okDests = (j.dests || []).filter((d) => d.complete).length;
+  if (v.tone === 'ok') return j.options.noVerify ? 'Done' : 'Verified' + ((j.dests || []).length > 1 ? ' ×' + okDests : '');
+  if (v.tone === 'idle') return 'Up to date';
+  if (j.status === 'cancelled') return 'Cancelled';
+  if (j.status === 'failed') return j.message ? 'Could not run' : 'Failed · ' + num(j.filesFailed);
+  if (emptyRun(j)) return 'Nothing found';
+  return 'Not verified';
+}
+const histFiles = (j) => (j.sources && j.sources.length ? j.sources.reduce((n, x) => n + x.files, 0) : j.filesCopied + j.filesSkipped);
+const histBytes = (j) => (j.sources && j.sources.length ? j.sources.reduce((n, x) => n + x.bytes, 0) : j.bytesCopied);
+const histWhat = (j) => j.options.sources.map(baseName).join(', ') + ' → ' + j.options.destinations.map(baseName).join(', ');
+const hhmm = (iso) => fmtStamp(iso).slice(11, 16);
+
 function renderHistory(items) {
   const list = $('hist-list');
+  histItems = items;
   $('hist-foot').hidden = !items.length;
+  $('btn-hist-copy').hidden = !items.length;
   if (!items.length) {
     list.replaceChildren(h('li', { class: 'empty' }, 'No history yet. Finished backups appear here.'));
     return;
   }
-  const df = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const df = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+  const today = new Date().toDateString();
   const busy = state.mode === 'running' || state.mode === 'confirm';
-  list.replaceChildren(...items.map((j) => {
-    const loose = (j.options.noVerify && j.filesCopied > 0) || (j.dests || []).some((d) => d.unverified > 0);
-    const tone = j.status === 'done' ? (loose ? 'warn' : 'ok') : j.status === 'cancelled' ? 'warn' : 'bad';
-    const ico = icon(j.status === 'done' ? (loose ? 'alert' : 'check') : j.status === 'cancelled' ? 'stop' : 'alert');
-    ico.classList.add(tone);
-    const what = j.options.sources.map(baseName).join(', ') + '  →  ' + j.options.destinations.map(baseName).join(', ');
-    let detail = num(j.filesCopied) + ' copied · ' + fmtBytes(j.bytesCopied) + ' · ' + num(j.filesSkipped) + ' skipped · ' + fmtDur(j.seconds);
+  const head = h('li', { class: 'hist-head', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Backup'), h('span', {}, 'Result'), h('span', { class: 'n' }, 'Files'), h('span', { class: 'n' }, 'Size'), h('span', { class: 'n' }, 'Time'), h('span', { class: 'n' }, 'When'), h('span'));
+  list.replaceChildren(head, ...items.map((j) => {
+    const v = verdict(j);
+    const what = histWhat(j);
+    const notes = [];
+    if (j.options.label) notes.push(j.options.queued ? 'Queued' : 'Scheduled · ' + j.options.label);
+    if (j.status === 'failed') notes.push(j.message || plural(j.errorCount, 'problem'));
     const gone = (j.dests || []).reduce((n, d) => n + (d.removed || 0), 0);
-    if (gone > 0) detail += ' · ' + num(gone) + ' cleaned up';
-    if (loose) detail = 'Not verified · ' + detail;
-    if (j.options.label) detail = (j.options.queued ? 'Queued · ' : 'Scheduled · ' + j.options.label + ' · ') + detail;
-    if (j.status === 'cancelled') detail = 'Cancelled · ' + detail;
-    if (j.status === 'failed') detail = (j.message || num(j.filesFailed) + ' failed · ' + plural(j.errorCount, 'problem')) + (j.message ? '' : ' · ' + detail);
-    // Every run can be opened again: its result (with its problems), or its report.
+    if (gone > 0) notes.push(num(gone) + ' cleaned up');
+    const replaced = (j.dests || []).reduce((n, d) => n + (d.replaced || 0), 0);
+    if (replaced > 0) notes.push(num(replaced) + ' replaced');
+    const when = new Date(j.startedAt);
     const acts = h('span', { class: 'acts' },
       h('button', { class: 'btn small', type: 'button', 'aria-label': 'Report for ' + what, onclick: () => { $('history').close(); openReport(j.id, false); } }, 'Report'),
       h('button', { class: 'btn small view', type: 'button', disabled: busy, title: busy ? 'Available when the backup that is running has finished' : null, onclick: () => viewPast(j) }, j.status === 'done' ? 'View' : 'View Problems'),
       h('button', { class: 'btn small', type: 'button', 'aria-label': 'Remove ' + what + ' from the history', title: 'Takes it out of this list. The backup and its report on the destination stay.', onclick: async () => {
         try { renderHistory((await api('/api/history/remove', { id: j.id })).history); } catch { /* shown by api() */ }
       } }, 'Remove'));
-    return h('li', {}, ico, h('span', { class: 'what', title: what }, what), h('span', { class: 'when' }, df.format(new Date(j.startedAt))), acts, h('span', { class: 'detail' }, detail));
+    return h('li', {},
+      tally(v.tone),
+      h('span', { class: 'what', title: j.options.sources.concat(j.options.destinations).join('\n') }, what),
+      h('span', { class: 'res' }, histStatus(j)),
+      h('span', { class: 'n' }, num(histFiles(j))),
+      h('span', { class: 'n' }, fmtBytes(histBytes(j))),
+      h('span', { class: 'n' }, fmtDur(j.seconds)),
+      h('span', { class: 'n when' }, (when.toDateString() === today ? '' : df.format(when) + ' ') + hhmm(j.startedAt)),
+      acts,
+      notes.length ? h('span', { class: 'detail' }, notes.join(' · ')) : null);
   }));
 }
+
+// Copy Summary: today's backups as text, to paste into a report or a message.
+let histItems = [];
+function historySummary(items) {
+  const today = new Date().toDateString();
+  const day = items.filter((j) => new Date(j.startedAt).toDateString() === today);
+  const rows = day.length ? day : items.slice(0, 20);
+  const date = fmtStamp(rows[0] ? rows[0].startedAt : new Date().toISOString()).slice(0, 10);
+  const lines = rows.slice().reverse().map((j) => [hhmm(j.startedAt), histWhat(j), histStatus(j), plural(histFiles(j), 'file'), fmtBytes(histBytes(j)), fmtDur(j.seconds)].join('  ·  '));
+  const bad = rows.filter((j) => !cleanRun(j)).length;
+  return ['G-Copy — ' + (day.length ? date : 'last ' + rows.length + ' backups'), ...lines, '', plural(rows.length, 'backup') + (bad ? ' · ' + bad + ' need' + (bad === 1 ? 's' : '') + ' a look' : ' · all verified')].join('\n');
+}
+$('btn-hist-copy').addEventListener('click', async () => {
+  const text = historySummary(histItems);
+  const b = $('btn-hist-copy');
+  try { await navigator.clipboard.writeText(text); } catch {
+    const ta = h('textarea', {}); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  b.textContent = 'Copied';
+  setTimeout(() => { b.textContent = 'Copy Summary'; }, 1500);
+});
 
 $('btn-hist-clear').addEventListener('click', async () => {
   const b = $('btn-hist-clear');
@@ -2194,6 +2361,51 @@ if (native && native.getUpdate) {
   for (const dlg of document.querySelectorAll('dialog')) dlg.addEventListener('close', () => setTimeout(maybeShowUpdate, 300));
 }
 
+// ── language ────────────────────────────────────────────────────────────
+
+function setLang(l) {
+  lang = l === 'ko' ? 'ko' : 'en';
+  document.documentElement.lang = lang;
+  const b = $('btn-lang');
+  b.replaceChildren(h('span', { class: 'long' }, ko() ? 'English' : '한국어'), h('span', { class: 'short' }, ko() ? 'EN' : '한'));
+  b.title = ko() ? 'Show verdicts and warnings in English' : '판정과 경고를 한국어로 보기';
+  b.setAttribute('aria-label', b.title);
+}
+$('btn-lang').addEventListener('click', () => {
+  setLang(ko() ? 'en' : 'ko');
+  store.set('lang', lang);
+  if (state.job && (state.mode === 'finished' || state.mode === 'running' || state.mode === 'confirm')) { confirmShown = null; applyJob(state.job); }
+  else renderSetup();
+  renderSession();
+  renderDiskBanner();
+});
+
+// ── keyboard ────────────────────────────────────────────────────────────
+//
+// Return starts the backup, Space pauses or resumes it, Escape puts a
+// result away (as New Backup does), Cmd+E (Ctrl+E) ejects the source disk.
+// Not while typing, nor while a dialog is open (it has its own keys).
+
+const shortcut = (btn) => { const b = $(btn); if (b && !b.hidden && !b.disabled && b.offsetParent !== null) { b.click(); return true; } return false; };
+
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.isComposing) return;
+  if (document.querySelector('dialog[open]')) return;
+  const t = e.target;
+  const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const onButton = t && /^(BUTTON|SUMMARY|A)$/.test(t.tagName);
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e') {
+    const src = state.sources.find((x) => x.ejectEl && !x.ejectEl.hidden);
+    if (src && state.mode !== 'running' && state.mode !== 'confirm') { e.preventDefault(); ejectDisk(src.path); }
+    return;
+  }
+  if (typing || mod || e.altKey) return;
+  if (e.key === 'Enter' && !onButton && state.mode === 'setup') { if (shortcut('btn-start')) e.preventDefault(); return; }
+  if (e.key === ' ' && !onButton && state.mode === 'running') { if (shortcut('btn-pause')) e.preventDefault(); return; }
+  if (e.key === 'Escape' && state.mode === 'finished') { if (shortcut('btn-new')) e.preventDefault(); }
+});
+
 // ── start-up ────────────────────────────────────────────────────────────
 
 // refreshDests re-reads free space and drops destinations that are no
@@ -2226,11 +2438,13 @@ async function refreshDests() {
     $('opt-mirror').checked = !!o.mirror;
   }
   $('rp-auto').checked = store.get('autoReport', true) !== false;
+  setLang(store.get('lang', 'en'));
   renderSetup();
   let job;
   try {
     state.volumes = (await api('/api/volumes')).volumes;
     volsAt = Date.now();
+    noticeDisks(); // the disks already there are not news
     job = await api('/api/job');
   } catch { schedule(1500); return; }
   loadSchedules();
@@ -2241,7 +2455,7 @@ async function refreshDests() {
   }
   if (job.status !== 'idle') renderBanner(job); // a scheduled run: do not take over
   // Remember where backups went last time: the NAS path rarely changes.
-  state.dests = store.get('dests', []).map(item);
+  state.dests = store.get('dests', []).map((p) => ({ ...item(p), fromLast: true }));
   refreshDests();
   schedule(job.status !== 'idle' ? 1000 : 3000);
 })();

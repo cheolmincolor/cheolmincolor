@@ -261,6 +261,9 @@ select:focus-visible, input[type="text"]:focus-visible { outline: 2px solid #FFF
 
 .errors .where { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .errors .why { color: var(--text); overflow-wrap: anywhere; }
+.errors details summary { cursor: pointer; width: max-content; text-decoration: underline; text-underline-offset: 3px; margin-top: 2px; }
+.errors details ul { border: 0; margin-top: 4px; }
+.errors details li { padding: 2px 0; border: 0; font-size: 12px; }
 
 .cf-dests { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
 .cf-dest { border-top: 1px solid var(--line); }
@@ -334,7 +337,6 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .hist { overflow: auto; padding: 6px 8px 10px; }
 .hist li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 10px; padding: 11px 10px; border-bottom: 1px solid var(--line-soft); }
 .hist li:last-child { border-bottom: 0; }
-.hist .ico { grid-row: span 2; margin-top: 2px; width: 16px; height: 16px; }
 .hist .ok { color: var(--ok); } .hist .bad { color: var(--bad); } .hist .warn { color: var(--warn); } /* status icons */
 .hist .what { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist .when { color: var(--faint); font-size: 12px; white-space: nowrap; }
@@ -473,10 +475,7 @@ input[type="time"]::-webkit-datetime-edit-ampm-field:focus { background: #5E5E5E
 
 /* small button (history rows) */
 .btn.small { height: 26px; padding: 0 10px; font-size: 12px; }
-.hist li { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-.hist .acts { grid-column: 4; grid-row: 1 / span 2; align-self: center; display: flex; gap: 6px; }
-.hist .when { grid-column: 3; }
-.hist .detail { grid-column: 2 / 4; }
+.hist .acts { display: flex; gap: 6px; }
 
 /* the schedule list waits behind its editor, out of sight */
 body:has(#sched-edit[open]) #schedules { visibility: hidden; }
@@ -627,4 +626,35 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
 #history .dlg-foot { align-items: center; }
 .hist-note { font-size: 12px; color: var(--faint); }
 #btn-hist-clear.armed { border-color: #E8E8E8; font-weight: 600; }
-@media (max-width: 640px) { .hist li { grid-template-columns: auto minmax(0, 1fr); } .hist .when { grid-column: 2; } .hist .acts { grid-column: 2; grid-row: auto; flex-wrap: wrap; } .hist .detail { grid-column: 2; } .hist-note { display: none; } }
+@media (max-width: 640px) { .hist-note { display: none; } }
+
+/* where the files go, and destinations brought back from last time */
+.card .extra .goes { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.card .extra .from-last { color: var(--text); font-size: 11px; font-weight: 600; padding: 1px 6px; border: 1px solid #5E5E5E; border-radius: 4px; }
+
+/* History: slate rows, figures in columns */
+#history { width: min(1000px, calc(100vw - 32px)); }
+#history .dlg-head { gap: 10px; }
+.hist li:not(.empty) { grid-template-columns: 8px minmax(0, 1fr) 104px 52px 74px 48px 84px 246px; gap: 2px 12px; align-items: center; }
+.hist li .acts { justify-content: flex-end; }
+.hist li > .tally { grid-row: 1; }
+.hist .res { font-weight: 600; white-space: nowrap; }
+.hist .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+.hist .n.when { color: var(--faint); font-size: 12px; }
+.hist li .acts { grid-column: 8; grid-row: 1; }
+.hist li .detail { grid-column: 2 / 8; }
+.hist .hist-head { padding-top: 4px; padding-bottom: 6px; font-size: 11px; color: var(--faint); }
+.hist .hist-head .n { color: var(--faint); }
+@media (max-width: 760px) {
+  .hist li:not(.empty) { grid-template-columns: 8px minmax(0, 1fr) auto; }
+  .hist .hist-head { display: none; }
+  .hist li .n { display: none; }
+  .hist li .acts { grid-column: 2 / -1; grid-row: auto; flex-wrap: wrap; }
+  .hist li .detail { grid-column: 2 / -1; }
+}
+
+/* language switch: a word, not an icon */
+.top-actions .btn.lang { width: auto; padding: 0 10px; font-size: 12px; }
+.top-actions .btn.lang .short { display: none; }
+@media (max-width: 640px) { .top-actions .btn.lang { width: 32px; padding: 0; } .top-actions .btn.lang .long { display: none; } .top-actions .btn.lang .short { display: inline; } }
+@media (max-width: 480px) { .top-actions .btn.lang { display: none; } } /* the smallest window: the choice is kept from a wider one */

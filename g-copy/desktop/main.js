@@ -8,7 +8,8 @@
 // dropped folders, Dock/taskbar progress and a notification at the end.
 
 const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, powerSaveBlocker, shell } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const { Updater } = require('./updater');
@@ -113,6 +114,7 @@ function createWindow(url) {
       spellcheck: false,
     },
   });
+  win.on('focus', () => setBadge('')); // looked at: the badge has done its job
   // Full screen hides the traffic lights: the page moves its name back to the edge.
   const sendFullScreen = () => { if (win && !win.isDestroyed()) win.webContents.send('fullscreen', win.isFullScreen()); };
   win.on('enter-full-screen', sendFullScreen);
@@ -194,6 +196,7 @@ function buildMenu() {
     { label: 'Check for Updates…', enabled: !!updater, click: () => checkForUpdates() },
     { label: 'Check for Updates Automatically', type: 'checkbox', checked: !updater || updater.prefs.auto, enabled: !!updater, click: (item) => updater && updater.setAuto(item.checked) },
   ];
+  const sound = { label: 'Sound When Finished', type: 'checkbox', checked: desktopPrefs.sound, click: (item) => { desktopPrefs.sound = item.checked; savePrefs(); } };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(isMac ? [{
       label: app.name,
@@ -201,6 +204,7 @@ function buildMenu() {
         { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }],
     }] : []),
     { role: 'editMenu' },   // copy and paste in the path field need this on macOS
+    { label: 'Backup', submenu: [sound] },
     { role: 'windowMenu' },
     ...(isMac ? [] : [{ label: 'Help', submenu: updates }]),
   ]));
@@ -323,6 +327,40 @@ ipcMain.handle('update', async (event, action) => {
     return { ...updater.state, status: 'installing' };
   }
   return updater.state;
+});
+
+// ── when a backup ends: a sound, and a Dock badge for one that needs a look ──
+//
+// The notification is left out while the window is in front, so a DIT at the
+// camera would not know; a short sound (another for a problem) says it from
+// across the cart. A badge stays on the Dock icon until the window is looked at.
+
+const prefsPath = () => path.join(app.getPath('userData'), 'desktop-prefs.json');
+function loadPrefs() { try { return JSON.parse(fs.readFileSync(prefsPath(), 'utf8')) || {}; } catch { return {}; } }
+const desktopPrefs = { sound: true, ...loadPrefs() };
+function savePrefs() { try { fs.writeFileSync(prefsPath(), JSON.stringify(desktopPrefs)); } catch { /* not saved: kept for this session */ } }
+
+function setBadge(text) {
+  if (process.platform === 'darwin' && app.dock) app.dock.setBadge(text);
+  else app.setBadgeCount(text ? 1 : 0); // Linux (Unity) and Windows taskbar where supported
+}
+
+function playSound(outcome) {
+  if (!desktopPrefs.sound) return;
+  if (process.platform === 'darwin') {
+    const name = outcome === 'ok' ? 'Glass' : outcome === 'bad' ? 'Basso' : 'Funk';
+    execFile('/usr/bin/afplay', ['/System/Library/Sounds/' + name + '.aiff'], (err) => { if (err) shell.beep(); });
+  } else {
+    shell.beep();
+  }
+}
+
+// outcome: 'ok' (all verified), 'warn' (done, but worth a look), 'bad' (failed or cancelled)
+ipcMain.on('finished', (event, outcome) => {
+  if (!trusted(event)) return;
+  const o = ['ok', 'warn', 'bad'].includes(outcome) ? outcome : 'warn';
+  playSound(o);
+  if (o !== 'ok' && win && !win.isFocused()) setBadge('!');
 });
 
 ipcMain.on('notify', (event, title, body) => {
