@@ -299,7 +299,17 @@ func (j *Job) scan() error {
 // compare decides, for every file and destination, whether it must be
 // copied. This is what makes repeated runs fast: files that are already
 // there with the same size and date are not copied again.
+// compare decides, for every file and destination, what this run does,
+// then adds it up (compareFiles, then tally). A run stops in between to ask
+// about another card with the same name (askClash).
 func (j *Job) compare() error {
+	if err := j.compareFiles(); err != nil {
+		return err
+	}
+	return j.tally()
+}
+
+func (j *Job) compareFiles() error {
 	nd := len(j.dests)
 	j.acts = make([]action, len(j.files)*nd)
 
@@ -333,6 +343,8 @@ func (j *Job) compare() error {
 	for d, dr := range j.dests {
 		baseExists := make([]bool, len(dr.bases))
 		dr.unverified = make([]*unvList, len(dr.bases))
+		dr.clash = make([]atomic.Int64, len(dr.bases))
+		dr.same = make([]atomic.Int64, len(dr.bases))
 		lists := map[string]*unvList{} // without subfolders, sources share one folder and one list
 		for s, b := range dr.bases {
 			_, err := os.Stat(b)
@@ -359,7 +371,14 @@ func (j *Job) compare() error {
 						j.acts[i*nd+d] = actCopy
 						continue
 					}
-					j.acts[i*nd+d] = j.decide(dr, f)
+					a := j.decide(dr, f)
+					j.acts[i*nd+d] = a
+					switch a {
+					case actReplace:
+						dr.clash[f.src].Add(1)
+					case actNone, actPending, actReverify:
+						dr.same[f.src].Add(1)
+					}
 				}
 			}()
 		}
@@ -369,7 +388,14 @@ func (j *Job) compare() error {
 		}
 		j.blockCollisions(d)
 	}
+	return nil
+}
 
+// tally adds up what compareFiles decided: the work, what each source
+// copies, and what each destination needs, which it then checks against
+// its free space.
+func (j *Job) tally() error {
+	nd := len(j.dests)
 	stats := make([]SourceState, len(j.srcRoots))
 	for s := range stats {
 		stats[s].Path = j.opts.Sources[s]
@@ -406,6 +432,9 @@ func (j *Job) compare() error {
 	}
 	j.workTotal.Store(total)
 
+	// Every destination is measured, so the screen can tell which ones are
+	// short and offer to run without them.
+	var short []string
 	for _, dr := range j.dests {
 		free, total, err := DiskUsage(dr.path)
 		if err != nil {
@@ -414,11 +443,17 @@ func (j *Job) compare() error {
 		}
 		dr.free, dr.total = free, total
 		if dr.need > free {
-			return fmt.Errorf("%s needs %s but has %s free. Free up space on it or choose another destination.",
-				filepath.Base(dr.shown), humanBytes(dr.need), humanBytes(free))
+			short = append(short, fmt.Sprintf("%s needs %s but has %s free", filepath.Base(dr.shown), humanBytes(dr.need), humanBytes(free)))
 		}
 	}
-	return nil
+	switch len(short) {
+	case 0:
+		return nil
+	case 1:
+		return fmt.Errorf("%s. Free up space on it or choose another destination.", short[0])
+	default:
+		return fmt.Errorf("%s. Free up space on them or choose other destinations.", strings.Join(short, "; "))
+	}
 }
 
 func (j *Job) decide(dr *destRun, f *srcFile) action {

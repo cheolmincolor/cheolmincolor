@@ -34,10 +34,13 @@ type destRun struct {
 	consecFails                                          atomic.Int32
 	dead                                                 atomic.Bool
 
-	unverified []*unvList   // per source: copies made without verification (see unverified.go)
-	pending    atomic.Int64 // how many such copies are on this destination, still unchecked
-	healed     atomic.Int64 // of those, how many differed and were copied again
-	recopied   atomic.Int64 // verified copies that no longer matched when re-checked, and were copied again
+	unverified []*unvList     // per source: copies made without verification (see unverified.go)
+	pending    atomic.Int64   // how many such copies are on this destination, still unchecked
+	clash      []atomic.Int64 // per source: files there with this name but another size
+	same       []atomic.Int64 // per source: files there with this name, size and date
+	clashTo    []string       // per source: the new folder askClash would use instead
+	healed     atomic.Int64   // of those, how many differed and were copied again
+	recopied   atomic.Int64   // verified copies that no longer matched when re-checked, and were copied again
 
 	dirs         sync.Map    // folders known to exist on this destination
 	noExclRename atomic.Bool // the volume cannot rename-unless-exists
@@ -95,7 +98,9 @@ type Job struct {
 	srcKeys       []map[string]bool // per source: pathKey of every name in it
 	srcUnreadable []bool            // per source: part of it could not be read
 	confirmCh     chan bool
-	mirror        string // guarded by mu
+	clashCh       chan string // the answer to askClash
+	clash         string      // guarded by mu; see the Clash* constants
+	mirror        string      // guarded by mu
 
 	mu      sync.Mutex
 	status  Status
@@ -165,6 +170,7 @@ func start(opts Options, onFinish func(State), afterWrite func(string)) (*Job, e
 	}
 	j.srcUnreadable = make([]bool, len(j.srcRoots))
 	j.confirmCh = make(chan bool, 1)
+	j.clashCh = make(chan string, 1)
 	j.ctx, j.cancel = context.WithCancel(context.Background())
 	go func() {
 		j.run()
@@ -303,7 +309,15 @@ func (j *Job) run() {
 		return
 	}
 	j.setStatus(StatusComparing)
-	if err := j.compare(); err != nil {
+	if err := j.compareFiles(); err != nil {
+		fatal(err)
+		return
+	}
+	if err := j.askClash(); err != nil {
+		fatal(err)
+		return
+	}
+	if err := j.tally(); err != nil {
 		fatal(err)
 		return
 	}
@@ -522,6 +536,7 @@ func (j *Job) Snapshot() State {
 		Errors:    append([]FileError{}, j.errs...),
 		Warnings:  append([]string{}, j.warns...),
 		Mirror:    j.mirror,
+		Clash:     j.clash,
 		Current:   []string{},
 	}
 	for _, c := range j.current {
@@ -579,6 +594,15 @@ func (j *Job) Snapshot() State {
 			Replaced: dr.replaced.Load(), Failed: dr.failed.Load(), Bytes: dr.bytes.Load(),
 			DatesFixed: dr.datesFixed.Load(), Network: dr.network, Unverified: dr.pending.Load(),
 			Stopped: dr.dead.Load(), Reports: []string{}, Folders: append([]string{}, dr.bases...),
+		}
+		for i := range dr.clash {
+			ds.Clash += dr.suspect(i)
+		}
+		ds.ClashTo = []string{}
+		for _, c := range dr.clashTo {
+			if c != "" {
+				ds.ClashTo = append(ds.ClashTo, c)
+			}
 		}
 		ds.RemoveList = []string{}
 		if planned { // these are written before copying and stable afterwards

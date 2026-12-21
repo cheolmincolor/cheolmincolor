@@ -438,13 +438,14 @@ func (s *Server) handleJobCancel(w http.ResponseWriter, r *http.Request) {
 // listed files aside, false leaves them.
 func (s *Server) handleJobConfirm(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Remove *bool `json:"remove"`
+		Remove *bool  `json:"remove"` // sync: move aside what the source no longer has
+		Clash  string `json:"clash"`  // another card with the same name: "replace" or "newfolder"
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if req.Remove == nil {
-		writeErr(w, http.StatusBadRequest, "remove is required")
+	if req.Remove == nil && req.Clash == "" {
+		writeErr(w, http.StatusBadRequest, "remove or clash is required")
 		return
 	}
 	s.mu.Lock()
@@ -454,7 +455,13 @@ func (s *Server) handleJobConfirm(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "There is nothing to confirm right now")
 		return
 	}
-	if err := j.Confirm(*req.Remove); err != nil {
+	var err error
+	if req.Clash != "" {
+		err = j.Choose(req.Clash)
+	} else {
+		err = j.Confirm(*req.Remove)
+	}
+	if err != nil {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
 	}

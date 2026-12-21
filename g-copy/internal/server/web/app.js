@@ -155,6 +155,8 @@ const FINISHED = ['done', 'failed', 'cancelled'];
 const emptyRun = (job) => job.status === 'done' && (job.sources || []).length > 0 && job.sources.every((x) => x.files === 0) && !job.filesCopied && !job.filesSkipped && !job.filesVerified;
 // A destination that was only compared by size and date this time, so
 // nothing on it was read back: "Up to date", not "Verified".
+// A run that stopped before copying because a destination had no room: which ones.
+const shortDests = (job) => job.status === 'failed' && !job.workDone ? (job.dests || []).filter((d) => d.free >= 0 && d.need > d.free) : [];
 const onlyCompared = (s) => s.complete && !s.copied && !s.reverified && !s.datesFixed && !s.failed;
 const isVolume = (p) => state.volumes.some((v) => v.path === p && v.kind !== 'home');
 const item = (p) => ({ path: p, isVolume: isVolume(p) });
@@ -428,7 +430,7 @@ function renderDestProgress(job) {
   flowState = state.dests.map((d, i) => {
     const s = job.dests[i];
     if (!s) return '';
-    if (d.cardEl) d.cardEl.classList.toggle('failed', finished && job.status === 'failed' && !s.complete);
+    if (d.cardEl) d.cardEl.classList.toggle('failed', finished && job.status === 'failed' && !s.complete && (!shortDests(job).length || shortDests(job).includes(s)));
     if (finished) {
       // copied but not verified: complete, yet never shown with the "verified" tick
       if (s.complete && (s.unverified > 0 || (unverified && s.copied > 0))) { setRing(d, 1, 'warn', 'Not verified'); return ''; }
@@ -436,6 +438,11 @@ function renderDestProgress(job) {
       if (onlyCompared(s)) { setRing(d, 1, 'idle', 'Up to date'); return ''; }
       if (s.complete) { setRing(d, 1, 'ok', unverified ? 'Done' : 'Verified'); return 'ok'; }
       if (job.status === 'cancelled') { setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'warn', 'Cancelled'); return ''; }
+      const short = shortDests(job);
+      if (short.length) { // only the full one failed; the others were never started
+        if (short.includes(s)) { setRing(d, 0, 'bad', 'Not enough space'); return 'bad'; }
+        setRing(d, 0, 'idle', 'Not started'); return '';
+      }
       setRing(d, s.workTotal ? s.workDone / s.workTotal : 0, 'bad', 'Failed');
       return 'bad';
     }
@@ -619,7 +626,10 @@ function destExtra(job, i) {
   if (d.copied > 0 && d.reverified > 0) out.push(h('span', {}, num(d.reverified) + ' re-checked'));
   if (d.unverified > 0 && !(job.options.noVerify && d.unverified === d.copied)) out.push(h('span', { class: 'unverified' }, plural(d.unverified, 'file') + (d.unverified === 1 ? ' was' : ' were') + ' copied without verification'));
   if (d.skipped > 0) out.push(h('span', {}, num(d.skipped) + ' skipped'));
-  if (d.replaced > 0) out.push(h('span', {}, num(d.replaced) + ' replaced'));
+  if (d.replaced > 0) { // files of the same name were there: worth knowing, never silent
+    const why = job.clash === 'replace' || job.clash === 'auto' ? ' (same name as another card) · ' : ' · ';
+    out.push(h('span', { class: 'warnc' }, icon('alert'), plural(d.replaced, 'file') + ' replaced' + why + 'old ' + (d.replaced === 1 ? 'one' : 'ones') + ' kept in _G-Copy_Replaced'));
+  }
   if (d.datesFixed > 0) out.push(h('span', {}, num(d.datesFixed) + ' dates fixed'));
   if (d.failed > 0) out.push(h('span', { class: 'bad' }, num(d.failed) + ' failed'));
   if (d.stopped) out.push(h('span', { class: 'bad' }, 'Stopped'));
@@ -775,12 +785,20 @@ function renderResult(job) {
   $('res-sub').textContent = sub;
   $('btn-retry').hidden = !retry;
   $('btn-verify-again').hidden = !verifyAgain;
+  // One destination is full and the others have room: copy to those now.
+  const short = shortDests(job), rest = job.dests.filter((d) => !short.includes(d));
+  $('btn-run-without').hidden = !(short.length && rest.length);
+  if (short.length && rest.length) $('btn-run-without').textContent = 'Run Without ' + short.map((d) => baseName(d.path)).join(', ');
   // The bright button is the one the text recommends: after a failure or a
   // cancel that is "Run Again" ("New Backup" clears the source list).
   $('btn-retry').classList.toggle('primary', retry);
   $('btn-retry').classList.toggle('ghost', !retry);
   $('btn-new').classList.toggle('primary', !retry);
   $('btn-new').classList.toggle('ghost', retry);
+  if (!$('btn-run-without').hidden) { // running again would stop at the same full disk
+    $('btn-run-without').classList.replace('ghost', 'primary');
+    $('btn-retry').classList.replace('primary', 'ghost');
+  } else $('btn-run-without').classList.replace('primary', 'ghost');
   // A run that never started (not enough space, a missing folder) has no figures.
   if (job.status === 'failed' && job.message) $('result').dataset.norun = ''; else delete $('result').dataset.norun;
 
@@ -868,9 +886,17 @@ function applyJob(job) {
 
 let confirmShown = null; // job id: the list is built once, so scrolling it is not reset
 
+let confirmKind = 'sync'; // what the confirm panel asks: 'sync' or 'clash'
+
 function renderConfirm(job) {
+  if (job.clash === 'pending') return renderClash(job);
   if (confirmShown === job.id) return;
   confirmShown = job.id;
+  confirmKind = 'sync';
+  $('cf-move').textContent = 'Move and Continue';
+  $('cf-keep').textContent = 'Back Up Only';
+  $('cf-keep').hidden = false;
+  $('cf-keep').classList.replace('primary', 'ghost'); $('cf-move').classList.replace('ghost', 'primary');
   const total = job.dests.reduce((n, d) => n + d.toRemove, 0);
   const bytes = job.dests.reduce((n, d) => n + d.toRemoveBytes, 0);
   $('cf-title').textContent = 'The destinations have ' + plural(total, 'file') + ' that are not in the source';
@@ -892,10 +918,42 @@ function renderConfirm(job) {
   }
 }
 
+// Another card with the same name: its folder on a destination already has
+// files of these names and other sizes. Copy into a new folder, or replace.
+function renderClash(job) {
+  if (confirmShown === 'clash:' + job.id) return;
+  confirmShown = 'clash:' + job.id;
+  confirmKind = 'clash';
+  const total = job.dests.reduce((n, d) => n + d.clash, 0);
+  const names = job.options.sources.map(baseName).join(', ');
+  const to = [...new Set(job.dests.flatMap((d) => d.clashTo).map(baseName))];
+  $('cf-title').textContent = 'This may be a different card: ' + plural(total, 'file') + ' with the same name ' + (total === 1 ? 'is' : 'are') + ' already there';
+  $('cf-sub').textContent = 'The folder ' + names + ' on the destination has files with the same names as this source but other sizes — often another card with the same name. ' +
+    (to.length ? '"Copy to ' + to.join(', ') + '" keeps the two cards apart. ' : '') + '"Replace" puts this card\'s files in their place; the old ones are moved to _G-Copy_Replaced, not deleted.';
+  $('cf-dests').replaceChildren(...job.dests.map((d) => h('section', { class: 'cf-dest' },
+    h('header', {}, h('strong', { title: d.path }, baseName(d.path)),
+      h('span', {}, d.clash > 0 ? plural(d.clash, 'file') + ' with the same name, another size' : 'no clash')),
+    d.clash > 0
+      ? h('ul', {}, ...d.folders.map((f, i) => h('li', {}, f + (d.clashTo.length ? '  →  ' + (d.clashTo[i] || d.clashTo[0]) : ''))))
+      : h('p', { class: 'none' }, 'Nothing here has the same name.'),
+  )));
+  $('cf-keep').hidden = !to.length;
+  $('cf-keep').textContent = 'Copy to ' + (to.length === 1 ? to[0] : 'New Folders');
+  $('cf-move').textContent = 'Replace (Old Files Kept)';
+  // The safe answer is the bright one: nothing of the other card is touched.
+  if (to.length) { $('cf-keep').classList.replace('ghost', 'primary'); $('cf-move').classList.replace('primary', 'ghost'); }
+  for (const b of ['cf-move', 'cf-keep', 'cf-cancel']) $(b).disabled = false;
+  document.title = 'Check needed — G-Copy';
+  if (native) {
+    native.setProgress(-1, true);
+    native.notify('G-Copy — Your decision is needed', names + ': ' + plural(total, 'file') + ' with the same name but another size are already on the destination. This may be a different card.');
+  }
+}
+
 async function answerConfirm(remove) {
   for (const b of ['cf-move', 'cf-keep', 'cf-cancel']) $(b).disabled = true;
   try {
-    applyJob(await api('/api/job/confirm', { remove }));
+    applyJob(await api('/api/job/confirm', confirmKind === 'clash' ? { clash: remove ? 'replace' : 'newfolder' } : { remove }));
   } catch (e) {
     $('cf-sub').textContent = e.message;
     for (const b of ['cf-move', 'cf-keep', 'cf-cancel']) $(b).disabled = false;
@@ -980,7 +1038,7 @@ function renderBanner(job) {
       : copying ? pct + ' · ' + fmtLeft(job) : 'preparing';
     text = jobKind(job) + (job.status === 'confirming' ? ' ' : ' in progress · ') + (job.status === 'confirming' ? '· ' : '') + jobName(job) + ' · ' + where;
     if (job.status === 'confirming') tone = 'warn';
-    if (job.status === 'confirming' && announceSched !== 'ask:' + job.id && native) native.notify('G-Copy — Your decision is needed', jobName(job) + ': choose whether to clean up files that are no longer in the source.');
+    if (job.status === 'confirming' && announceSched !== 'ask:' + job.id && native) native.notify('G-Copy — Your decision is needed', jobName(job) + (job.clash === 'pending' ? ': files with the same name but another size are already on the destination — this may be a different card.' : ': choose whether to clean up files that are no longer in the source.'));
     announceSched = job.status === 'confirming' ? 'ask:' + job.id : job.id;
     if (native) native.setProgress(copying ? job.workDone / job.workTotal : 2, true, !!job.paused);
   } else {
@@ -1110,7 +1168,8 @@ function runLine(job) {
   if (job.filesCopied) bits.push(num(job.filesCopied) + ' copied · ' + fmtBytes(job.bytesCopied));
   else if (job.filesSkipped && job.status === 'done') bits.push(plural(job.filesSkipped, 'file') + ' already there');
   if (job.filesFailed) bits.push(num(job.filesFailed) + ' failed');
-  const short = (job.dests || []).filter((d) => d.failed > 0 || (!d.complete && job.status !== 'cancelled'));
+  const full = shortDests(job);
+  const short = full.length ? full : (job.dests || []).filter((d) => d.failed > 0 || d.stopped || (!d.complete && job.status !== 'cancelled'));
   if (short.length && job.status !== 'done') bits.push('on ' + short.map((d) => baseName(d.path)).join(', '));
   return bits.join(' · ');
 }
@@ -1190,6 +1249,7 @@ function queueScanLines(it) {
   const files = p.sources.reduce((n, s) => n + s.files, 0), bytes = p.sources.reduce((n, s) => n + s.bytes, 0);
   const cFiles = p.sources.reduce((n, s) => n + s.copyFiles, 0), cBytes = p.sources.reduce((n, s) => n + s.copyBytes, 0);
   const out = [h('span', { class: 'q-scan' }, plural(files, 'file') + ' · ' + fmtBytes(bytes) + ' — ' + (cFiles ? plural(cFiles, 'file') + ' · ' + fmtBytes(cBytes) + ' to copy' : 'nothing new to copy') + (sc.state === 'scanning' ? ' (checking again…)' : ''))];
+  for (const pd of p.dests || []) if (pd.clash > 0) out.push(h('span', { class: 'q-room' }, h('span', { class: 'short' }, icon('alert'), baseName(pd.path) + ': ' + plural(pd.clash, 'file') + ' with the same name but another size are already there — maybe another card. It asks before replacing them.')));
   for (const r of sc.room || []) {
     const name = baseName(r.path);
     if (r.freeNow < 0) { out.push(h('span', { class: 'q-room' }, h('span', {}, name + ': needs ', h('b', {}, fmtBytes(r.need)), ' (free space unknown)'))); continue; }
@@ -1337,6 +1397,15 @@ $('btn-cancel').addEventListener('click', async () => {
 // Verify Again: the same backup, re-reading every copy already there.
 $('btn-verify-again').addEventListener('click', async () => {
   const opts = { ...state.job.options, reverify: true, noVerify: false };
+  delete opts.label; delete opts.queued; delete opts.unattended;
+  try { await api('/api/job/dismiss', { id: state.job.id }); } catch { return; }
+  state.job = null;
+  await startJob(opts);
+});
+
+$('btn-run-without').addEventListener('click', async () => {
+  const short = shortDests(state.job).map((d) => d.path);
+  const opts = { ...state.job.options, destinations: state.job.options.destinations.filter((p, i) => !short.includes(state.job.dests[i].path)) };
   delete opts.label; delete opts.queued; delete opts.unattended;
   try { await api('/api/job/dismiss', { id: state.job.id }); } catch { return; }
   state.job = null;

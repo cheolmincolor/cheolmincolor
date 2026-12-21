@@ -42,6 +42,10 @@ type Options struct {
 	// so. The default (false) verifies every copy.
 	NoVerify bool `json:"noVerify,omitempty"`
 
+	// ReplaceOK: replace files of the same name and another size without
+	// asking first (askClash). The files replaced are kept either way.
+	ReplaceOK bool `json:"replaceOK,omitempty"`
+
 	// Set by the scheduler, not by the screen.
 	Label      string `json:"label,omitempty"`      // name of the schedule (or queued backup) that started the run
 	Queued     bool   `json:"queued,omitempty"`     // started from the queue, after another backup
@@ -112,6 +116,8 @@ type DestState struct {
 	WorkDone      int64    `json:"workDone"`
 	Reports       []string `json:"reports"`
 	Folders       []string `json:"folders"`
+	Clash         int64    `json:"clash"`   // files there with the same name and another size (maybe another card)
+	ClashTo       []string `json:"clashTo"` // the new folders a "Copy to a New Folder" answer would use
 }
 
 // SourceState is the per-source part of a job snapshot, known once the
@@ -154,6 +160,7 @@ type State struct {
 	Errors        []FileError   `json:"errors"`
 	Warnings      []string      `json:"warnings"`
 	Mirror        string        `json:"mirror"` // sync outcome; see the Mirror* constants
+	Clash         string        `json:"clash"`  // another card with the same name; see the Clash* constants
 	Current       []string      `json:"current"`
 	Dests         []DestState   `json:"dests"`
 	Sources       []SourceState `json:"sources"` // filled in once comparing is done

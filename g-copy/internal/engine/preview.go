@@ -22,6 +22,7 @@ type PreviewDest struct {
 	Path   string `json:"path"`
 	Need   int64  `json:"need"`   // bytes this backup would write there
 	Volume string `json:"volume"` // which disk it is on (destinations on one disk share its free space)
+	Clash  int64  `json:"clash"`  // files there with the same name and another size (maybe another card)
 }
 
 // PreviewBackup reads the sources and compares them with the destinations.
@@ -48,7 +49,11 @@ func PreviewBackup(ctx context.Context, opts Options) (Preview, error) {
 	// before its turn comes is the point of a preview.
 	p := Preview{Sources: j.srcStats, Problems: j.errCount.Load(), At: time.Now()}
 	for _, dr := range j.dests {
-		p.Dests = append(p.Dests, PreviewDest{Path: dr.shown, Need: dr.need, Volume: VolumeKey(dr.path)})
+		pd := PreviewDest{Path: dr.shown, Need: dr.need, Volume: VolumeKey(dr.path)}
+		for i := range dr.clash {
+			pd.Clash += dr.suspect(i)
+		}
+		p.Dests = append(p.Dests, pd)
 	}
 	return p, nil
 }

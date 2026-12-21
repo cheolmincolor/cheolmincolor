@@ -144,6 +144,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 18px 28px 48px; }
 .card .extra .ok { color: var(--text); }
 .card .extra .bad { color: var(--text); font-weight: 700; }
 .card .extra .warnc { color: var(--text); font-weight: 600; }
+.card .extra .warnc .ico { width: 14px; height: 14px; color: var(--warn); vertical-align: -2px; margin-right: 5px; }
 .card .extra .link { margin-left: auto; }
 .card .report { flex-basis: 100%; color: var(--faint); font-size: 12px; overflow-wrap: anywhere; }
 
@@ -428,12 +429,17 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   .top-actions .btn .lbl { display: none; }
 }
 /* In a small window the controls that matter stay within reach. */
+/* At every size, Pause/Cancel while copying and the verdict with its
+   buttons when finished stay at the bottom of the window until their own
+   place scrolls into view: with two destinations they were below the fold. */
+#run-bar { display: contents; }
+#run-bar > .run-title { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
+#run-bar > .run-foot { position: sticky; bottom: 0; z-index: 4; margin-top: 10px; padding: 10px 0 12px; background: #121212; box-shadow: 0 -12px 16px -8px #121212; }
+#result { display: contents; }
+#result > .verdict { position: sticky; bottom: 0; z-index: 4; margin-top: 28px; padding: 18px 0 14px; border-top: 1px solid var(--line); background: #121212; box-shadow: 0 -12px 16px -8px #121212; }
 @media (max-width: 820px), (max-height: 620px) {
-  /* the whole progress panel is short enough to stay; of the start panel only its buttons do */
-  /* of the progress panel only its buttons stay: the wedge and figures scroll */
-  #run-bar { display: contents; }
-  #run-bar > .run-title { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
-  #run-bar > .run-foot { position: sticky; bottom: 0; z-index: 4; margin-top: 10px; padding: 10px 0 12px; background: #121212; box-shadow: 0 -12px 16px -8px #121212; flex-wrap: wrap; }
+  /* of the start panel only its buttons stay */
+  #run-bar > .run-foot { flex-wrap: wrap; }
   #setup-bar { display: contents; }
   #setup-bar > .opts { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); }
   #setup-bar > .go { position: sticky; bottom: 0; z-index: 4; margin-top: 10px; padding: 10px 0 12px; background: #121212; box-shadow: 0 -12px 16px -8px #121212; }
