@@ -554,7 +554,7 @@ function renderSetup() {
   const verify = $('opt-verify').checked;
   $('verify-warn').hidden = verify;
   $('verify-warn-text').textContent = ko() ? '검증 없이 복사합니다. 사본을 원본과 비교하지 않습니다.' : 'Files will be copied without verification.';
-  $('tagline').textContent = verify ? 'Copy · Verify · Copies only what is new' : 'Copy · Copies only what is new';
+  $('tagline').textContent = verify ? 'Copies only what is new, then verifies it' : 'Copies only what is new';
   const rv = $('opt-reverify');
   if (!verify && !rv.disabled) { recheckWanted = rv.checked; rv.checked = false; }
   if (verify && rv.disabled) rv.checked = recheckWanted;
@@ -1817,16 +1817,18 @@ function briefReport(job) {
   const k = ko();
   const unverified = !!job.options.noVerify;
   const algo = job.options.algo === 'md5' ? 'MD5' : 'xxHash64';
+  // Readout grid (label above, value below) instead of a dot-joined line.
+  const cell = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
   const facts = [
-    k ? '파일 ' + num(job.filesCopied) + '개' : plural(job.filesCopied, 'file') + ' copied',
-    fmtBytes(job.bytesCopied),
-    fmtDur(job.seconds),
-    unverified ? (k ? '검증 안 함' : 'not verified') : (k ? algo + ' 검증' : 'checked with ' + algo),
+    cell(k ? '복사한 파일' : 'Files copied', num(job.filesCopied)),
+    cell(k ? '복사한 양' : 'Size', fmtBytes(job.bytesCopied)),
+    cell(k ? '걸린 시간' : 'Time', fmtDur(job.seconds)),
+    cell(k ? '검증' : 'Checksum', unverified ? (k ? '검증 안 함' : 'Not verified') : algo),
   ];
-  if (job.filesFailed > 0) facts.push(k ? '실패 ' + num(job.filesFailed) + '개' : num(job.filesFailed) + ' failed');
+  if (job.filesFailed > 0) facts.push(cell(k ? '실패' : 'Failed', num(job.filesFailed)));
   const body = [
     h('div', { class: 'rp-verdict' }, tally(v.tone === 'idle' ? 'idle' : v.tone), h('h4', {}, v.title), h('p', {}, v.sub)),
-    h('p', { class: 'rp-facts' }, facts.join('  ·  ')),
+    h('dl', { class: 'rp-grid rp-facts' }, ...facts),
     h('ul', { class: 'rp-rows rp-brief' }, ...job.dests.map((d) => {
       const [tone, label] = destVerdict(job, d);
       return h('li', {}, tally(tone), h('span', { class: 'rn' }, baseName(d.path)),
@@ -1888,7 +1890,7 @@ function renderFullReport(data) {
       ...dd('Started', fmtStamp(job.startedAt)),
       ...dd('Finished', fmtStamp(job.endedAt)),
       ...dd('Time', fmtDur(job.seconds)),
-      ...dd(job.options.noVerify ? 'Copied, not verified' : 'Copied & verified', num(job.filesCopied) + ' · ' + fmtBytes(job.bytesCopied)),
+      ...dd(job.options.noVerify ? 'Copied, not verified' : 'Copied & verified', plural(job.filesCopied, 'file') + ', ' + fmtBytes(job.bytesCopied)),
       ...dd(job.filesVerified > 0 ? 'Re-checked' : 'Skipped', num(job.filesVerified > 0 ? job.filesVerified : job.filesSkipped)),
       ...dd('Failed', num(job.filesFailed)),
       ...dd('Average speed', job.workDone > 0 ? fmtBytes(job.speed) + '/s' : '—'),

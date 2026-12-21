@@ -601,7 +601,8 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
 .rp-foot { color: var(--faint); font-size: 11px; }
 #report.brief { width: min(600px, calc(100vw - 32px)); }
 #report.brief .rp-body { gap: 16px; }
-.rp-facts { font-size: 14px; font-variant-numeric: tabular-nums; padding-top: 14px; border-top: 1px solid var(--line); }
+.rp-facts { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
+.rp-facts dd { font-size: 20px; }
 .rp-brief li { padding: 8px 0; }
 @media (max-width: 640px) { #report .dlg-foot { flex-wrap: wrap; } #report .dlg-foot .grow { display: none; } #report .dlg-foot .btn { flex: 1; } .rp-table .hash { display: none; } .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
