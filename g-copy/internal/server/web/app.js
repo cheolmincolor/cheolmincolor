@@ -1808,13 +1808,75 @@ function destVerdict(job, s) {
   return ['bad', 'Failed'];
 }
 
+const KO_DEST = { 'Nothing copied': '복사한 것 없음', 'Not verified': '검증 안 됨', 'Up to date': '이미 최신', Verified: '검증 완료', Done: '완료', Cancelled: '취소됨', Failed: '실패' };
+
+// briefReport: what pops up when a backup finishes — the verdict and what to
+// do about it, without the file list. "Full Report" shows the rest.
+function briefReport(job) {
+  const v = verdict(job);
+  const k = ko();
+  const unverified = !!job.options.noVerify;
+  const algo = job.options.algo === 'md5' ? 'MD5' : 'xxHash64';
+  const facts = [
+    k ? '파일 ' + num(job.filesCopied) + '개' : plural(job.filesCopied, 'file') + ' copied',
+    fmtBytes(job.bytesCopied),
+    fmtDur(job.seconds),
+    unverified ? (k ? '검증 안 함' : 'not verified') : (k ? algo + ' 검증' : 'checked with ' + algo),
+  ];
+  if (job.filesFailed > 0) facts.push(k ? '실패 ' + num(job.filesFailed) + '개' : num(job.filesFailed) + ' failed');
+  const body = [
+    h('div', { class: 'rp-verdict' }, tally(v.tone === 'idle' ? 'idle' : v.tone), h('h4', {}, v.title), h('p', {}, v.sub)),
+    h('p', { class: 'rp-facts' }, facts.join('  ·  ')),
+    h('ul', { class: 'rp-rows rp-brief' }, ...job.dests.map((d) => {
+      const [tone, label] = destVerdict(job, d);
+      return h('li', {}, tally(tone), h('span', { class: 'rn' }, baseName(d.path)),
+        h('span', { class: 'rv' }, d.failed
+          ? h('strong', {}, k ? '실패 ' + num(d.failed) + '개' : plural(d.failed, 'file') + ' failed')
+          : h('strong', {}, k ? KO_DEST[label] || label : label)));
+    })),
+  ];
+  if (job.errors && job.errors.length) {
+    const seen = new Map();
+    for (const e of job.errors) seen.set(e.message, (seen.get(e.message) || 0) + 1);
+    const top = [...seen].slice(0, 3);
+    const more = job.errorCount - top.reduce((n, [, c]) => n + c, 0);
+    body.push(h('ul', { class: 'rp-problems' }, ...top.map(([m, c]) => h('li', {}, h('p', { class: 'why' }, m + (c > 1 ? '  ×' + c : ''))))));
+    if (more > 0) body.push(h('p', { class: 'rp-note' }, k ? '그 밖에 문제 ' + num(more) + '건 — 전체 리포트에서 볼 수 있습니다.' : 'And ' + plural(more, 'more problem') + ' — see the full report.'));
+  }
+  return body;
+}
+
 let reportShown = null; // id of the backup the report shows
+let reportData = null;
 async function openReport(id, auto) {
   let data;
   try { data = await api('/api/report?id=' + encodeURIComponent(id)); } catch { return; }
-  const job = data.job;
   if (auto && !$('rp-auto').checked) return;
   reportShown = id;
+  reportData = data;
+  const dlg = $('report');
+  if (auto) {
+    const job = data.job;
+    $('rp-title').textContent = (ko() ? '카피 결과 — ' : 'Copy Result — ') + job.options.sources.map(baseName).join(', ');
+    $('rp-body').replaceChildren(...briefReport(job));
+    $('rp-full').textContent = ko() ? '전체 리포트' : 'Full Report';
+    $('rp-full').hidden = false;
+    dlg.classList.add('brief');
+    if (!dlg.open) {
+      if (document.querySelector('dialog[open]')) return; // never on top of something the person is doing
+      dlg.showModal();
+    }
+    return;
+  }
+  renderFullReport(data);
+  if (!dlg.open) dlg.showModal();
+  $('rp-body').scrollTop = 0;
+}
+
+function renderFullReport(data) {
+  const job = data.job;
+  $('rp-full').hidden = true;
+  $('report').classList.remove('brief');
   const v = verdict(job);
   const algo = job.options.algo === 'md5' ? 'MD5' : 'xxHash64';
   const dd = (label, value) => [h('div', {}, h('dt', {}, label), h('dd', {}, value))];
@@ -1866,18 +1928,14 @@ async function openReport(id, auto) {
   body.push(h('p', { class: 'rp-foot' }, 'G-Copy ' + data.version + (data.host ? ' · ' + data.host : '') + ' · report made ' + fmtStamp(new Date().toISOString())));
   $('rp-title').textContent = 'Copy Report — ' + job.options.sources.map(baseName).join(', ');
   $('rp-body').replaceChildren(...body);
-  const dlg = $('report');
-  if (!dlg.open) {
-    const other = document.querySelector('dialog[open]');
-    if (other && auto) return; // never on top of something the person is doing
-    dlg.showModal();
-  }
-  $('rp-body').scrollTop = 0;
 }
 
 $('rp-close').addEventListener('click', () => $('report').close());
 $('btn-report').addEventListener('click', () => { if (state.job) openReport(state.job.id, false); });
+$('rp-full').addEventListener('click', () => { if (reportData) { renderFullReport(reportData); $('rp-body').scrollTop = 0; } });
 $('rp-print').addEventListener('click', () => {
+  if (reportData && $('report').classList.contains('brief')) renderFullReport(reportData); // print the whole record
+
   document.body.classList.add('printing');
   window.print();
   setTimeout(() => document.body.classList.remove('printing'), 500);

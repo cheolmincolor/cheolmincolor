@@ -599,6 +599,10 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
 .rp-problems .why { font-weight: 600; }
 .rp-problems .where { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .rp-foot { color: var(--faint); font-size: 11px; }
+#report.brief { width: min(600px, calc(100vw - 32px)); }
+#report.brief .rp-body { gap: 16px; }
+.rp-facts { font-size: 14px; font-variant-numeric: tabular-nums; padding-top: 14px; border-top: 1px solid var(--line); }
+.rp-brief li { padding: 8px 0; }
 @media (max-width: 640px) { #report .dlg-foot { flex-wrap: wrap; } #report .dlg-foot .grow { display: none; } #report .dlg-foot .btn { flex: 1; } .rp-table .hash { display: none; } .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Printing (or saving as a PDF) gives just the report, black on white, as a
