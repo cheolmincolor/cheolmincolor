@@ -702,7 +702,8 @@ function fact(label, value, small, under) {
   return h('div', {}, h('dt', {}, label, under ? h('small', {}, under) : null), h('dd', {}, value, small ? ' ' : null, small ? h('small', {}, small) : null));
 }
 
-function renderResult(job) {
+// verdict: the result of a finished backup in words (also used by the report).
+function verdict(job) {
   const algo = job.options.algo === 'md5' ? 'MD5' : 'xxHash64';
   const unverified = !!job.options.noVerify;
   let tone = 'ok', ico = 'check', title, sub, retry = false;
@@ -762,6 +763,12 @@ function renderResult(job) {
     }
   }
 
+  return { tone, ico, title, sub, retry, verifyAgain };
+}
+
+function renderResult(job) {
+  const unverified = !!job.options.noVerify;
+  const { tone, ico, title, sub, retry, verifyAgain } = verdict(job);
   $('result').dataset.tone = tone;
   $('res-icon').setAttribute('href', '#i-' + ico);
   $('res-title').textContent = title;
@@ -814,12 +821,11 @@ function renderResult(job) {
   )));
 
   document.title = (job.status === 'done' ? (emptyRun(job) ? 'Nothing found' : tone === 'warn' ? 'Not verified' : tone === 'idle' ? 'Up to date' : '✓ Done') : job.status === 'cancelled' ? 'Cancelled' : '⚠ Check needed') + ' — G-Copy';
-  if (native) {
-    native.setProgress(-1, false);
-    if (announce !== job.id) return;
-    announce = null; // tell the user once, in case the window is in the background
-    native.notify('G-Copy — ' + title, sub);
-  }
+  if (native) native.setProgress(-1, false);
+  if (announce !== job.id) return;
+  announce = null; // tell the user once, in case the window is in the background
+  if (native) native.notify('G-Copy — ' + title, sub);
+  setTimeout(() => openReport(job.id, true), 600); // the report, once the result is on screen
 }
 
 // ── job lifecycle ───────────────────────────────────────────────────────
@@ -1496,6 +1502,107 @@ for (const dlg of document.querySelectorAll('dialog')) {
   dlg.addEventListener('click', (e) => { if (e.target === dlg && pressedOutside) dlg.close(); });
 }
 
+// ── copy report ─────────────────────────────────────────────────────────
+// A readable record of one finished backup: the verdict, the figures, each
+// source and destination, the problems, and every file that was read back
+// with its checksum (from the backup's own MHL files). It opens by itself when
+// a backup finishes, and prints or saves as a PDF.
+
+const pad2 = (n) => String(n).padStart(2, '0');
+function fmtStamp(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+}
+
+// destVerdict: one destination's outcome, as on its row in the main window.
+function destVerdict(job, s) {
+  const unverified = !!job.options.noVerify;
+  if (emptyRun(job)) return ['warn', 'Nothing copied'];
+  if (s.complete && (s.unverified > 0 || (unverified && s.copied > 0))) return ['warn', 'Not verified'];
+  if (onlyCompared(s)) return ['idle', 'Up to date'];
+  if (s.complete) return ['ok', unverified ? 'Done' : 'Verified'];
+  if (job.status === 'cancelled') return ['warn', 'Cancelled'];
+  return ['bad', 'Failed'];
+}
+
+let reportShown = null; // id of the backup the report shows
+async function openReport(id, auto) {
+  let data;
+  try { data = await api('/api/report?id=' + encodeURIComponent(id)); } catch { return; }
+  const job = data.job;
+  if (auto && !$('rp-auto').checked) return;
+  reportShown = id;
+  const v = verdict(job);
+  const algo = job.options.algo === 'md5' ? 'MD5' : 'xxHash64';
+  const dd = (label, value) => [h('div', {}, h('dt', {}, label), h('dd', {}, value))];
+  const srcFiles = (job.sources || []).reduce((n, x) => n + x.files, 0);
+  const srcBytes = (job.sources || []).reduce((n, x) => n + x.bytes, 0);
+  const body = [
+    h('div', { class: 'rp-verdict' }, tally(v.tone === 'idle' ? 'idle' : v.tone), h('h4', {}, v.title), h('p', {}, v.sub)),
+    h('dl', { class: 'rp-grid' },
+      ...dd('Started', fmtStamp(job.startedAt)),
+      ...dd('Finished', fmtStamp(job.endedAt)),
+      ...dd('Time', fmtDur(job.seconds)),
+      ...dd(job.options.noVerify ? 'Copied, not verified' : 'Copied & verified', num(job.filesCopied) + ' · ' + fmtBytes(job.bytesCopied)),
+      ...dd(job.filesVerified > 0 ? 'Re-checked' : 'Skipped', num(job.filesVerified > 0 ? job.filesVerified : job.filesSkipped)),
+      ...dd('Failed', num(job.filesFailed)),
+      ...dd('Average speed', job.workDone > 0 ? fmtBytes(job.speed) + '/s' : '—'),
+      ...dd('Checksum', job.options.noVerify ? 'Not verified' : algo),
+    ),
+    h('section', { class: 'rp-sec' }, h('h5', {}, (job.sources || job.options.sources).length === 1 ? 'Source' : 'Sources'),
+      h('ul', { class: 'rp-rows' }, ...(job.sources && job.sources.length ? job.sources : job.options.sources.map((p) => ({ path: p }))).map((x) =>
+        h('li', {}, h('span', { class: 'glyph' }), h('span', { class: 'rn' }, baseName(x.path)),
+          h('span', { class: 'rv' }, x.files != null ? plural(x.files, 'file') + ' · ' + fmtBytes(x.bytes) : ''),
+          h('span', { class: 'rp-path' }, x.path))))),
+    h('section', { class: 'rp-sec' }, h('h5', {}, job.dests.length === 1 ? 'Destination' : 'Destinations'),
+      h('ul', { class: 'rp-rows' }, ...job.dests.map((d) => {
+        const [tone, label] = destVerdict(job, d);
+        const bits = [d.copied && plural(d.copied, 'file') + ' copied', d.reverified && num(d.reverified) + ' re-checked', d.skipped && num(d.skipped) + ' skipped', d.failed && num(d.failed) + ' failed'].filter(Boolean).join(' · ');
+        return h('li', {}, tally(tone), h('span', { class: 'rn' }, baseName(d.path)),
+          h('span', { class: 'rv' }, h('strong', {}, label), bits ? '  ' + bits : ''),
+          h('span', { class: 'rp-path' }, (d.folders && d.folders[0]) || d.path),
+          ...(d.reports || []).map((r) => h('span', { class: 'rp-path' }, 'Report: ' + r)));
+      }))),
+  ];
+  if (job.errors && job.errors.length) {
+    body.push(h('section', { class: 'rp-sec' }, h('h5', {}, plural(job.errorCount, 'problem') + (job.errorCount > job.errors.length ? ' (first ' + job.errors.length + ' shown)' : '')),
+      h('ul', { class: 'rp-problems' }, ...job.errors.map((e) => h('li', {}, h('p', { class: 'why' }, e.message), h('p', { class: 'where' }, [e.path, e.dest].filter(Boolean).join('  →  ')))))));
+  }
+  const files = data.files || [];
+  const fsec = h('section', { class: 'rp-sec' }, h('h5', {}, 'Files read back and verified (' + num(files.length + (data.moreFiles || 0)) + ')'));
+  if (files.length) {
+    fsec.append(h('table', { class: 'rp-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'File'), h('th', { class: 'num' }, 'Size'), h('th', {}, algo), h('th', {}, 'On'))),
+      h('tbody', {}, ...files.map((f) => h('tr', {}, h('td', {}, f.file), h('td', { class: 'num' }, fmtBytes(f.size)), h('td', { class: 'hash' }, f.hash), h('td', {}, f.dests.join(', ')))))));
+    if (data.moreFiles) fsec.append(h('p', { class: 'rp-note' }, 'And ' + plural(data.moreFiles, 'more file') + ' — every file is listed in the MHL report on each destination.'));
+  } else {
+    fsec.append(h('p', { class: 'rp-note' }, job.options.noVerify ? 'Verification was off: no file was read back, and no checksum report was written.' : 'No file was read back in this run.'));
+  }
+  if (job.filesSkipped > 0 && files.length) fsec.append(h('p', { class: 'rp-note' }, plural(job.filesSkipped, 'file') + ' already on the destination with the same size and date ' + (job.filesSkipped === 1 ? 'is' : 'are') + ' not listed: ' + (job.filesSkipped === 1 ? 'it was' : 'they were') + ' not read again.'));
+  body.push(fsec);
+  body.push(h('p', { class: 'rp-foot' }, 'G-Copy ' + data.version + (data.host ? ' · ' + data.host : '') + ' · report made ' + fmtStamp(new Date().toISOString())));
+  $('rp-title').textContent = 'Copy Report — ' + job.options.sources.map(baseName).join(', ');
+  $('rp-body').replaceChildren(...body);
+  const dlg = $('report');
+  if (!dlg.open) {
+    const other = document.querySelector('dialog[open]');
+    if (other && auto) return; // never on top of something the person is doing
+    dlg.showModal();
+  }
+  $('rp-body').scrollTop = 0;
+}
+
+$('rp-close').addEventListener('click', () => $('report').close());
+$('btn-report').addEventListener('click', () => { if (state.job) openReport(state.job.id, false); });
+$('rp-print').addEventListener('click', () => {
+  document.body.classList.add('printing');
+  window.print();
+  setTimeout(() => document.body.classList.remove('printing'), 500);
+});
+window.addEventListener('afterprint', () => document.body.classList.remove('printing'));
+$('rp-auto').addEventListener('change', () => store.set('autoReport', $('rp-auto').checked));
+
 // ── history ─────────────────────────────────────────────────────────────
 
 $('btn-history').addEventListener('click', async () => {
@@ -1933,6 +2040,7 @@ async function refreshDests() {
     $('opt-reverify').checked = recheckWanted = !!o.reverify;
     $('opt-mirror').checked = !!o.mirror;
   }
+  $('rp-auto').checked = store.get('autoReport', true) !== false;
   renderSetup();
   let job;
   try {

@@ -563,3 +563,52 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
 .mac-chrome .top { -webkit-app-region: drag; }
 .mac-chrome:not([data-fullscreen]) .top { padding-left: max(78px, calc((100% - 1120px) / 2 + 28px)); }
 .mac-chrome .top button, .mac-chrome .top input, .mac-chrome .top a, .mac-chrome .top select, .mac-chrome dialog { -webkit-app-region: no-drag; }
+
+/* ── copy report ────────────────────────────────────────── */
+#report { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+#report .dlg-head { gap: 12px; }
+#report .dlg-head h3 { flex: 1; }
+.rp-mark { flex: none; }
+.rp-body { overflow: auto; padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 22px; }
+.rp-verdict { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
+.rp-verdict .tally { align-self: center; }
+.rp-verdict h4 { font-size: 20px; font-weight: 600; }
+.rp-verdict p { grid-column: 2; color: var(--muted); font-size: 13px; }
+.rp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 24px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rp-grid dt { font-size: 12px; color: var(--faint); }
+.rp-grid dd { font-size: 16px; font-variant-numeric: tabular-nums; margin-top: 2px; overflow-wrap: anywhere; }
+.rp-sec h5 { font-size: 12px; font-weight: 500; color: var(--faint); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.rp-rows li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.rp-rows .rn { font-weight: 500; }
+.rp-rows .rp-path { grid-column: 2; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.rp-rows .rv { grid-row: 1; grid-column: 3; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rp-rows .rv strong { color: var(--text); font-weight: 600; }
+.rp-rows li > .tally { grid-row: 1; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rp-table th { text-align: left; font-weight: 500; color: var(--faint); padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); }
+.rp-table td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; overflow-wrap: anywhere; }
+.rp-table td.num, .rp-table th.num { text-align: right; white-space: nowrap; }
+.rp-table td.hash { color: var(--muted); white-space: nowrap; }
+.rp-note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.rp-problems li { padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.rp-problems .why { font-weight: 600; }
+.rp-problems .where { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.rp-foot { color: var(--faint); font-size: 11px; }
+@media (max-width: 640px) { #report .dlg-foot { flex-wrap: wrap; } #report .dlg-foot .grow { display: none; } #report .dlg-foot .btn { flex: 1; } .rp-table .hash { display: none; } .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Printing (or saving as a PDF) gives just the report, black on white, as a
+   document — the screen stays dark. */
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #FFFFFF !important; color: #1A1A1A !important; }
+  body.printing > *:not(#report) { display: none !important; }
+  body.printing #report { position: static; display: block; width: auto; max-height: none; border: 0; box-shadow: none; background: #FFFFFF; color: #1A1A1A; animation: none; }
+  body.printing #report::backdrop { display: none; }
+  body.printing #report .dlg-foot, body.printing #report .iconbtn { display: none; }
+  body.printing #report .dlg-head { border-color: #BBBBBB; padding: 0 0 10px; }
+  body.printing .rp-body { overflow: visible; padding: 14px 0 0; }
+  body.printing #report * { color: #1A1A1A !important; border-color: #CCCCCC !important; }
+  body.printing .rp-grid dt, body.printing .rp-sec h5, body.printing .rp-table th, body.printing .rp-foot, body.printing .rp-mark { color: #5E5E5E !important; }
+  body.printing .tally[data-tone="idle"] { border-color: #5E5E5E !important; }
+  body.printing .rp-table tr { break-inside: avoid; }
+}

@@ -169,6 +169,7 @@
         <p id="res-sub"></p>
       </div>
       <div class="verdict-actions">
+        <button class="btn ghost" id="btn-report" type="button">View Report</button>
         <button class="btn ghost" id="btn-verify-again" type="button" hidden>Verify Again</button>
         <button class="btn ghost" id="btn-retry" type="button">Run Again</button>
         <button class="btn primary" id="btn-new" type="button">New Backup</button>
@@ -305,6 +306,21 @@
     <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
   </div>
   <ul class="hist" id="hist-list"></ul>
+</dialog>
+
+<dialog id="report" aria-labelledby="rp-title">
+  <div class="dlg-head">
+    <h3 id="rp-title">Copy Report</h3>
+    <span class="gz-mark rp-mark">© GRAY ZONE</span>
+    <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="rp-body" id="rp-body"></div>
+  <div class="dlg-foot">
+    <label class="check"><input type="checkbox" id="rp-auto" checked><span>Open this report when a backup finishes</span></label>
+    <span class="grow"></span>
+    <button class="btn" id="rp-print" type="button">Print or Save as PDF…</button>
+    <button class="btn primary" id="rp-close" type="button">Done</button>
+  </div>
 </dialog>
 
 <div class="blocker" id="blocker" hidden><p id="blocker-msg"></p></div>

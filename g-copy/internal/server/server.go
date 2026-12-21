@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/queue/{id}/hold", s.handleQueueHold)
 	api.HandleFunc("POST /api/queue/{id}", s.handleQueueUpdate)
 	api.HandleFunc("GET /api/history", s.handleHistory)
+	api.HandleFunc("GET /api/report", s.handleReport)
 	api.HandleFunc("GET /api/schedules", s.handleSchedules)
 	api.HandleFunc("POST /api/schedules", s.handleScheduleCreate)
 	api.HandleFunc("POST /api/schedules/{id}", s.handleScheduleUpdate)
