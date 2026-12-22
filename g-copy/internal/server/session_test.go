@@ -21,6 +21,7 @@ func TestSessionListKeepsFailuresAndHistoryCanBeCleared(t *testing.T) {
 	os.WriteFile(filepath.Join(good, "a.mov"), bytes.Repeat([]byte("g"), 4000), 0o644)
 	os.WriteFile(filepath.Join(bad, "b.mov"), bytes.Repeat([]byte("b"), 4000), 0o644)
 
+	runs := 0
 	run := func(src string) {
 		code, out := c.do("POST", "/api/job", map[string]any{"sources": []string{src}, "destinations": []string{dst}, "subfolder": true}, nil)
 		if code != 200 {
@@ -36,6 +37,15 @@ func TestSessionListKeepsFailuresAndHistoryCanBeCleared(t *testing.T) {
 				t.Fatalf("did not finish: %v", out)
 			}
 			time.Sleep(20 * time.Millisecond)
+		}
+		// A run shows as finished a moment before it is on the list.
+		for runs++; ; time.Sleep(5 * time.Millisecond) {
+			if _, out = c.do("GET", "/api/queue", nil, nil); len(out["finished"].([]any)) == runs {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("run %d never reached the session list: %v", runs, out["finished"])
+			}
 		}
 		c.do("POST", "/api/job/dismiss", map[string]any{}, nil)
 	}

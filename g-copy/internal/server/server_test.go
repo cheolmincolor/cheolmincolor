@@ -190,6 +190,11 @@ func TestJobThroughTheAPIAndHistory(t *testing.T) {
 	}
 	_, out = c.do("GET", "/api/history", nil, nil)
 	h := out["history"].([]any)
+	for len(h) == 0 && time.Now().Before(deadline) { // written a moment after the run shows as done
+		time.Sleep(5 * time.Millisecond)
+		_, out = c.do("GET", "/api/history", nil, nil)
+		h = out["history"].([]any)
+	}
 	if len(h) != 1 || h[0].(map[string]any)["filesCopied"].(float64) != 1 {
 		t.Errorf("history: %v", h)
 	}
