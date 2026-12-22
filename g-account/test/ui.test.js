@@ -230,6 +230,37 @@ test('화면', async (t) => {
     await close();
   });
 
+  await t.test('비고만 고치면 음수·소수 금액이 그대로 남는다', async () => {
+    const { page, errors, close, google } = await open(browser, { before: (g) => {
+      const c = g.grid[g.rowOf('25년 3월 작업 2') - 1].v;
+      c[5] = -500000; c[10] = 2727272.727; c[12] = 1234.5;
+    } });
+    const row = google.rowOf('25년 3월 작업 2');
+    const before = google.cells(row).slice();
+    await page.click('nav [data-tab=ledger]');
+    await page.fill('#q', '25년 3월');
+    const edit = async () => { await page.locator('.item', { hasText: '25년 3월 작업 2' }).click(); await page.click('[data-a=edit]'); };
+    await edit();
+    await page.fill('#fNote', '메모만 고침');
+    await page.click('[data-a=save]');
+    await done(page);
+    const after = google.cells(row);
+    assert.ok(after.includes('메모만 고침'));
+    assert.deepEqual(after.filter((v) => typeof v === 'number'), before.filter((v) => typeof v === 'number'));
+    // 직접 고칠 때: 소수점 아래는 버리고, 원래 음수였던 칸은 부호가 뒤집히지 않는다
+    await edit();
+    await page.locator('#fPaidAmount').press('End');
+    await page.locator('#fPaidAmount').pressSequentially('1');
+    assert.equal(await page.inputValue('#fPaidAmount'), '2,727,272');
+    await page.fill('#fAmount', '-600000');
+    assert.equal(await page.inputValue('#fAmount'), '-600,000');
+    await page.click('[data-a=save]');
+    await page.waitForFunction(() => /0 이상/.test(document.querySelector('.err').textContent));
+    assert.equal(google.cells(row)[5], -500000);
+    assert.deepEqual(errors, []);
+    await close();
+  });
+
   await t.test('로그인이 취소된 상태에서 저장하면 설정 화면으로', async () => {
     const { page, close, google } = await open(browser);
     google.refreshTokens.clear();
