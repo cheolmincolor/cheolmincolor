@@ -278,6 +278,7 @@ class Core:
         self.lock = threading.RLock()
         self.files, self.order = {}, []
         self.saving, self.save_target, self.save_total = False, None, 0
+        self.quitting = False  # 저장 중에 창을 닫음: 지금 파일까지만 저장
         self.last_save = {"done": 0, "error": 0, "skipped": 0}   # 방금 끝난 저장 한 번의 결과 (알림용)
         self.previews = Previews(root, self.files)
         self.last_seen = 0.0
@@ -385,6 +386,8 @@ class Core:
         want = ct.tag_str(tag)
         try:
             for fid in ids:
+                if self.quitting:
+                    break
                 f = self.files.get(fid)
                 if not f:
                     continue
@@ -1013,6 +1016,11 @@ def main(argv):
         if not run_window(url):
             run_browser_fallback(url)
         log("quit: window closed")
+        if CORE.saving:  # 저장 중인 파일은 마치고 끝낸다. 그냥 끝내면 임시 이름으로 남는다
+            CORE.quitting = True
+            log("quit: 저장 중인 파일을 마치는 중")
+            while CORE.saving:
+                time.sleep(0.1)
         CORE.updater.apply(relaunch=False)  # 받아 둔 새 버전이 있으면 끌 때 교체
         srv.shutdown()
     finally:

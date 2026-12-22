@@ -306,6 +306,9 @@ def read_duration(path):
     return 0.0
 
 
+PARTIAL = ".gretag-partial"  # 저장 중인 파일의 꼬리
+
+
 def output_path(src, tag):
     """1-2-1(맥 퀵타임용)은 감마 표시가 MOV 에만 들어가므로 항상 .mov"""
     """영상_1-2-1 → 영상_1-1-1 처럼 꼬리를 바꿔 달고, 원본·기존 파일과 겹치지 않는 이름."""
@@ -331,8 +334,21 @@ def convert_file(src, tag, overwrite=False, progress=None):
             if os.path.exists(tmp):
                 os.remove(tmp)
         return src
-    dst = output_path(src, tag)
-    convert(src, dst, tag, progress=progress)
+    # 다 쓴 뒤에만 납품용 이름을 준다. 중간에 실패한 파일이 완성본처럼 남지 않게.
+    root, out_ext = os.path.splitext(output_path(src, tag))
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(root)[:60] + ".", suffix=PARTIAL + out_ext,
+                               dir=os.path.dirname(os.path.abspath(src)))
+    os.close(fd)
+    try:
+        convert(src, tmp, tag, progress=progress)
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(tmp, 0o666 & ~umask)  # mkstemp 는 나만 읽을 수 있게 만든다
+        dst = output_path(src, tag)    # 저장하는 동안 같은 이름이 생겼으면 다음 번호
+        os.rename(tmp, dst)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     return dst
 
 

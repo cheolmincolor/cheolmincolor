@@ -29,8 +29,10 @@ jobs:
       - name: 도구 설치
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q genisoimage
+          sudo apt-get install -y -q genisoimage ffmpeg
           python3 -m pip install -q pillow
+      - name: 저장 시험 (실패한 저장이 납품용 이름으로 남지 않는지)
+        run: python3 -B -m unittest discover -s test -p "test_*.py"
       - name: 설치파일·업데이트 묶음 만들기 (내려받는 파일은 체크섬 검사)
         run: bash build_release.sh
       - uses: actions/upload-artifact@v4
