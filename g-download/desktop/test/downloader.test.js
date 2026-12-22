@@ -135,3 +135,35 @@ test('toMov: AV1 and VP9 with Opus become H.264 + AAC .mov; H.264 is only repack
     assert.strictEqual((await info(out2)).video, 'h264');
   }
 });
+
+test('toMov: the final name appears only when the video is complete', async (t) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  if (process.platform === 'win32') return t.skip('needs sh');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gdownload-part-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // a stand-in ffmpeg: tells about the file, or writes half a video and goes on until stopped
+  const ffmpeg = path.join(dir, 'ffmpeg');
+  fs.writeFileSync(ffmpeg, `#!/bin/sh
+for a; do last=$a; done
+case "$*" in *-progress*) ;; *) echo '  Duration: 00:01:00.00, start: 0' >&2; echo '  Stream #0:0: Video: vp9, yuv420p, 1920x1080, 25 fps' >&2; exit 1;; esac
+echo half > "$last"
+[ -e "${dir}/fail" ] && exit 1
+exec sleep 30
+`, { mode: 0o755 });
+  const src = path.join(dir, 'clip.gdownload.mkv'), dst = path.join(dir, 'clip.mov');
+  const left = () => fs.readdirSync(dir).filter((f) => f.startsWith('clip')).sort();
+  const wait = async (f) => { for (let i = 0; i < 200 && !fs.existsSync(f); i++) await new Promise((r) => setTimeout(r, 25)); };
+
+  fs.writeFileSync(src, 'x');
+  const job = d.toMov({ ffmpeg, h264: 'libx264' }, src, dst);
+  await wait(d.partName(dst));
+  assert.deepStrictEqual(left(), ['clip.gdownload-making.mov', 'clip.gdownload.mkv']);
+  job.cancel(); // what quitting does: nothing may be left even if the app ends right here
+  assert.deepStrictEqual(left(), []);
+  await assert.rejects(job.promise, (e) => e.cancelled === true);
+
+  fs.writeFileSync(src, 'x');
+  fs.writeFileSync(path.join(dir, 'fail'), '');
+  await assert.rejects(d.toMov({ ffmpeg, h264: 'libx264' }, src, dst).promise);
+  assert.deepStrictEqual(left(), ['clip.gdownload.mkv']);
+});

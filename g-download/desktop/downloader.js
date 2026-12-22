@@ -89,6 +89,10 @@ function movName(file, exists = fs.existsSync) {
   return out;
 }
 
+// partName: what the .mov is called while it is being made. Only a finished
+// one gets the final name, so a cut-off video never looks like a saved one.
+function partName(dst) { return dst.replace(/\.mov$/, '.gdownload-making.mov'); }
+
 // The line yt-dlp prints for each progress step (see --progress-template).
 const MARK = 'GDOWNLOAD:';
 const PROGRESS_TEMPLATE = 'download:' + MARK + '{"d":%(progress.downloaded_bytes)j,"t":%(progress.total_bytes)j,"e":%(progress.total_bytes_estimate)j,"s":%(progress.speed)j,"st":%(progress.status)j,"f":%(info.format_id)j,"v":%(info.vcodec)j,"tmp":%(progress.tmpfilename)j,"file":%(progress.filename)j}';
@@ -276,8 +280,9 @@ function readInfo(ffmpeg, file) {
 // { type:'stage', stage:'converting'|'packing' } and progress 0…1.
 function toMov(tools, src, dst, onEvent = () => {}) {
   let child = null, cancelled = false;
+  const part = partName(dst);
   const run = (info, encoder) => new Promise((resolve, reject) => {
-    child = spawn(tools.ffmpeg, movArgs(src, dst, info, encoder), { stdio: ['ignore', 'pipe', 'pipe'] });
+    child = spawn(tools.ffmpeg, movArgs(src, part, info, encoder), { stdio: ['ignore', 'pipe', 'pipe'] });
     let errOut = '', buf = '';
     child.stdout.on('data', (d) => {
       buf += d;
@@ -295,6 +300,7 @@ function toMov(tools, src, dst, onEvent = () => {}) {
   const promise = (async () => {
     const info = await readInfo(tools.ffmpeg, src);
     if (!info.video) throw Object.assign(new Error('받은 파일에 영상이 없습니다. 다른 화질을 고르세요.'), { detail: 'no video stream in ' + src });
+    if (cancelled) throw new Error('cancelled');
     const convert = info.video !== 'h264';
     onEvent({ type: 'stage', stage: convert ? 'converting' : 'packing', from: info.video });
     try {
@@ -306,14 +312,27 @@ function toMov(tools, src, dst, onEvent = () => {}) {
       else throw e;
     }
   })();
-  const done = promise.then(() => { fs.rmSync(src, { force: true }); return dst; }, (e) => {
-    fs.rmSync(dst, { force: true });
+  const done = promise.then(() => {
+    const out = fs.existsSync(dst) ? movName(src) : dst; // the name was taken meanwhile
+    fs.renameSync(part, out);
+    fs.rmSync(src, { force: true });
+    return out;
+  }).catch((e) => {
+    fs.rmSync(part, { force: true });
     if (cancelled) throw Object.assign(new Error('취소했습니다.'), { cancelled: true });
     if (!e.detail) e.detail = e.message;
     e.message = /영상이 없습니다/.test(e.message) ? e.message : 'H.264 MOV로 만들지 못했습니다. 다시 시도하세요.';
     throw e;
   });
-  return { promise: done, cancel() { cancelled = true; if (child && child.exitCode === null) child.kill('SIGTERM'); } };
+  return {
+    promise: done,
+    // Cleans up at once: when the app quits, nothing after this runs.
+    cancel() {
+      cancelled = true;
+      if (child && child.exitCode === null) child.kill('SIGTERM');
+      for (const f of [part, src]) { try { fs.rmSync(f, { force: true }); } catch { /* still open: removed when it ends */ } }
+    },
+  };
 }
 
 // download: saves one video as an H.264 + AAC .mov. Returns { promise, cancel }.
@@ -390,8 +409,9 @@ function download(tools, { url, height, folder }, onEvent = () => {}) {
       cancelled = true;
       if (child.exitCode === null) child.kill('SIGTERM');
       if (mov) mov.cancel();
+      else for (const p of parts) if (p !== saved) { try { fs.rmSync(p, { force: true }); } catch { /* removed when the tool ends */ } }
     },
   };
 }
 
-module.exports = { folderProblem, listHeights, buildFormat, buildSort, mediaInfo, movArgs, movName, videoBitrate, h264Encoder, toMov, parseLine, Progress, errorText, isVideoUrl, findTools, version, probe, download, PROGRESS_TEMPLATE };
+module.exports = { folderProblem, listHeights, buildFormat, buildSort, mediaInfo, movArgs, movName, partName, videoBitrate, h264Encoder, toMov, parseLine, Progress, errorText, isVideoUrl, findTools, version, probe, download, PROGRESS_TEMPLATE };
