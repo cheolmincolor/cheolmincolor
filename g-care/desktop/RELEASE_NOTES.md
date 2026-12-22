@@ -1,1 +1,1 @@
-- New colour app icon: a coral tile, easier to tell apart from the other GRAY ZONE apps in the Dock and the menu bar list.
+- Empty Trash now says that it also empties the Trash of every connected disk, such as external drives.
