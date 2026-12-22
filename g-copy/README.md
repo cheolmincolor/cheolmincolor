@@ -124,7 +124,7 @@ go build -o gcopy .
 
 - **카피 리포트**: 백업이 끝나면 리포트가 저절로 뜹니다(판정, 시각, 수치, 원본·대상, MHL 위치, 다시 읽어 확인한 파일과 체크섬). View Report로 다시 열고, Print or Save as PDF…로 흰 종이에 출력합니다. "Open this report when a backup finishes"로 끌 수 있습니다.
 - **This session**: 앱을 켠 뒤 끝난 백업이 한 줄씩 남습니다. 대기열 중간의 실패도 사람이 지우기 전까지 빨간 점으로 남고(Clear 두 번), Clear Finished는 잘 끝난 줄만 지웁니다. 배너는 앞의 실패를 초록으로 덮지 않습니다.
-- **이름이 같은 다른 카드**: 원본 이름의 폴더에 이름은 같고 크기가 다른 파일이 (같은 파일보다) 많으면 멈추고 묻습니다: Copy to A001-2 / Replace (Old Files Kept) / Cancel. 예약 실행은 바꾸고(기존 파일 보관) 그렇게 적습니다.
+- **이름이 같은 다른 카드**: 원본 이름의 폴더에 다른 카드가 들어 있는 것 같으면 멈추고 묻습니다: Copy to A001-2 / Replace (Old Files Kept) / Cancel. 이름은 같고 내용이 다른 파일이 같은 파일보다 많을 때(크기가 같으면 앞·가운데·끝을 견본으로 비교), 또는 원본에 없는 파일만 가득할 때(이때는 Replace 대신 Use the Same Folder)입니다. 같은 카드를 다시 실행하면 묻지 않고 A001-2에서 이어서 빠진 파일만 복사합니다. 예약 실행은 묻지 않고 같은 폴더에 백업하고(바뀐 파일은 `_G-Copy_Replaced`에 보관) 경고를 남깁니다.
 - **대상 하나가 꽉 찼을 때**: 그 대상만 Not enough space, 나머지는 Not started이고, Run Without TINY로 남은 대상에 바로 복사합니다.
 - **버튼 위치**: 복사 중 Pause/Cancel과 끝난 뒤 판정·버튼은 어떤 창 크기에서도 창 아래에 붙어 보입니다.
 - **새 카드 연결**: 외장 디스크가 새로 보이면 "A005 connected · 512 GB [Add as Source]", 복사 중이면 [Add to Queue with the Same Destinations].

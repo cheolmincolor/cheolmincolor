@@ -667,6 +667,7 @@ function destExtra(job, i) {
   const finished = FINISHED.includes(job.status);
   if (job.status === 'scanning' || job.status === 'comparing') return [h('span', {}, 'Waiting')];
   if (job.status === 'confirming') {
+    if (job.clash === 'pending') return [d.clash > 0 || d.others > 0 ? h('span', { class: 'warnc' }, 'May hold another card') : h('span', {}, 'No other card here')];
     return [d.toRemove > 0
       ? h('span', { class: 'warnc' }, plural(d.toRemove, 'file') + ' to clean up · ' + fmtBytes(d.toRemoveBytes))
       : h('span', {}, 'Nothing to clean up')];
@@ -1021,39 +1022,55 @@ function renderConfirm(job) {
 }
 
 // Another card with the same name: its folder on a destination already has
-// files of these names and other sizes. Copy into a new folder, or replace.
+// files of these names and other content (clash), or only files that are not
+// on this card (others). Copy into a new folder, or use the same one.
 function renderClash(job) {
   if (confirmShown === 'clash:' + job.id) return;
   confirmShown = 'clash:' + job.id;
   confirmKind = 'clash';
   const total = job.dests.reduce((n, d) => n + d.clash, 0);
+  const others = job.dests.reduce((n, d) => n + (d.others || 0), 0);
   const names = job.options.sources.map(baseName).join(', ');
   const to = [...new Set(job.dests.flatMap((d) => d.clashTo).map(baseName))];
-  $('cf-title').textContent = 'This may be a different card: ' + plural(total, 'file') + ' with the same name ' + (total === 1 ? 'is' : 'are') + ' already there';
-  $('cf-sub').textContent = 'The folder ' + names + ' on the destination has files with the same names as this source but other sizes — often another card with the same name. ' +
-    (to.length ? '"Copy to ' + to.join(', ') + '" keeps the two cards apart. ' : '') + '"Replace" puts this card\'s files in their place; the old ones are moved to _G-Copy_Replaced, not deleted.';
+  const apart = to.length ? '"Copy to ' + to.join(', ') + '" keeps the two cards apart. ' : '';
+  const apartKo = to.length ? '"Copy to ' + to.join(', ') + '"는 두 카드를 따로 보관합니다. ' : '';
+  if (total > 0) {
+    $('cf-title').textContent = 'This may be a different card: ' + plural(total, 'file') + ' with the same name ' + (total === 1 ? 'is' : 'are') + ' already there';
+    $('cf-sub').textContent = 'The folder ' + names + ' on the destination has files with the same names as this source but other content — often another card with the same name. ' +
+      apart + '"Replace" puts this card\'s files in their place; the old ones are moved to _G-Copy_Replaced, not deleted.';
+  } else {
+    $('cf-title').textContent = 'This may be a different card: the folder already holds ' + plural(others, 'other file');
+    $('cf-sub').textContent = 'The folder ' + names + ' on the destination has files that are not in this source, and hardly any that are — often another card with the same name. ' +
+      apart + '"Use the Same Folder" puts this card\'s files next to them.';
+  }
   if (ko()) {
-    $('cf-title').textContent = '다른 카드일 수 있습니다: 이름이 같은 파일 ' + num(total) + '개가 이미 있습니다';
-    $('cf-sub').textContent = '대상의 ' + names + ' 폴더에 이 원본과 이름은 같지만 크기가 다른 파일이 있습니다 — 이름이 같은 다른 카드인 경우가 많습니다. ' +
-      (to.length ? '"Copy to ' + to.join(', ') + '"는 두 카드를 따로 보관합니다. ' : '') + '"Replace"는 이 카드의 파일로 바꾸고, 기존 파일은 지우지 않고 _G-Copy_Replaced로 옮깁니다.';
+    if (total > 0) {
+      $('cf-title').textContent = '다른 카드일 수 있습니다: 이름이 같은 파일 ' + num(total) + '개가 이미 있습니다';
+      $('cf-sub').textContent = '대상의 ' + names + ' 폴더에 이 원본과 이름은 같지만 내용이 다른 파일이 있습니다 — 이름이 같은 다른 카드인 경우가 많습니다. ' +
+        apartKo + '"Replace"는 이 카드의 파일로 바꾸고, 기존 파일은 지우지 않고 _G-Copy_Replaced로 옮깁니다.';
+    } else {
+      $('cf-title').textContent = '다른 카드일 수 있습니다: 폴더에 다른 파일 ' + num(others) + '개가 이미 있습니다';
+      $('cf-sub').textContent = '대상의 ' + names + ' 폴더에 이 원본에 없는 파일이 들어 있고, 원본과 같은 파일은 거의 없습니다 — 이름이 같은 다른 카드인 경우가 많습니다. ' +
+        apartKo + '"Use the Same Folder"는 같은 폴더에 함께 넣습니다.';
+    }
   }
   $('cf-dests').replaceChildren(...job.dests.map((d) => h('section', { class: 'cf-dest' },
     h('header', {}, h('strong', { title: d.path }, baseName(d.path)),
-      h('span', {}, d.clash > 0 ? plural(d.clash, 'file') + ' with the same name, another size' : 'no clash')),
-    d.clash > 0
+      h('span', {}, [d.clash > 0 && plural(d.clash, 'file') + ' with the same name, other content', d.others > 0 && plural(d.others, 'file') + ' not in this source'].filter(Boolean).join(' · ') || 'no clash')),
+    d.clash > 0 || d.others > 0
       ? h('ul', {}, ...d.folders.map((f, i) => h('li', {}, f + (d.clashTo.length ? '  →  ' + (d.clashTo[i] || d.clashTo[0]) : ''))))
-      : h('p', { class: 'none' }, 'Nothing here has the same name.'),
+      : h('p', { class: 'none' }, 'No other card is in the way here.'),
   )));
   $('cf-keep').hidden = !to.length;
   $('cf-keep').textContent = 'Copy to ' + (to.length === 1 ? to[0] : 'New Folders');
-  $('cf-move').textContent = 'Replace (Old Files Kept)';
+  $('cf-move').textContent = total > 0 ? 'Replace (Old Files Kept)' : 'Use the Same Folder';
   // The safe answer is the bright one: nothing of the other card is touched.
   if (to.length) { $('cf-keep').classList.replace('ghost', 'primary'); $('cf-move').classList.replace('primary', 'ghost'); }
   for (const b of ['cf-move', 'cf-keep', 'cf-cancel']) $(b).disabled = false;
   document.title = 'Check needed — G-Copy';
   if (native) {
     native.setProgress(-1, true);
-    native.notify('G-Copy — Your decision is needed', names + ': ' + plural(total, 'file') + ' with the same name but another size are already on the destination. This may be a different card.');
+    native.notify('G-Copy — Your decision is needed', names + ': the folder on the destination seems to hold another card with the same name.');
   }
 }
 
@@ -1145,7 +1162,7 @@ function renderBanner(job) {
       : copying ? pct + ' · ' + fmtLeft(job) : 'preparing';
     text = jobKind(job) + (job.status === 'confirming' ? ' ' : ' in progress · ') + (job.status === 'confirming' ? '· ' : '') + jobName(job) + ' · ' + where;
     if (job.status === 'confirming') tone = 'warn';
-    if (job.status === 'confirming' && announceSched !== 'ask:' + job.id && native) native.notify('G-Copy — Your decision is needed', jobName(job) + (job.clash === 'pending' ? ': files with the same name but another size are already on the destination — this may be a different card.' : ': choose whether to clean up files that are no longer in the source.'));
+    if (job.status === 'confirming' && announceSched !== 'ask:' + job.id && native) native.notify('G-Copy — Your decision is needed', jobName(job) + (job.clash === 'pending' ? ': the folder on the destination seems to hold another card with the same name.' : ': choose whether to clean up files that are no longer in the source.'));
     announceSched = job.status === 'confirming' ? 'ask:' + job.id : job.id;
     if (native) native.setProgress(copying ? job.workDone / job.workTotal : 2, true, !!job.paused);
   } else {
@@ -1366,7 +1383,7 @@ function queueScanLines(it) {
   const files = p.sources.reduce((n, s) => n + s.files, 0), bytes = p.sources.reduce((n, s) => n + s.bytes, 0);
   const cFiles = p.sources.reduce((n, s) => n + s.copyFiles, 0), cBytes = p.sources.reduce((n, s) => n + s.copyBytes, 0);
   const out = [h('span', { class: 'q-scan' }, plural(files, 'file') + ' · ' + fmtBytes(bytes) + ' — ' + (cFiles ? plural(cFiles, 'file') + ' · ' + fmtBytes(cBytes) + ' to copy' : 'nothing new to copy') + (sc.state === 'scanning' ? ' (checking again…)' : ''))];
-  for (const pd of p.dests || []) if (pd.clash > 0) out.push(h('span', { class: 'q-room' }, h('span', { class: 'short' }, icon('alert'), baseName(pd.path) + ': ' + plural(pd.clash, 'file') + ' with the same name but another size are already there — maybe another card. It asks before replacing them.')));
+  for (const pd of p.dests || []) if (pd.clash > 0 || pd.others > 0) out.push(h('span', { class: 'q-room' }, h('span', { class: 'short' }, icon('alert'), baseName(pd.path) + ': the folder seems to hold another card with the same name. It asks before copying.')));
   const fits = [];
   for (const r of sc.room || []) {
     const name = baseName(r.path);

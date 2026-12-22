@@ -37,8 +37,10 @@ type destRun struct {
 	unverified []*unvList     // per source: copies made without verification (see unverified.go)
 	pending    atomic.Int64   // how many such copies are on this destination, still unchecked
 	baseMu     sync.Mutex     // guards bases and clashTo while askClash changes them (Snapshot reads them)
-	clash      []atomic.Int64 // per source: files there with this name but another size
-	same       []atomic.Int64 // per source: files there with this name, size and date
+	clash      []atomic.Int64 // per source: files there with this name but other content
+	same       []atomic.Int64 // per source: files there that match
+	others     []atomic.Int64 // per source: files there that this source does not have, if hardly any match
+	blocked    [][]FileError  // per source: files that cannot be written; reported by tally
 	clashTo    []string       // per source: the new folder askClash would use instead
 	healed     atomic.Int64   // of those, how many differed and were copied again
 	recopied   atomic.Int64   // verified copies that no longer matched when re-checked, and were copied again
@@ -601,7 +603,9 @@ func (j *Job) Snapshot() State {
 		clashTo := append([]string{}, dr.clashTo...)
 		dr.baseMu.Unlock()
 		for i := range dr.clash {
-			ds.Clash += dr.suspect(i)
+			c, o := dr.suspect(i)
+			ds.Clash += c
+			ds.Others += o
 		}
 		ds.ClashTo = []string{}
 		for _, c := range clashTo {

@@ -223,6 +223,8 @@ func (j *Job) prepare() error {
 		// made once, here: the screen reads them while the run goes on
 		dr.clash = make([]atomic.Int64, len(dr.bases))
 		dr.same = make([]atomic.Int64, len(dr.bases))
+		dr.others = make([]atomic.Int64, len(dr.bases))
+		dr.blocked = make([][]FileError, len(dr.bases))
 		dr.clashTo = make([]string, len(dr.bases))
 		destInfos = append(destInfos, fi)
 		j.dests = append(j.dests, dr)
@@ -300,9 +302,6 @@ func (j *Job) scan() error {
 	return nil
 }
 
-// compare decides, for every file and destination, whether it must be
-// copied. This is what makes repeated runs fast: files that are already
-// there with the same size and date are not copied again.
 // compare decides, for every file and destination, what this run does,
 // then adds it up (compareFiles, then tally). A run stops in between to ask
 // about another card with the same name (askClash).
@@ -345,52 +344,84 @@ func (j *Job) compareFiles() error {
 	j.verifySlots = newSlots(workers * (1 + len(j.lanes)))
 
 	for d, dr := range j.dests {
-		baseExists := make([]bool, len(dr.bases))
 		dr.unverified = make([]*unvList, len(dr.bases))
-		lists := map[string]*unvList{} // without subfolders, sources share one folder and one list
-		for s, b := range dr.bases {
-			_, err := os.Stat(b)
-			baseExists[s] = err == nil
-			if lists[b] == nil {
-				lists[b] = loadUnverified(b)
-				dr.pending.Add(int64(len(lists[b].items)))
-			}
-			dr.unverified[s] = lists[b]
-		}
-		var next atomic.Int64
-		var wg sync.WaitGroup
-		for w := 0; w < statWorkers; w++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for {
-					i := int(next.Add(1) - 1)
-					if i >= len(j.files) || j.ctx.Err() != nil {
-						return
-					}
-					f := &j.files[i]
-					if !baseExists[f.src] {
-						j.acts[i*nd+d] = actCopy
-						continue
-					}
-					a := j.decide(dr, f)
-					j.acts[i*nd+d] = a
-					switch a {
-					case actReplace:
-						dr.clash[f.src].Add(1)
-					case actNone, actPending, actReverify:
-						dr.same[f.src].Add(1)
-					}
-				}
-			}()
-		}
-		wg.Wait()
-		if err := j.ctx.Err(); err != nil {
+		if err := j.compareDest(d, -1); err != nil {
 			return err
 		}
-		j.blockCollisions(d)
+		j.blockCollisions(d, true)
 	}
-	return nil
+	return j.findOwnFolders()
+}
+
+// compareDest compares the files of source only (-1: of every source) with
+// destination d, as its bases are now. It can be called again after a base
+// has changed.
+func (j *Job) compareDest(d, only int) error {
+	nd := len(j.dests)
+	dr := j.dests[d]
+	baseExists := make([]bool, len(dr.bases))
+	lists := map[string]*unvList{} // without subfolders, sources share one folder and one list
+	for s, b := range dr.bases {
+		if only >= 0 && s != only {
+			continue
+		}
+		_, err := os.Stat(b)
+		baseExists[s] = err == nil
+		if old := dr.unverified[s]; old != nil { // compared before, in another folder
+			dr.pending.Add(-int64(len(old.items)))
+		}
+		if lists[b] == nil {
+			lists[b] = loadUnverified(b)
+			dr.pending.Add(int64(len(lists[b].items)))
+		}
+		dr.unverified[s] = lists[b]
+		dr.clash[s].Store(0)
+		dr.same[s].Store(0)
+		dr.others[s].Store(0)
+		dr.blocked[s] = nil
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	var blockedMu sync.Mutex
+	for w := 0; w < statWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= len(j.files) || j.ctx.Err() != nil {
+					return
+				}
+				f := &j.files[i]
+				if only >= 0 && f.src != only {
+					continue
+				}
+				if !baseExists[f.src] {
+					j.acts[i*nd+d] = actCopy
+					continue
+				}
+				a, why := j.decide(dr, f)
+				j.acts[i*nd+d] = a
+				switch a {
+				case actReplace:
+					dr.clash[f.src].Add(1)
+				case actNone, actPending, actReverify:
+					dr.same[f.src].Add(1)
+				case actBlocked:
+					blockedMu.Lock()
+					dr.blocked[f.src] = append(dr.blocked[f.src], FileError{Path: j.showSrc(f.src, f.rel), Dest: dr.shown, Message: why})
+					blockedMu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	for s := range dr.bases {
+		if baseExists[s] {
+			j.weighFolder(d, s)
+		}
+	}
+	return j.ctx.Err()
 }
 
 // tally adds up what compareFiles decided: the work, what each source
@@ -398,6 +429,13 @@ func (j *Job) compareFiles() error {
 // its free space.
 func (j *Job) tally() error {
 	nd := len(j.dests)
+	for _, dr := range j.dests { // reported only now: the folder may have changed since
+		for _, list := range dr.blocked {
+			for _, e := range list {
+				j.addError(e.Path, e.Dest, e.Message)
+			}
+		}
+	}
 	stats := make([]SourceState, len(j.srcRoots))
 	for s := range stats {
 		stats[s].Path = j.opts.Sources[s]
@@ -458,18 +496,17 @@ func (j *Job) tally() error {
 	}
 }
 
-func (j *Job) decide(dr *destRun, f *srcFile) action {
+// decide says what this run does with one file there, and why if it cannot.
+func (j *Job) decide(dr *destRun, f *srcFile) (action, string) {
 	target := filepath.Join(dr.bases[f.src], f.rel)
 	fi, err := os.Lstat(target)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return actCopy
+		return actCopy, ""
 	case err != nil:
-		j.addError(j.showSrc(f.src, f.rel), dr.shown, "Cannot check the destination: "+osMsg(err))
-		return actBlocked
+		return actBlocked, "Cannot check the destination: " + osMsg(err)
 	case !fi.Mode().IsRegular():
-		j.addError(j.showSrc(f.src, f.rel), dr.shown, "Not copied: the destination has a folder or link with this name")
-		return actBlocked
+		return actBlocked, "Not copied: the destination has a folder or link with this name"
 	}
 	diff := fi.ModTime().Sub(f.modTime)
 	if diff < 0 {
@@ -477,20 +514,20 @@ func (j *Job) decide(dr *destRun, f *srcFile) action {
 	}
 	switch {
 	case fi.Size() != f.size:
-		return actReplace
+		return actReplace, ""
 	case diff <= mtimeTolerance:
 		if !j.opts.NoVerify && dr.unverified[f.src].has(filepath.ToSlash(f.rel), f.size, f.modTime) {
-			return actPending // never verified: do it now, and replace it if it differs
+			return actPending, "" // never verified: do it now, and replace it if it differs
 		}
 		if j.opts.Reverify {
-			return actReverify
+			return actReverify, ""
 		}
-		return actNone
+		return actNone, ""
 	default:
 		// Same size, other date: often the same file whose date was not
 		// kept (some NAS and exFAT volumes, a copy made by another tool).
 		// Compare the content before copying it all again.
-		return actCheck
+		return actCheck, ""
 	}
 }
 

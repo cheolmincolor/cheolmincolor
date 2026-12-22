@@ -62,8 +62,8 @@ func probeFolding(dir string) nameFolding {
 }
 
 // blockCollisions marks files that would land on the same name on
-// destination d as not copyable there, and says why.
-func (j *Job) blockCollisions(d int) {
+// destination d as not copyable there and, with report, says why.
+func (j *Job) blockCollisions(d int, report bool) {
 	dr := j.dests[d]
 	if !dr.folds.any() {
 		return
@@ -104,6 +104,9 @@ func (j *Job) blockCollisions(d int) {
 				}
 			}
 			j.acts[i*nd+d] = actBlocked
+			if !report {
+				continue
+			}
 			j.addError(j.showSrc(j.files[i].src, j.files[i].rel), dr.shown, fmt.Sprintf(
 				"Not copied: the source also has %s, a name that differs only in %s. This destination treats them as the same name and cannot keep both — rename one of them.",
 				strings.Join(names, ", "), what))

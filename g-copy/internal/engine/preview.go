@@ -22,7 +22,8 @@ type PreviewDest struct {
 	Path   string `json:"path"`
 	Need   int64  `json:"need"`   // bytes this backup would write there
 	Volume string `json:"volume"` // which disk it is on (destinations on one disk share its free space)
-	Clash  int64  `json:"clash"`  // files there with the same name and another size (maybe another card)
+	Clash  int64  `json:"clash"`  // files there with the same name and other content (maybe another card)
+	Others int64  `json:"others"` // files there that are not in the source, when hardly any are (maybe another card)
 }
 
 // PreviewBackup reads the sources and compares them with the destinations.
@@ -51,7 +52,9 @@ func PreviewBackup(ctx context.Context, opts Options) (Preview, error) {
 	for _, dr := range j.dests {
 		pd := PreviewDest{Path: dr.shown, Need: dr.need, Volume: VolumeKey(dr.path)}
 		for i := range dr.clash {
-			pd.Clash += dr.suspect(i)
+			c, o := dr.suspect(i)
+			pd.Clash += c
+			pd.Others += o
 		}
 		p.Dests = append(p.Dests, pd)
 	}

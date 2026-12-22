@@ -6,7 +6,7 @@ import "time"
 
 const (
 	// Version is written into reports.
-	Version = "0.8.11"
+	Version = "0.8.12"
 
 	chunkSize       = 4 << 20  // read/write unit
 	bigFileSize     = 16 << 20 // files this size or larger are copied one at a time
@@ -116,7 +116,8 @@ type DestState struct {
 	WorkDone      int64    `json:"workDone"`
 	Reports       []string `json:"reports"`
 	Folders       []string `json:"folders"`
-	Clash         int64    `json:"clash"`   // files there with the same name and another size (maybe another card)
+	Clash         int64    `json:"clash"`   // files there with the same name and other content (maybe another card)
+	Others        int64    `json:"others"`  // files there that are not in the source, when hardly any are (maybe another card)
 	ClashTo       []string `json:"clashTo"` // the new folders a "Copy to a New Folder" answer would use
 }
 
