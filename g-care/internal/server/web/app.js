@@ -383,9 +383,9 @@ const STRINGS = {
 
     'trash.title': 'Empty the Trash?',
     'trash.all': 'Everything in the Trash is deleted.',
-    'trash.inTrash': '{bytes} in the Trash',
+    'trash.inTrash': '{bytes} in this Mac’s Trash',
     'trash.empty': 'The Trash is empty.',
-    'trash.note': 'Everything in the Trash is deleted for good. This cannot be undone.',
+    'trash.note': 'This also empties the Trash of every connected disk, such as external drives. Everything in them is deleted for good. This cannot be undone.',
     'trash.go': 'Empty Trash',
     'trash.emptied': 'Emptied the Trash, {bytes} freed',
 
@@ -829,9 +829,9 @@ const STRINGS = {
 
     'trash.title': '휴지통을 비우시겠습니까?',
     'trash.all': '휴지통의 모든 항목이 삭제됩니다.',
-    'trash.inTrash': '휴지통에 {bytes}',
+    'trash.inTrash': '이 Mac의 휴지통에 {bytes}',
     'trash.empty': '휴지통이 비어 있습니다.',
-    'trash.note': '휴지통의 모든 항목이 영구 삭제됩니다. 되돌릴 수 없습니다.',
+    'trash.note': '외장 디스크 등 연결된 모든 디스크의 휴지통도 함께 비웁니다. 모든 항목이 영구 삭제되며 되돌릴 수 없습니다.',
     'trash.go': '휴지통 비우기',
     'trash.emptied': '휴지통을 비워 {bytes} 확보',
 
