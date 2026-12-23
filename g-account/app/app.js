@@ -15,7 +15,11 @@ function man(n) { // 축 눈금용: 만원 단위
 function num(v) { return typeof v === 'number' ? v : 0; }
 function isIso(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ''); }
 function sum(list, f) { return list.reduce(function (a, j) { return a + f(j); }, 0); }
-function digits(s) { var t = String(s == null ? '' : s).replace(/[^\d]/g, ''); return t === '' ? '' : Number(t); }
+/** 입력칸의 금액을 원 단위 정수로. 소수점 아래는 버리고(자릿수로 붙이지 않습니다) 맨 앞의 마이너스는 지킵니다. */
+function digits(s) {
+  var raw = String(s == null ? '' : s).trim(), t = raw.replace(/\..*$/, '').replace(/[^\d]/g, '');
+  return t === '' ? '' : (/^-/.test(raw) ? -Number(t) : Number(t));
+}
 function daysSince(date) { return isIso(date) ? Math.round((Date.parse(S.today) - Date.parse(date)) / 86400000) : null; }
 function expectOf(j) { return { date: j.date, client: j.client, title: j.title, amount: j.amount }; }
 function people(j) { return [j.director && '감독 ' + j.director, j.pd && 'PD ' + j.pd].filter(Boolean).join(' · '); }
@@ -861,7 +865,11 @@ function showForm(j) {
       return;
     }
     var patch = {}, changed = false;
+    // 손대지 않은 금액 칸은 보내지 않습니다. 화면에는 반올림해 보여서, 다시 읽으면 시트의 음수·소수 값이 바뀔 수 있습니다.
+    var untouched = function (id) { var i = $('#' + id, el); return i.value === i.defaultValue; };
+    var kept = { amount: untouched('fAmount') && !(service && j.type !== '서비스'), paidAmount: untouched('fPaidAmount'), incentive: untouched('fIncentive') };
     Object.keys(now).forEach(function (k) {
+      if (kept[k]) return;
       // 화면에서 고칠 수 없는 원래 값(글자로 적힌 날짜·금액)은 건드리지 않습니다.
       var before = j[k];
       if ((k === 'date' || k === 'paidDate') && !isIso(before) && now[k] === '') return;
@@ -1231,7 +1239,11 @@ function showQuote(j, from) {
 // ---------- 이벤트 ----------
 document.addEventListener('input', function (e) {
   var t = e.target;
-  if (t.classList && t.classList.contains('money')) { var n = digits(t.value); t.value = n === '' ? '' : won(n); }
+  if (t.classList && t.classList.contains('money')) {
+    // 새 금액에는 마이너스를 받지 않습니다. 시트에 원래 음수였던 칸만 부호를 남겨, 고칠 때 양수로 뒤집히지 않게 합니다.
+    var n = digits(/^-/.test(t.defaultValue) ? t.value : t.value.replace(/-/g, ''));
+    t.value = n === '' ? '' : won(n);
+  }
   if (t.id === 'q') { S.q = t.value; $('#ledgerList').innerHTML = ledgerList(); }
 });
 app.addEventListener('click', function (e) {
