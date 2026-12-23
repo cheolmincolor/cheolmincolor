@@ -7,6 +7,8 @@
  * 행 번호(row)는 시트에 보이는 번호(1부터)입니다.
  */
 
+const Quote = require('../app/quote'); // 금액 계산·비교 규칙은 화면과 같은 것을 씁니다
+
 const SHEET_TITLE = '장부';
 const INPUT_COLS = 16; // A~P
 const FIELDS = ['date', 'client', 'director', 'pd', 'title', 'amount', 'type', 'quote',
@@ -472,7 +474,133 @@ function mailRequests(sheetId, values, client, email) {
   return reqs;
 }
 
+// ---------- 견적 이력 (시트 「견적 이력」 탭) ----------
+// 견적서를 내보낼 때마다 한 줄씩 아래에 붙입니다. 있던 줄은 고치지 않습니다(작업의 거래처·내용·납품일이 앱에서 바뀔 때 그 세 칸만 따라 고침).
+// 장부와는 거래처 + 내용 + 납품일로 이어집니다. 「자료」 칸(숨긴 열)에는 견적서를 그대로 다시 그릴 내용이 들어 있습니다.
+const QUOTE_SHEET_TITLE = '견적 이력';
+const QUOTE_HEAD = ['보낸 날', '거래처', '내용', '차수', '공급가', '부가세', '합계', '변동', '방법', '받는 사람', '메모', '견적번호', '납품일', '자료'];
+const QUOTE_RANGE = 'A1:N';
+const QUOTE_WIDTHS = [90, 170, 220, 50, 100, 90, 110, 100, 60, 180, 200, 130, 90, 60];
+const QUOTE_HOW = { pdf: 'PDF', mail: '메일', print: '인쇄' };
+const QUOTE_TEXT = ['date', 'no', 'to', 'title', 'due', 'place', 'valid', 'pay', 'note'];
+const QUOTE_DATA_MAX = 49000;
+
+const text = (v) => String(v == null ? '' : v).trim();
+const dateText = (v) => (typeof v === 'number' ? serialToIso(v) : text(v));
+const sameJob = (e, j) => e.client === text(j.client) && e.title === text(j.title);
+
+/** 탭의 값을 이력 목록으로. 사람이 손으로 적은 줄(자료·차수·공급가가 빈 줄)도 읽습니다. */
+function parseQuotes(values) {
+  const out = [];
+  const last = new Map();
+  (values || []).forEach((r, i) => {
+    if (i === 0) return;
+    const num = (k) => (typeof r[k] === 'number' ? r[k] : text(r[k]) === '' ? null : Number(text(r[k]).replace(/[,원\s]/g, '')));
+    const client = text(r[1]), title = text(r[2]), jobDate = dateText(r[12]);
+    let supply = num(4), vat = num(5), total = num(6);
+    if (!Number.isFinite(total) && Number.isFinite(supply)) total = supply + (Number.isFinite(vat) ? vat : Math.floor(supply / 10));
+    if (!client || !title || total === null || !Number.isFinite(total)) return;
+    if (supply === null || !Number.isFinite(supply)) supply = Math.round(total / 1.1);
+    vat = total - supply;
+    const key = JSON.stringify([client, title, jobDate]);
+    let rev = num(3);
+    if (!Number.isInteger(rev) || rev < 1) rev = (last.get(key) || 0) + 1;
+    last.set(key, Math.max(rev, last.get(key) || 0));
+    let q = null, biz = null;
+    try {
+      const d = JSON.parse(text(r[13]));
+      if (d && d.q && Array.isArray(d.q.items)) { q = cleanQuoteDoc(d.q); biz = d.biz || null; }
+    } catch { /* 손으로 적은 줄 */ }
+    out.push({ row: i + 1, date: dateText(r[0]), client, title, rev, supply, vat, total, how: text(r[8]), to: text(r[9]), memo: text(r[10]), no: text(r[11]), jobDate, q, biz });
+  });
+  return out.sort((a, b) => a.rev - b.rev || a.row - b.row);
+}
+
+/** 이력 한 줄이 이어지는 작업들. 납품일을 비워 둔 줄은 거래처·내용이 같은 작업이 하나뿐일 때만 잇습니다. */
+function quoteJobs(entry, jobs) {
+  const same = jobs.filter((j) => sameJob(entry, j));
+  if (entry.jobDate) return same.filter((j) => text(j.date) === entry.jobDate);
+  return same.length === 1 ? same : [];
+}
+
+function cleanQuoteDoc(q) {
+  const o = {};
+  for (const k of QUOTE_TEXT) o[k] = String((q && q[k]) || '').slice(0, 2000);
+  o.items = ((q && Array.isArray(q.items) && q.items) || []).slice(0, 100).map((it) => ({
+    name: text(it && it.name).slice(0, 500), spec: text(it && it.spec).slice(0, 200), qty: Number(it && it.qty) || 0, price: Number(it && it.price) || 0,
+  }));
+  return o;
+}
+
+/**
+ * 이력에 붙일 한 줄을 만듭니다. 내용이 마지막 차수와 같으면 차수를 올리지 않습니다(다시 보냄).
+ * @param {object} o  { job: {date,client,title}, q, supply, vat, how, to, memo }
+ * @param {object[]} before  같은 작업의 이력(차수 순)
+ */
+function newQuote(o, before, biz) {
+  const job = (o && o.job) || {};
+  const client = text(job.client), title = text(job.title);
+  if (!client || !title) throw new UserError('견적 이력을 남기려면 장부에 거래처와 내용이 있어야 합니다.');
+  if (!QUOTE_HOW[o.how]) throw new UserError('견적서를 내보낸 방법을 알 수 없습니다.');
+  const q = cleanQuoteDoc(o.q);
+  if (!isIsoDate(q.date)) throw new UserError('견적일을 입력해 주세요.');
+  if (!Number.isFinite(o.supply) || !Number.isFinite(o.vat)) throw new UserError('견적 금액을 알 수 없습니다.');
+  const prev = before[before.length - 1];
+  const total = o.supply + o.vat;
+  const resent = !!prev && prev.total === total && Quote.same(prev.q, q);
+  const keep = {};
+  for (const [k] of BIZ_FIELDS) if (k !== 'stamp' && k !== 'quoteNote') keep[k] = (biz && biz[k]) || '';
+  const data = JSON.stringify({ v: 1, q, biz: keep });
+  if (data.length > QUOTE_DATA_MAX) throw new UserError('견적서 내용이 너무 길어 이력에 남기지 못했습니다.');
+  return {
+    client, title, jobDate: text(job.date), rev: prev ? prev.rev + (resent ? 0 : 1) : 1, resent,
+    supply: o.supply, vat: o.vat, total, diff: prev && !resent ? total - prev.total : null,
+    how: QUOTE_HOW[o.how], to: text(o.to), memo: text(o.memo).slice(0, 500), no: q.no, data,
+  };
+}
+
+const dateCell = (iso) => (isIsoDate(iso)
+  ? { userEnteredValue: { numberValue: isoToSerial(iso) }, userEnteredFormat: { numberFormat: DATE_FORMAT } }
+  : { userEnteredValue: { stringValue: iso } });
+
+/** 이력 한 줄을 탭의 맨 아래에 붙입니다. 탭이 비어 있으면 머리줄부터 씁니다. sent = 보낸 날(오늘). */
+function quoteRequests(sheetId, values, e, sent) {
+  const s = (v) => ({ userEnteredValue: { stringValue: v } });
+  const n = (v) => (v === null ? {} : { userEnteredValue: { numberValue: v }, userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0' } } });
+  const reqs = [];
+  if (!(values || []).length) {
+    reqs.push({ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows: [{ values: QUOTE_HEAD.map((h) => ({ ...s(h), userEnteredFormat: { textFormat: { bold: true } } })) }], fields: 'userEnteredValue,userEnteredFormat.textFormat' } });
+    QUOTE_WIDTHS.forEach((w, i) => reqs.push({
+      updateDimensionProperties: {
+        range: { sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: i + 1 },
+        properties: { pixelSize: w, ...(i === QUOTE_HEAD.length - 1 ? { hiddenByUser: true } : {}) },
+        fields: i === QUOTE_HEAD.length - 1 ? 'pixelSize,hiddenByUser' : 'pixelSize',
+      },
+    }));
+  }
+  reqs.push({
+    appendCells: {
+      sheetId,
+      rows: [{ values: [dateCell(sent), s(e.client), s(e.title), n(e.rev), n(e.supply), n(e.vat), n(e.total), n(e.diff), s(e.how), s(e.to), s(e.memo), s(e.no), dateCell(e.jobDate), s(e.data)] }],
+      fields: 'userEnteredValue,userEnteredFormat.numberFormat',
+    },
+  });
+  return reqs;
+}
+
+/** 작업의 거래처·내용·납품일이 바뀌면 이어진 이력도 따라가게 그 세 칸을 고칩니다. */
+function moveQuoteRequests(sheetId, entries, job) {
+  const s = (v) => ({ userEnteredValue: { stringValue: v } });
+  const reqs = [];
+  for (const e of entries) {
+    reqs.push({ updateCells: { start: { sheetId, rowIndex: e.row - 1, columnIndex: 1 }, rows: [{ values: [s(text(job.client)), s(text(job.title))] }], fields: 'userEnteredValue' } });
+    reqs.push({ updateCells: { start: { sheetId, rowIndex: e.row - 1, columnIndex: 12 }, rows: [{ values: [dateCell(text(job.date))] }], fields: 'userEnteredValue,userEnteredFormat.numberFormat' } });
+  }
+  return reqs;
+}
+
 module.exports = {
+  QUOTE_SHEET_TITLE, QUOTE_HEAD, QUOTE_RANGE, parseQuotes, quoteJobs, newQuote, quoteRequests, moveQuoteRequests,
   MAIL_SHEET_TITLE, MAIL_RANGE, parseMails, mailRequests,
   BIZ_SHEET_TITLE, BIZ_FIELDS, STAMP_MAX, emptyBiz, parseBiz, formatRegNo, cleanBiz, bizRequests,
   VAT_SHEET_TITLE, VAT_BASIS_CELL, VAT_INCLUDED, VAT_EXCLUDED, vatOf, vatQuarters,

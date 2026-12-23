@@ -60,8 +60,8 @@ class SheetsClient {
     throw new UserError(`구글 시트 오류 (${res.status}): ${msg}`);
   }
 
-  /** 스프레드시트 제목, 「장부」 시트의 ID·크기·행 묶음, 「부가세」·「사업자정보」 탭 ID(없으면 null). */
-  async meta(title, vatTitle = '부가세', bizTitle = '사업자정보', mailTitle = '거래처 이메일') {
+  /** 스프레드시트 제목, 「장부」 시트의 ID·크기·행 묶음, 「부가세」·「사업자정보」·「거래처 이메일」·「견적 이력」 탭 ID(없으면 null). */
+  async meta(title, vatTitle = '부가세', bizTitle = '사업자정보', mailTitle = '거래처 이메일', quoteTitle = '견적 이력') {
     const fields = 'properties.title,sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),rowGroups)';
     const d = await this.request('GET', '?fields=' + encodeURIComponent(fields));
     const sheets = d.sheets || [];
@@ -70,6 +70,7 @@ class SheetsClient {
     const vat = sheets.find((s) => s.properties.title === vatTitle);
     const biz = sheets.find((s) => s.properties.title === bizTitle);
     const mail = sheets.find((s) => s.properties.title === mailTitle);
+    const quote = sheets.find((s) => s.properties.title === quoteTitle);
     const p = sheet.properties;
     return {
       title: d.properties.title,
@@ -80,6 +81,7 @@ class SheetsClient {
       vatSheetId: vat ? vat.properties.sheetId : null,
       bizSheetId: biz ? biz.properties.sheetId : null,
       mailSheetId: mail ? mail.properties.sheetId : null,
+      quoteSheetId: quote ? quote.properties.sheetId : null,
     };
   }
 

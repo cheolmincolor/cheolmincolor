@@ -27,6 +27,10 @@ function vatOf(amount) {
   var v = Math.floor(amount / 10);
   return { supply: amount, vat: v, total: amount + v };
 }
+/** 이 작업의 견적 이력(차수 순) */
+function quotesOf(j) { return (S.quotes || []).filter(function (e) { return e.jobRows.indexOf(j.row) >= 0; }); }
+/** 장부와 이어지지 않는 이력 */
+function lostQuotes() { return (S.quotes || []).filter(function (e) { return !e.jobRows.length; }); }
 function checksOf(j) { return S.checks.filter(function (c) { return c.row === j.row; }); }
 
 // ---------- 서버 호출 ----------
@@ -52,6 +56,7 @@ function setData(d) {
   S.vat = d.vat || { basis: '부가세 별도', hasSheet: false };
   S.biz = d.biz || { hasSheet: false };
   S.mails = d.mails || {};
+  S.quotes = d.quotes || [];
   S.checks = d.checks || []; S.hiddenChecks = d.hiddenChecks || 0; S.years = d.years || null;
   document.body.classList.remove('setup');
   if (S.year === null) S.year = Number(S.today.slice(0, 4));
@@ -238,6 +243,8 @@ function showSettings() {
         ? esc([S.biz.name, S.biz.regNo, S.biz.stamp ? '직인 있음' : '직인 없음'].filter(Boolean).join(' · '))
         : '견적서의 공급자 칸에 들어갑니다. 시트 「사업자정보」 탭에 저장되어 어느 컴퓨터에서나 같습니다.') + '</p>' +
       '<div class="btns"><button class="btn" data-a="biz">' + (S.biz.name ? '사업자 정보 고치기' : '사업자 정보 입력') + '</button></div>' +
+      (lostQuotes().length ? '<h4>견적 이력</h4><p class="note">장부에서 짝을 찾지 못한 견적이 있습니다. 시트에서 거래처·내용·납품일을 직접 고쳤거나 작업을 지운 경우입니다.</p>' +
+        '<div class="btns"><button class="btn" data-a="lostQuotes">연결 안 된 견적 ' + lostQuotes().length + '건 보기</button></div>' : '') +
       '<h4>연도 묶음</h4><p class="note">마지막 연도: ' + (S.years ? S.years.last + '년' : '-') + '. 11월이 되면 다음 해 묶음을 자동으로 만들고, 다음 해 날짜로 등록할 때도 만듭니다.</p>' +
       (S.years ? '<div class="btns"><button class="btn" data-a="nextYear">' + S.years.next + '년 묶음 지금 만들기</button></div>' : '') +
       (S.hiddenChecks ? '<h4>장부 점검</h4><div class="btns"><button class="btn" data-a="resetChecks">숨긴 점검 ' + S.hiddenChecks + '건 다시 보기</button></div>' : '') +
@@ -256,6 +263,7 @@ function showSettings() {
       if (a === 'nextYear' && confirm(S.years.next + '년 연도·월 묶음(200행)을 시트의 ' + S.years.last + '년 묶음 아래에 만들까요?')) submit(el, call('createNextYear').then(setData));
       if (a === 'resetChecks') submit(el, call('resetChecks').then(setData));
       if (a === 'biz') showBiz();
+      if (a === 'lostQuotes') showQuotes(lostQuotes(), null);
       if (a === 'reset' && confirm('클라이언트 파일·로그인·시트 연결을 모두 지우고 처음부터 할까요? 시트의 내용은 바뀌지 않습니다.')) {
         submit(el, call('reset').then(function (st2) { showSetup(st2); }));
       }
@@ -713,6 +721,7 @@ function showDetail(j) {
     fact('입금액', j.paidAmount === '' ? '' : won(j.paidAmount) + '원') + fact('입금일', esc(j.paidDate)) +
     fact('인센티브', j.incentive === '' ? '' : (typeof j.incentive === 'number' ? won(j.incentive) + '원' : esc(j.incentive))) +
     fact('비고', esc(j.note)) + fact('추가정보', esc(j.extra)) + fact('귀속연도', esc(j.attrYear)) + fact('시트 행', j.row + '행') + '</dl>' +
+    quoteBox(j) +
     '<div class="btns">' +
     (j.invoice !== '완료' ? '<button class="btn" data-a="invoice">계산서 발행</button>' : '') +
     (j.unpaid > 0 ? '<button class="btn pri" data-a="pay">입금 처리</button>' : '') +
@@ -723,6 +732,11 @@ function showDetail(j) {
     if (a === 'close') requestClose();
     if (a === 'edit') showForm(j);
     if (a === 'quote') showQuote(j);
+    if (a === 'quotes') showQuotes(quotesOf(j), j);
+    if (a === 'applyQuote') {
+      var amount = ledgerAmount(quotesOf(j).pop());
+      submit(el, patchJob(j, { amount: amount }, '장부 견적금액을 ' + won(amount) + '원으로 바꿨습니다'));
+    }
     if (a === 'pay') showPay(j);
     if (a === 'invoice') submit(el, patchJob(j, { invoice: '완료' }, '계산서 발행으로 표시했습니다'));
     if (a === 'dismiss') {
@@ -947,7 +961,106 @@ function fitPreview() {
   box.style.height = Math.ceil(doc.offsetHeight * k) + 'px';
 }
 
-function showQuote(j) {
+/** 이 견적대로라면 장부 견적금액 칸에 들어갈 값(부가세 기준에 맞춤) */
+function ledgerAmount(e) { return S.vat.basis === '부가세 포함' ? e.total : e.supply; }
+
+/** 작업 상세의 견적 한 줄: 몇 차, 얼마, 처음보다 얼마. 장부 금액과 다르면 알려 줍니다. */
+function quoteBox(j) {
+  var list = quotesOf(j);
+  if (!list.length) return '';
+  var first = list[0], last = list[list.length - 1], amount = ledgerAmount(last);
+  var off = j.type !== '서비스' && j.amount !== amount;
+  return '<div class="qbox"><div class="qline1"><span class="num">견적 ' + last.rev + '차 · <b>' + won(last.total) + '원</b>' +
+    (last.rev > first.rev && last.total !== first.total ? ' <span class="qd">처음보다 ' + Quote.diffText(first.total, last.total) + '</span>' : '') +
+    '</span><button class="btn" data-a="quotes">견적 이력</button></div>' +
+    (off ? '<div class="qline1"><span class="warn-line">장부 견적금액(' + (typeof j.amount === 'number' ? won(j.amount) + '원' : '비어 있음') + ')이 마지막 견적(' + won(amount) + '원, ' + esc(S.vat.basis) + ')과 다릅니다</span><button class="btn" data-a="applyQuote">장부에 반영</button></div>' : '') +
+    '</div>';
+}
+
+/** 견적 이력 창. j 가 없으면 장부와 이어지지 않는 견적 목록입니다. */
+function showQuotes(list, j) {
+  var last = {}, rows = '';
+  list.forEach(function (e, i) {
+    var key = j ? '' : [e.client, e.title, e.jobDate].join('\n');
+    var prev = last[key], again = prev && prev.rev === e.rev;
+    last[key] = e;
+    var ch = prev && !again ? Quote.changes(prev.q, e.q) : [];
+    rows += '<tr' + (again ? ' class="again"' : '') + '><td>' + e.rev + '차</td><td>' + esc(e.date) + '</td><td class="r"><b>' + won(e.total) + '</b></td>' +
+      '<td class="r">' + (!prev ? '-' : again ? '다시 보냄' : Quote.diffText(prev.total, e.total)) + '</td><td>' + esc(e.how || '-') + '</td>' +
+      '<td class="r">' + (e.q ? '<button class="btn" data-open="' + i + '" aria-label="' + e.rev + '차 견적서 열기">열기</button>' : '') + '</td></tr>';
+    var more = (j ? [] : [e.client + ' · ' + e.title + (e.jobDate ? ' · 납품일 ' + e.jobDate : '')]).concat(ch, e.memo ? ['메모: ' + e.memo] : [], e.to ? ['받는 사람: ' + e.to] : []);
+    if (more.length) rows += '<tr class="more"><td></td><td colspan="5">' + more.map(esc).join('<br>') + '</td></tr>';
+  });
+  var el = openSheet('<h3>' + (j ? '견적 이력' : '연결 안 된 견적') + '</h3><div class="sub">' + (j ? esc(j.client) + ' · ' + esc(j.title) : '시트 「견적 이력」 탭에서 거래처·내용·납품일을 장부와 똑같이 고치면 다시 이어집니다.') + '</div>' +
+    '<table class="qlog num"><thead><tr><th>차수</th><th>보낸 날</th><th class="r">합계</th><th class="r">변동</th><th>방법</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<p class="note">금액은 부가세를 더한 합계입니다. 시트 「견적 이력」 탭에 저장됩니다.</p>' +
+    '<div class="btns">' + (j ? '<button class="btn pri" data-a="quote">새 견적서 쓰기</button><button class="btn" data-a="back">작업으로</button>' : '') + '<button class="btn" data-a="close">닫기</button></div><div class="err"></div>');
+  el.addEventListener('click', function (e) {
+    var d = e.target.dataset;
+    if (d.open) showOldQuote(list, Number(d.open), j);
+    if (d.a === 'quote') showQuote(jobAt(j.row) || j);
+    if (d.a === 'back') showDetail(jobAt(j.row) || j);
+    if (d.a === 'close') requestClose();
+  });
+}
+
+/** 지난 견적서를 보낸 그대로 보기. 여기서 저장·인쇄하는 것은 이력에 남기지 않습니다. */
+function showOldQuote(list, i, j) {
+  var e = list[i], biz = Object.assign({}, S.biz, e.biz || {}); // 공급자 칸은 보낸 때의 내용, 직인은 지금 것
+  var doc = Quote.html(e.q, biz, { supply: e.supply, vat: e.vat });
+  var el = openSheet('<h3>견적서 ' + e.rev + '차</h3><div class="sub num">' + esc([e.client, e.title, e.date + ' ' + e.how].join(' · ')) + '</div>' +
+    '<div class="qpreview qold" id="qPrev" aria-label="지난 견적서">' + doc + '</div>' +
+    '<div class="btns">' + (j ? '<button class="btn pri" data-a="reuse">이 내용으로 새 견적서</button>' : '') +
+    '<button class="btn" data-a="pdf">PDF로 저장</button><button class="btn" data-a="print">인쇄</button><button class="btn" data-a="back">이력으로</button><button class="btn" data-a="close">닫기</button></div><div class="err"></div>');
+  el.classList.add('wide');
+  fitPreview();
+  el.addEventListener('click', function (ev) {
+    var a = ev.target.dataset.a;
+    if (a === 'close') requestClose();
+    if (a === 'back') showQuotes(list, j);
+    if (a === 'reuse') showQuote(jobAt(j.row) || j, e);
+    if (a !== 'pdf' && a !== 'print') return;
+    var name = quoteFile(e.q), btns = el.querySelectorAll('.btns button');
+    var restore = paintQuote(doc, name, btns);
+    call(a === 'pdf' ? 'quote:pdf' : 'quote:print', a === 'pdf' ? [name] : []).then(function (r) {
+      restore();
+      if (r) toast(e.rev + '차 견적서를 다시 ' + (a === 'pdf' ? '저장했습니다' : '인쇄로 보냈습니다') + ' (이력에는 남기지 않음)');
+    }, function (e2) { restore(); $('.err', el).textContent = errText(e2); });
+  });
+}
+
+function quoteFile(q) { return ['견적서', q.to, q.title, q.date].filter(Boolean).join('_'); }
+/** 인쇄용 영역에 견적서를 그리고, 끝나면 부를 되돌리기 함수를 돌려줍니다. */
+function paintQuote(doc, name, btns) {
+  var printArea = $('#printArea'), appTitle = document.title;
+  Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
+  printArea.innerHTML = doc;
+  document.title = name; // PDF 문서 제목
+  return function () { printArea.innerHTML = ''; document.title = appTitle; Array.prototype.forEach.call(btns, function (b) { b.disabled = false; }); };
+}
+
+/** 이력에 남기고 장부 견적서 칸을 「완료」로. 견적서는 이미 나간 뒤라, 실패하면 다시 기록할 수 있게 알려 줍니다. */
+function logQuote(entry, msg, before) {
+  return call('addQuote', [entry]).then(function (d) {
+    closeSheet();
+    setData(d);
+    var s = d.savedQuote;
+    msg += ' · 견적 ' + s.rev + '차' + (s.resent ? ' 다시 보냄' : '');
+    if (!s.marked) { toast(msg); return; }
+    toast(msg + ' · 장부 견적서 「완료」', '되돌리기', function () { // 장부 칸만 되돌립니다(견적서는 이미 나갔으므로 이력은 남김)
+      var now = jobAt(entry.row);
+      if (now) patchJob(now, { quote: before }, '장부 견적서 칸을 되돌렸습니다').catch(function (e) { if (!failed(e).auth) toastError(errText(e)); });
+    });
+  }, function (e) {
+    closeSheet();
+    failed(e);
+    toast(msg + '. 다만 견적 이력에 남기지 못했습니다: ' + errText(e), '다시 기록', function () { logQuote(entry, msg, before); }, true);
+    clearTimeout(toastTimer); // 놓치지 않게, 누를 때까지 남겨 둡니다
+  });
+}
+
+/** from: 이 이력의 내용으로 채웁니다. 없으면 마지막 견적, 그것도 없으면 장부 금액. */
+function showQuote(j, from) {
   if (!S.biz || !S.biz.name) {
     var need = openSheet('<h3>견적서</h3><div class="sub">' + esc(j.client) + ' · ' + esc(j.title) + '</div>' +
       '<p class="confirm-note">견적서를 만들려면 사업자 정보(상호·사업자등록번호 등)를 먼저 입력해 주세요.</p>' +
@@ -959,7 +1072,11 @@ function showQuote(j) {
     return;
   }
   var ledger = typeof j.amount === 'number' && j.amount > 0 ? vatOf(j.amount) : null;
-  var lines = [{ name: j.title, spec: '', qty: 1, price: ledger ? ledger.supply : '' }];
+  var past = quotesOf(j), last = past[past.length - 1] || null;
+  if (!from) from = past.filter(function (e) { return e.q; }).pop() || null;
+  var f = from && from.q;
+  var lines = f && f.items.length ? f.items : [{ name: j.title, spec: '', qty: 1, price: ledger ? ledger.supply : '' }];
+  var firstNo = (past.filter(function (e) { return e.no; })[0] || {}).no || S.today.replace(/-/g, '') + '-' + j.row;
   var line = function (it, i) {
     return '<div class="qline" data-i="' + i + '">' +
       '<input class="qn" aria-label="품목명" placeholder="품목명" value="' + esc(it.name) + '">' +
@@ -970,19 +1087,22 @@ function showQuote(j) {
   };
   var el = openSheet('<h3>견적서</h3><div class="sub">' + esc(j.client) + ' · ' + esc(j.title) + '</div>' +
     '<div class="qwrap"><div class="qform">' +
+      (last ? '<p class="confirm-note num">마지막 견적: ' + last.rev + '차 ' + won(last.total) + '원 (' + esc(last.date) + ')' +
+        (from ? '. 아래 칸은 ' + from.rev + '차 내용으로 채웠습니다.' : '') + '</p>' : '') +
       '<div class="row"><label class="f">견적일<input type="date" id="qDate" value="' + esc(S.today) + '"></label>' +
-        '<label class="f">견적번호<input id="qNo" value="' + esc(S.today.replace(/-/g, '') + '-' + j.row) + '" autocomplete="off"></label></div>' +
-      '<label class="f">받는 곳 (귀하)<input id="qTo" value="' + esc(j.client) + '" autocomplete="off"></label>' +
-      '<label class="f">내용<input id="qTitle" value="' + esc(j.title) + '" autocomplete="off"></label>' +
+        '<label class="f">견적번호<input id="qNo" value="' + esc(firstNo) + '" autocomplete="off"></label></div>' +
+      '<label class="f">받는 곳 (귀하)<input id="qTo" value="' + esc(f ? f.to : j.client) + '" autocomplete="off"></label>' +
+      '<label class="f">내용<input id="qTitle" value="' + esc(f ? f.title : j.title) + '" autocomplete="off"></label>' +
       '<div class="qhead"><span>품목명</span><span>규격</span><span>수량</span><span>단가 (부가세 별도)</span><span></span></div>' +
       '<div id="qLines">' + lines.map(line).join('') + '</div>' +
       '<div class="btns"><button class="btn" type="button" data-a="addLine">+ 항목 추가</button></div>' +
       '<p class="note" id="qSum"></p>' +
-      '<div class="row"><label class="f">납기일자<input type="date" id="qDue" value="' + (isIso(j.date) ? j.date : '') + '"></label>' +
-        '<label class="f">납품장소<input id="qPlace" autocomplete="off"></label></div>' +
-      '<div class="row"><label class="f">유효일자<input id="qValid" autocomplete="off" placeholder="예: 견적일로부터 30일"></label>' +
-        '<label class="f">결제조건<input id="qPay" autocomplete="off" placeholder="예: 납품 후 현금"></label></div>' +
-      '<label class="f">비고 (입금 계좌는 자동으로 붙습니다)<textarea id="qNote">' + esc(S.biz.quoteNote || '') + '</textarea></label>' +
+      '<div class="row"><label class="f">납기일자<input type="date" id="qDue" value="' + (f ? esc(f.due) : isIso(j.date) ? j.date : '') + '"></label>' +
+        '<label class="f">납품장소<input id="qPlace" autocomplete="off" value="' + esc(f ? f.place : '') + '"></label></div>' +
+      '<div class="row"><label class="f">유효일자<input id="qValid" value="' + esc(f ? f.valid : '') + '" autocomplete="off" placeholder="예: 견적일로부터 30일"></label>' +
+        '<label class="f">결제조건<input id="qPay" value="' + esc(f ? f.pay : '') + '" autocomplete="off" placeholder="예: 납품 후 현금"></label></div>' +
+      '<label class="f">비고 (입금 계좌는 자동으로 붙습니다)<textarea id="qNote">' + esc(f ? f.note : S.biz.quoteNote || '') + '</textarea></label>' +
+      '<label class="f">이력 메모 (견적서에는 나오지 않습니다)<input id="qMemo" autocomplete="off" placeholder="예: 할인 요청"></label>' +
     '</div><div class="qmail" hidden>' +
       '<div class="mgrant" id="mGrant" hidden><p class="confirm-note">Gmail로 보내려면 권한이 한 번 필요합니다. 버튼을 누르면 브라우저에서 구글 로그인이 열립니다. 「Gmail로 이메일 보내기」를 허용해 주세요.</p>' +
         '<div class="btns"><button class="btn pri" type="button" data-a="grant">Gmail 권한 허용</button></div><p class="note" id="mGrantNote"></p></div>' +
@@ -1003,13 +1123,21 @@ function showQuote(j) {
     return { date: $('#qDate', el).value, no: $('#qNo', el).value.trim(), to: $('#qTo', el).value.trim(), title: $('#qTitle', el).value.trim(), items: items,
       due: $('#qDue', el).value, place: $('#qPlace', el).value.trim(), valid: $('#qValid', el).value.trim(), pay: $('#qPay', el).value.trim(), note: $('#qNote', el).value };
   };
+  var noTouched = false;
+  $('#qNo', el).addEventListener('input', function () { noTouched = true; });
   var draw = function () {
     var q = read(), t = Quote.totals(q.items, ledger);
+    var again = !!last && last.total === t.total && Quote.same(last.q, q); // 바뀐 것이 없으면 같은 차수
+    if (!noTouched && last) { // 번호: 처음 번호 뒤에 차수를 붙입니다(20261201-12 → 20261201-12-2)
+      q.no = again ? last.no || firstNo : firstNo + '-' + (last.rev + 1);
+      $('#qNo', el).value = q.no;
+    }
     $('#qPrev', el).innerHTML = Quote.html(q, S.biz, ledger);
     fitPreview();
     var diff = ledger && t.supply !== ledger.supply;
     $('#qSum', el).innerHTML = '공급가 ' + won(t.supply) + '원 · 부가세 ' + won(t.vat) + '원 · 합계 <b>' + won(t.total) + '원</b>' +
-      (diff ? '<br><span class="warn-line">장부 견적금액의 공급가(' + won(ledger.supply) + '원)와 다릅니다. 장부는 바뀌지 않습니다.</span>' : '');
+      (diff ? '<br><span class="warn-line">장부 견적금액의 공급가(' + won(ledger.supply) + '원)와 다릅니다. 장부는 바뀌지 않습니다.</span>' : '') +
+      (!last ? '' : '<br><span class="qd">' + (again ? last.rev + '차와 같은 내용입니다. 「다시 보냄」으로 남습니다.' : (last.rev + 1) + '차가 됩니다. ' + last.rev + '차보다 ' + (t.total === last.total ? '금액 변동 없음' : Quote.diffText(last.total, t.total))) + '</span>');
     return q;
   };
   draw();
@@ -1020,16 +1148,11 @@ function showQuote(j) {
     var q = draw(), err = $('.err', el);
     var bad = !q.to ? '받는 곳을 입력해 주세요.' : !q.items.some(function (it) { return it.name; }) ? '품목을 하나 이상 입력해 주세요.' : !isIso(q.date) ? '견적일을 입력해 주세요.' : '';
     if (bad) { if (kind === 'mail') mailMode(false); err.textContent = bad; return; } // 견적서 칸이 보이게
-    var name = ['견적서', q.to, q.title, q.date].filter(Boolean).join('_');
+    var name = quoteFile(q), t = Quote.totals(q.items, ledger), memo = $('#qMemo', el).value.trim();
     var mail = kind === 'mail' ? { client: j.client, to: $('#mTo', el).value, cc: $('#mCc', el).value, subject: $('#mSubj', el).value, body: $('#mBody', el).value, fileName: name } : null;
     if (mail && !mail.to.trim()) { err.textContent = '받는 사람 메일 주소를 입력해 주세요.'; $('#mTo', el).focus(); return; }
     var btns = el.querySelectorAll('.foot button, .btns button');
-    Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
-    var printArea = $('#printArea');
-    printArea.innerHTML = Quote.html(q, S.biz, ledger);
-    var appTitle = document.title;
-    document.title = name; // PDF 문서 제목
-    var restore = function () { printArea.innerHTML = ''; document.title = appTitle; Array.prototype.forEach.call(btns, function (b) { b.disabled = false; }); };
+    var restore = paintQuote(Quote.html(q, S.biz, ledger), name, btns);
     var send = $('[data-a=send]', el);
     if (mail) send.textContent = '보내는 중…';
     call(kind === 'pdf' ? 'quote:pdf' : kind === 'mail' ? 'quote:mail' : 'quote:print', kind === 'pdf' ? [name] : mail ? [mail] : []).then(function (r) {
@@ -1038,13 +1161,10 @@ function showQuote(j) {
       if (!r) return; // 취소
       var msg = kind === 'pdf' ? '견적서 PDF를 저장했습니다' : kind === 'mail' ? '견적서를 메일로 보냈습니다 (' + r.to.join(', ') + ')' : '견적서를 인쇄로 보냈습니다';
       if (kind === 'mail' && !r.remembered) msg += '. 받는 사람을 시트에 기억하지는 못했습니다';
-      closeSheet();
-      var now = jobAt(j.row);
-      if (now && now.quote !== '완료') {
-        return patchJob(now, { quote: '완료' }, msg + ' · 장부 견적서 「완료」').catch(function (e) { if (!failed(e).auth) toastError(msg + '. 다만 장부 견적서 칸은 바꾸지 못했습니다: ' + errText(e)); });
-      }
-      toast(msg);
-      if (kind === 'mail') call('getData').then(setData).catch(function () {}); // 기억한 메일 주소 반영
+      // 기록이 끝날 때까지 창을 두어 두 번 보내지 않게 합니다
+      Array.prototype.forEach.call(btns, function (b) { b.disabled = true; });
+      $('#qSum', el).textContent = '이력에 남기는 중…';
+      return logQuote({ row: j.row, job: expectOf(j), q: q, supply: t.supply, vat: t.vat, how: kind, to: r.to ? r.to.join(', ') : '', memo: memo }, msg, j.quote);
     }, function (e) {
       restore();
       send.textContent = '보내기';

@@ -110,6 +110,47 @@ function html(q, biz, ledger) {
   '</article>';
 }
 
-var api = { koreanAmount: koreanAmount, totals: totals, lineVats: lineVats, html: html, int: int };
+/** 두 견적의 내용이 같은지. 견적일과 번호는 보지 않습니다(같은 내용을 다른 날 다시 보낸 것은 같은 차수). */
+function same(a, b) {
+  var key = function (q) {
+    return JSON.stringify([['to', 'title', 'due', 'place', 'valid', 'pay', 'note'].map(function (k) { return String(q[k] || '').trim(); }),
+      filled(q).map(function (it) { return [String(it.name || '').trim(), String(it.spec || '').trim(), int(it.qty), int(it.price)]; })]);
+  };
+  return !!a && !!b && key(a) === key(b);
+}
+function filled(q) { return ((q && q.items) || []).filter(function (it) { return String(it.name || '').trim() || int(it.price); }); }
+
+/** a 에서 b 로 바뀐 점을 문장으로. 품목은 이름으로 짝을 맞춥니다. */
+function changes(a, b) {
+  if (!a || !b) return [];
+  var out = [], left = filled(a).slice();
+  var show = function (v) { return String(v || '').trim() ? String(v).trim().replace(/\s+/g, ' ') : '없음'; };
+  filled(b).forEach(function (it) {
+    var i = left.findIndex(function (x) { return x.name === it.name && x.spec === it.spec; });
+    if (i < 0) i = left.findIndex(function (x) { return x.name === it.name; });
+    var name = '「' + (it.name || '이름 없음') + '」';
+    if (i < 0) { out.push(name + ' 추가 ' + won(int(it.qty) * int(it.price)) + '원'); return; }
+    var old = left.splice(i, 1)[0];
+    if (int(old.price) !== int(it.price)) out.push(name + ' 단가 ' + won(int(old.price)) + ' → ' + won(int(it.price)));
+    if (int(old.qty) !== int(it.qty)) out.push(name + ' 수량 ' + won(int(old.qty)) + ' → ' + won(int(it.qty)));
+    if ((old.spec || '') !== (it.spec || '')) out.push(name + ' 규격 ' + show(old.spec) + ' → ' + show(it.spec));
+  });
+  left.forEach(function (it) { out.push('「' + (it.name || '이름 없음') + '」 뺌 ' + won(int(it.qty) * int(it.price)) + '원'); });
+  [['to', '받는 곳'], ['title', '내용'], ['due', '납기일자'], ['place', '납품장소'], ['valid', '유효일자'], ['pay', '결제조건']].forEach(function (f) {
+    if (show(a[f[0]]) !== show(b[f[0]])) out.push(f[1] + ' ' + show(a[f[0]]) + ' → ' + show(b[f[0]]));
+  });
+  if (show(a.note) !== show(b.note)) out.push('비고 바뀜');
+  return out;
+}
+
+/** 금액 변동: −550,000 (−10%). 같으면 '0'. */
+function diffText(from, to) {
+  var d = to - from, sign = d < 0 ? '−' : '+';
+  if (!d) return '0';
+  var pct = from ? Math.round(Math.abs(d) / Math.abs(from) * 1000) / 10 : 0;
+  return sign + won(Math.abs(d)) + (pct ? ' (' + sign + pct.toLocaleString('ko-KR') + '%)' : '');
+}
+
+var api = { koreanAmount: koreanAmount, totals: totals, lineVats: lineVats, html: html, int: int, same: same, changes: changes, diffText: diffText };
 if (typeof module === 'object' && module.exports) module.exports = api; else root.Quote = api;
 })(this);

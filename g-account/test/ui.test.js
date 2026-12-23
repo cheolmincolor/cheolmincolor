@@ -717,7 +717,7 @@ test('화면', async (t) => {
     assert.equal(saved[0].name, '견적서_하늘 프로덕션_26년 10월 작업 2_2026-11-17.pdf');
     assert.match(saved[0].html, /색보정[\s\S]*DI 마스터링/);
     assert.equal(google.value(row, 7), '완료');
-    assert.match(await page.locator('.toast').innerText(), /견적서 PDF를 저장했습니다 · 장부 견적서 「완료」/);
+    assert.match(await page.locator('.toast').innerText(), /견적서 PDF를 저장했습니다 · 견적 1차 · 장부 견적서 「완료」/);
 
     // 6) 이미 「완료」인 건: 인쇄하면 알림만
     printAnswer = true;
@@ -725,7 +725,7 @@ test('화면', async (t) => {
     await page.click('[data-a=quote]');
     await page.click('[data-a=print]');
     await done(page);
-    assert.match(await page.locator('.toast').innerText(), /견적서를 인쇄로 보냈습니다/);
+    assert.match(await page.locator('.toast').innerText(), /견적서를 인쇄로 보냈습니다 · 견적 1차 다시 보냄/);
 
     // 7) 설정 창에 사업자 정보 요약, 고치기
     await page.click('#settings');
@@ -785,7 +785,7 @@ test('화면', async (t) => {
     assert.equal(google.sent.length, 1);
     assert.match(google.sent[0], /^To: pd@example.com\r\nCc: boss@example.com\r\n/);
     assert.equal(google.value(row, 7), '완료');
-    assert.match(await page.locator('.toast').innerText(), /견적서를 메일로 보냈습니다 \(pd@example.com\) · 장부 견적서 「완료」/);
+    assert.match(await page.locator('.toast').innerText(), /견적서를 메일로 보냈습니다 \(pd@example.com\) · 견적 1차 · 장부 견적서 「완료」/);
     assert.deepEqual(google.mails[1], ['하늘 프로덕션', 'pd@example.com']);
 
     // 다음에는 주소가 채워져 있고 권한 안내도 없음. 「견적서 고치기」로 돌아가면 견적서 칸이 보임
@@ -807,6 +807,117 @@ test('화면', async (t) => {
     assert.match(await page.locator('.sheet .err').innerText(), /받는 곳을 입력/);
     assert.equal(google.sent.length, 1);
     assert.deepEqual(errors, []);
+    await close();
+  });
+
+  await t.test('견적 이력: 1차 → 값 내려 2차 → 그대로 다시 보냄 → 비교·지난 견적서 열기·장부에 반영', async () => {
+    const { page, errors, shot, close, google, service } = await open(browser, { before: (g) => { g.biz = [['상호', '예시 스튜디오'], ['대표자', '홍길동'], ['입금 계좌', '가상은행 1']]; } });
+    const printed = [];
+    service.o.savePdf = async (name) => { printed.push(await page.evaluate(() => document.querySelector('#printArea').innerText)); return '/가상/' + name; };
+    const title = '26년 10월 작업 2', row = google.rowOf(title);
+    const openJob = async () => { await page.click('nav [data-tab=ledger]'); await page.fill('#q', title); await page.locator('.item', { hasText: title }).click(); };
+
+    await openJob();
+    assert.equal(await page.locator('.qbox').count(), 0); // 보낸 적 없으면 안 보임
+    await page.click('[data-a=quote]');
+    await page.fill('#qPay', '납품 후 현금');
+    await page.click('[data-a=pdf]');
+    await done(page);
+
+    // 2차: 지난 내용으로 채워지고, 번호·차액이 바로 보임
+    await openJob();
+    assert.match(await page.locator('.qbox').innerText(), /견적 1차 · 2,200,000원/);
+    assert.doesNotMatch(await page.locator('.qbox').innerText(), /다릅니다|처음보다/);
+    await page.click('[data-a=quote]');
+    assert.equal(await page.inputValue('#qPay'), '납품 후 현금');
+    assert.equal(await page.inputValue('#qNo'), '20261117-' + row);
+    assert.match(await page.locator('#qSum').innerText(), /1차와 같은 내용입니다/);
+    await page.locator('.qline .qp').fill('1800000');
+    assert.equal(await page.inputValue('#qNo'), '20261117-' + row + '-2');
+    assert.match(await page.locator('#qPrev').innerText(), new RegExp('NO : 20261117-' + row + '-2'));
+    assert.match(await page.locator('#qSum').innerText(), /2차가 됩니다. 1차보다 −220,000 \(−10%\)/);
+    await page.fill('#qMemo', '할인 요청');
+    assert.doesNotMatch(await page.locator('#qPrev').innerText(), /할인 요청/);
+    await shot('46-quote-rev2');
+    await page.click('[data-a=pdf]');
+    await done(page);
+    assert.match(await page.locator('.toast').innerText(), /견적 2차/);
+
+    // 그대로 다시 보냄
+    await openJob();
+    await page.click('[data-a=quote]');
+    await page.click('[data-a=pdf]');
+    await done(page);
+    assert.match(await page.locator('.toast').innerText(), /견적 2차 다시 보냄/);
+    assert.deepEqual(google.quotes.slice(1).map((r) => r[3]), [1, 2, 2]);
+
+    // 상세 한 줄 → 이력
+    await openJob();
+    assert.match(await page.locator('.qbox').innerText(), /견적 2차 · 1,980,000원 처음보다 −220,000 \(−10%\)/);
+    assert.match(await page.locator('.qbox').innerText(), /장부 견적금액\(2,000,000원\)이 마지막 견적\(1,800,000원, 부가세 별도\)과 다릅니다/);
+    await shot('47-detail-quotes');
+    await page.click('[data-a=quotes]');
+    const log = await page.locator('.qlog').innerText();
+    assert.match(log, /「26년 10월 작업 2」 단가 2,000,000 → 1,800,000/);
+    assert.match(log, /메모: 할인 요청/);
+    assert.match(log, /다시 보냄/);
+    await shot('48-quotes');
+    await page.setViewportSize({ width: 500, height: 560 });
+    assert.equal(await page.evaluate(() => { const s = document.querySelector('.sheet'), t = document.querySelector('.qlog'); return s.scrollWidth <= s.clientWidth && t.getBoundingClientRect().right <= s.getBoundingClientRect().right; }), true);
+    await shot('49-quotes-narrow');
+    await page.setViewportSize({ width: 980, height: 860 });
+
+    // 지난 견적서: 보낸 그대로. 다시 저장해도 이력은 늘지 않음
+    google.biz[2][1] = '새은행 2';
+    await page.locator('[data-open="0"]').click();
+    assert.match(await page.locator('#qPrev').innerText(), /₩ 2,200,000[^]*가상은행 1/);
+    await shot('50-old-quote');
+    await page.click('[data-a=pdf]');
+    await page.waitForFunction(() => /1차 견적서를 다시 저장/.test(document.querySelector('#toast').innerText));
+    assert.match(printed[3], /₩ 2,200,000/);
+    assert.equal(google.quotes.length, 4);
+    // 1차 내용으로 새 견적서
+    await page.click('[data-a=reuse]');
+    assert.equal(await page.locator('.qline .qp').inputValue(), '2,000,000');
+    assert.match(await page.locator('#qSum').innerText(), /3차가 됩니다. 2차보다 \+220,000 \(\+11.1%\)/);
+    await page.click('[data-a=close]');
+
+    // 장부에 반영
+    await openJob();
+    await page.click('[data-a=applyQuote]');
+    await done(page);
+    assert.equal(google.value(row, 5), 1800000);
+    await openJob();
+    assert.doesNotMatch(await page.locator('.qbox').innerText(), /다릅니다/);
+    await page.click('[data-a=close]');
+
+    // 시트에서 거래처를 직접 고치면 연결이 끊기고, 설정에 따로 모임
+    for (const r of google.quotes.slice(1)) r[1] = '다른 이름';
+    await page.click('#refresh');
+    await page.waitForFunction(() => !document.body.classList.contains('busy'));
+    await page.click('#settings');
+    await page.click('[data-a=lostQuotes]');
+    assert.match(await page.locator('.sheet').innerText(), /연결 안 된 견적[^]*다른 이름 · 26년 10월 작업 2/);
+    await shot('51-lost');
+    assert.deepEqual(errors, []);
+    await close();
+  });
+
+  await t.test('견적 이력: 견적서는 나갔는데 기록에 실패하면 「다시 기록」', async () => {
+    const { page, close, google, service } = await open(browser, { before: (g) => { g.biz = [['상호', '예시 스튜디오']]; } });
+    service.o.savePdf = async (name) => { google.failNext = { status: 500, body: { error: { message: '잠깐 멈춤' } } }; return '/가상/' + name; };
+    const title = '26년 10월 작업 2', row = google.rowOf(title);
+    await page.click('nav [data-tab=ledger]'); await page.fill('#q', title); await page.locator('.item', { hasText: title }).click();
+    await page.click('[data-a=quote]');
+    await page.click('[data-a=pdf]');
+    await done(page);
+    assert.match(await page.locator('.toast').innerText(), /저장했습니다. 다만 견적 이력에 남기지 못했습니다/);
+    assert.equal(google.quotes, null);
+    assert.equal(google.value(row, 7), '');
+    await page.locator('.toast button').click();
+    await page.waitForFunction(() => /견적 1차/.test(document.querySelector('#toast').innerText));
+    assert.equal(google.quotes.length, 2);
+    assert.equal(google.value(row, 7), '완료');
     await close();
   });
 

@@ -357,6 +357,20 @@ body.setup header { top: 0; }
 .warn-line::before { content: '⚠ '; color: var(--a-warn); font-weight: 400; }
 .qpreview { position: relative; overflow: hidden; border: 1px solid #333333; border-radius: 6px; background: #FFFFFF; position: sticky; top: 0; }
 .qpreview .qdoc { transform-origin: top left; }
+.qold { max-width: 720px; margin: 0 auto 14px; position: relative; }
+.qd { color: #ABABAB; }
+.qbox { border: 1px solid #333333; border-radius: 6px; padding: 10px 12px; margin: 0 0 14px; display: grid; gap: 8px; font-size: 14px; }
+.qline1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.qline1 .btn { flex: 0 0 auto; }
+.qlog { margin: 0 0 8px; }
+.qlog th { text-align: left; color: #ABABAB; font-weight: 500; font-size: 12.5px; }
+.qlog th, .qlog td { text-align: left; border-bottom: 0; padding: 7px 10px 7px 0; vertical-align: middle; white-space: nowrap; }
+.qlog th.r, .qlog td.r { text-align: right; }
+.qlog td:last-child, .qlog th:last-child { padding-right: 0; }
+.qlog tbody tr:not(.more) td { border-top: 1px solid #333333; }
+.qlog tr.again td { color: #ABABAB; }
+.qlog tr.more td { padding-top: 0; color: #ABABAB; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+.qlog .btn { min-width: 0; height: 34px; padding: 0 12px; }
 
 /* 견적서 문서(흰 종이에 검은 글자). 화면 미리보기와 인쇄·PDF가 같은 모양입니다. */
 .qdoc { width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 14mm 14mm 12mm; background: #FFFFFF; color: #111111; font-size: 9.5pt; line-height: 1.35; text-align: left;

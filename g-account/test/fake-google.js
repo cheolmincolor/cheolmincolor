@@ -17,6 +17,7 @@ const SHEET_ID = 11;
 const VAT_ID = 15;
 const BIZ_ID = 21;
 const MAIL_ID = 22;
+const QUOTE_ID = 23;
 const GMAIL_SEND = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 
@@ -38,6 +39,7 @@ class FakeGoogle {
     this.vatBasis = '부가세 별도'; // 「부가세」 탭 B5. null 이면 탭이 없는 시트
     this.biz = null; // 「사업자정보」 탭의 값(행 배열). null 이면 탭이 없는 시트
     this.mails = null; // 「거래처 이메일」 탭의 값(행 배열). null 이면 탭 없음
+    this.quotes = null; // 「견적 이력」 탭의 값(행 배열). null 이면 탭 없음
     this.sent = []; // Gmail 로 보낸 메일(raw 를 푼 MIME 문자열)
     this.scopeOf = new Map(); // 토큰 → 허용된 권한
     this.denyGmail = false; // 동의 화면에서 Gmail 항목을 빼고 허용한 경우
@@ -83,6 +85,7 @@ class FakeGoogle {
           ...(this.vatBasis === null ? [] : [{ properties: { sheetId: VAT_ID, title: '부가세', gridProperties: { rowCount: 30, columnCount: 9 } } }]),
           ...(this.biz === null ? [] : [{ properties: { sheetId: BIZ_ID, title: '사업자정보', gridProperties: { rowCount: 40, columnCount: 2 } } }]),
           ...(this.mails === null ? [] : [{ properties: { sheetId: MAIL_ID, title: '거래처 이메일', gridProperties: { rowCount: 1000, columnCount: 2 } } }]),
+          ...(this.quotes === null ? [] : [{ properties: { sheetId: QUOTE_ID, title: '견적 이력', gridProperties: { rowCount: 200, columnCount: 14 } } }]),
         ],
       });
     }
@@ -95,6 +98,11 @@ class FakeGoogle {
         if (range === "'부가세'!B5") {
           if (this.vatBasis === null) return res(400, { error: { message: 'Unable to parse range: ' + range } });
           valueRanges.push({ range, values: [[this.vatBasis]] });
+          continue;
+        }
+        if (range === "'견적 이력'!A1:N") {
+          if (this.quotes === null) return res(400, { error: { message: 'Unable to parse range: ' + range } });
+          valueRanges.push({ range, values: this.quotes.map((r) => trimRow(r || [])) });
           continue;
         }
         if (range === "'거래처 이메일'!A1:B1000") {
@@ -138,7 +146,7 @@ class FakeGoogle {
         return res(400, { error: { code: 400, message: e.message } });
       }
       this.batches = (this.batches || 0) + 1;
-      return res(200, { replies: requests.map((r) => (r.addSheet ? { addSheet: { properties: { sheetId: r.addSheet.properties.title === '사업자정보' ? BIZ_ID : MAIL_ID, title: r.addSheet.properties.title } } } : {})) });
+      return res(200, { replies: requests.map((r) => (r.addSheet ? { addSheet: { properties: { sheetId: r.addSheet.properties.title === '사업자정보' ? BIZ_ID : r.addSheet.properties.title === '견적 이력' ? QUOTE_ID : MAIL_ID, title: r.addSheet.properties.title } } } : {})) });
     }
     return res(400, { error: { message: `unexpected ${method} ${url}` } });
   }
@@ -195,7 +203,25 @@ class FakeGoogle {
       const t = q.properties.title;
       if (t === '사업자정보' && this.biz === null) { this.biz = []; return; }
       if (t === '거래처 이메일' && this.mails === null) { this.mails = []; return; }
+      if (t === '견적 이력' && this.quotes === null) { this.quotes = []; return; }
       throw new Error('unexpected addSheet ' + t);
+    }
+    if (kind === 'updateDimensionProperties') {
+      if (q.range.sheetId !== QUOTE_ID || q.range.dimension !== 'COLUMNS') throw new Error('unexpected column change');
+      return;
+    }
+    if (kind === 'appendCells' || (kind === 'updateCells' && q.start && q.start.sheetId === QUOTE_ID)) {
+      if (this.quotes === null || (q.sheetId || q.start.sheetId) !== QUOTE_ID) throw new Error('no such sheet');
+      const at = q.start || { rowIndex: this.quotes.length, columnIndex: 0 }; // appendCells: 값이 있는 마지막 행 다음
+      q.rows.forEach((row, i) => {
+        const line = this.quotes[at.rowIndex + i] = (this.quotes[at.rowIndex + i] || []).slice();
+        row.values.forEach((c, k) => {
+          const u = c.userEnteredValue;
+          if (u && u.stringValue && u.stringValue.length > 50000) throw new Error('cell too long');
+          line[at.columnIndex + k] = !u ? '' : 'numberValue' in u ? u.numberValue : u.stringValue;
+        });
+      });
+      return;
     }
     if (kind === 'updateCells' && q.start && q.start.sheetId === MAIL_ID) {
       if (this.mails === null) throw new Error('no such sheet');

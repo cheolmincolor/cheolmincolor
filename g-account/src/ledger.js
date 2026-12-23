@@ -28,21 +28,23 @@ class Ledger {
   }
 
   async read() {
-    const meta = await this.client.meta(core.SHEET_TITLE, core.VAT_SHEET_TITLE, core.BIZ_SHEET_TITLE, core.MAIL_SHEET_TITLE);
+    const meta = await this.client.meta(core.SHEET_TITLE, core.VAT_SHEET_TITLE, core.BIZ_SHEET_TITLE, core.MAIL_SHEET_TITLE, core.QUOTE_SHEET_TITLE);
     const ranges = [`'${core.SHEET_TITLE}'!A1:P${meta.rowCount}`];
     if (meta.vatSheetId !== null) ranges.push(`'${core.VAT_SHEET_TITLE}'!${core.VAT_BASIS_CELL}`);
     if (meta.bizSheetId !== null) ranges.push(`'${core.BIZ_SHEET_TITLE}'!${BIZ_RANGE}`);
     if (meta.mailSheetId !== null) ranges.push(`'${core.MAIL_SHEET_TITLE}'!${core.MAIL_RANGE}`);
+    if (meta.quoteSheetId !== null) ranges.push(`'${core.QUOTE_SHEET_TITLE}'!${core.QUOTE_RANGE}`);
     const got = (await this.client.valuesBatch(ranges)).slice();
     const values = got.shift();
     const basisCell = meta.vatSheetId !== null ? got.shift() : null;
     const bizValues = meta.bizSheetId !== null ? got.shift() : null;
     const mailValues = meta.mailSheetId !== null ? got.shift() : null;
+    const quoteValues = meta.quoteSheetId !== null ? got.shift() : null;
     const basis = basisCell && basisCell[0] && basisCell[0][0] === core.VAT_INCLUDED ? core.VAT_INCLUDED : core.VAT_EXCLUDED;
-    return { meta, parsed: core.parseSheet(values, meta.rowCount), basis, biz: core.parseBiz(bizValues), mailValues };
+    return { meta, parsed: core.parseSheet(values, meta.rowCount), basis, biz: core.parseBiz(bizValues), mailValues, quoteValues, quotes: core.parseQuotes(quoteValues) };
   }
 
-  snapshot({ meta, parsed, basis, biz, mailValues }) {
+  snapshot({ meta, parsed, basis, biz, mailValues, quotes }) {
     const today = this.today();
     const hidden = new Set(this.dismissed());
     const checks = core.checkLedger(parsed.jobs, today);
@@ -57,6 +59,8 @@ class Ledger {
       vat: { basis, hasSheet: meta.vatSheetId !== null },
       biz: { ...biz, hasSheet: meta.bizSheetId !== null },
       mails: core.parseMails(mailValues),
+      // jobRows: 이어지는 장부 행. 비어 있으면 장부에서 찾지 못한 견적
+      quotes: quotes.map((e) => ({ ...e, jobRows: core.quoteJobs(e, parsed.jobs).map((j) => j.row) })),
       checks: checks.filter((c) => !hidden.has(c.key)),
       hiddenChecks: checks.filter((c) => hidden.has(c.key)).length,
       years: { last: lastYear, next: lastYear + 1 },
@@ -124,7 +128,7 @@ class Ledger {
   /** 한 행을 고칩니다. patch 에 있는 항목만 바뀝니다. expect 는 앱이 보던 행 내용입니다. */
   updateJob(row, expect, patch) {
     const clean = core.cleanJob(patch, false);
-    return this.write(({ meta, parsed }) => {
+    return this.write(({ meta, parsed, quotes }) => {
       const current = core.findJob(parsed, row, expect);
       const merged = {};
       for (const f of core.FIELDS) merged[f] = f in clean ? clean[f] : current[f];
@@ -133,11 +137,15 @@ class Ledger {
       }
       const moved = 'date' in clean && core.isIsoDate(current.date) &&
         clean.date.slice(0, 7) !== current.date.slice(0, 7);
-      if (!moved) return core.patchCellsRequests(meta.sheetId, row, clean);
+      // 견적 이력은 거래처·내용·납품일로 이어져 있어 함께 고칩니다. 똑같은 작업이 또 있으면 어느 쪽 이력인지 몰라 그대로 둡니다.
+      const renamed = ['date', 'client', 'title'].some((f) => merged[f] !== current[f]);
+      const mine = renamed ? quotes.filter((e) => { const js = core.quoteJobs(e, parsed.jobs); return js.length === 1 && js[0].row === row; }) : [];
+      const follow = core.moveQuoteRequests(meta.quoteSheetId, mine, merged);
+      if (!moved) return [...core.patchCellsRequests(meta.sheetId, row, clean), ...follow];
 
       // 다른 달로 옮길 때: 원래 행을 비우고 새 달 묶음에 씁니다. 비우는 일을 먼저 해 두면
       // 위쪽에 행이 삽입되어도 엉뚱한 행을 비우지 않습니다.
-      return [core.clearRowRequest(meta.sheetId, row), ...newRowRequests(meta.sheetId, parsed, merged)];
+      return [core.clearRowRequest(meta.sheetId, row), ...newRowRequests(meta.sheetId, parsed, merged), ...follow];
     });
   }
 
@@ -190,6 +198,32 @@ class Ledger {
       if (core.parseMails(mailValues)[client] === email) return [];
       return core.mailRequests(sheetId, mailValues, client, email);
     });
+  }
+
+  /**
+   * 내보낸 견적서를 「견적 이력」 탭에 한 줄 남깁니다. 장부의 견적서 칸도 함께 「완료」로 바꿉니다.
+   * 탭이 없으면 만듭니다. savedQuote: { rev 차수, resent 다시 보냄, marked 이번에 「완료」로 바꿨는지 }
+   */
+  async addQuote(input) {
+    let saved = null;
+    const snap = await this.write(async ({ meta, parsed, biz, quoteValues, quotes }) => {
+      const job = (input && input.job) || {};
+      const id = { client: String(job.client || '').trim(), title: String(job.title || '').trim(), date: String(job.date || '').trim() };
+      const before = quotes.filter((e) => (e.client === id.client && e.title === id.title && e.jobDate === id.date) ||
+        core.quoteJobs(e, parsed.jobs).some((j) => j.date === id.date && String(j.client).trim() === id.client && String(j.title).trim() === id.title));
+      const e = core.newQuote(input || {}, before, biz);
+      let sheetId = meta.quoteSheetId;
+      if (sheetId === null) {
+        const r = await this.client.batchUpdate([{ addSheet: { properties: { title: core.QUOTE_SHEET_TITLE, gridProperties: { rowCount: 200, columnCount: core.QUOTE_HEAD.length, frozenRowCount: 1 } } } }]);
+        sheetId = r.replies[0].addSheet.properties.sheetId;
+      }
+      // 그사이 시트에서 행이 바뀌었으면 장부는 건드리지 않고 이력만 남깁니다.
+      let mark = false;
+      try { mark = core.findJob(parsed, input.row, job).quote !== '완료'; } catch (err) { if (!(err instanceof core.UserError)) throw err; }
+      saved = { rev: e.rev, resent: e.resent, marked: mark };
+      return [...core.quoteRequests(sheetId, quoteValues, e, this.today()), ...(mark ? core.patchCellsRequests(meta.sheetId, input.row, { quote: '완료' }) : [])];
+    });
+    return { ...snap, savedQuote: saved };
   }
 
   /** 다음 해 묶음을 지금 만듭니다(설정 창의 버튼). */

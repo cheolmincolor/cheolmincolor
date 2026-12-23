@@ -10,7 +10,7 @@ const { Ledger } = require('./ledger');
 const { sendMail, parseAddresses } = require('./gmail');
 const { UserError, SHEET_TITLE } = require('./core');
 
-const LEDGER_CALLS = new Set(['getData', 'addJob', 'updateJob', 'deleteJob', 'setVatBasis', 'createNextYear', 'setBiz', 'setMail']);
+const LEDGER_CALLS = new Set(['getData', 'addJob', 'updateJob', 'deleteJob', 'setVatBasis', 'createNextYear', 'setBiz', 'setMail', 'addQuote']);
 
 class Service {
   /**
