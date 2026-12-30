@@ -136,6 +136,7 @@ jobs:
       - name: Install the app's window and a browser
         run: |
           npm ci
+          npx install-electron --no # else the first start downloads it, twice at once here
           cd ../e2e
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium

@@ -1,5 +1,6 @@
 // 한국어 mode: walks the screens and lists every English word left on them.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { open, counter, files, disk, undisk } from './lib.mjs';
 const S = process.argv[2], V = path.join(S, 'vols'), W = path.join(S, 'w');
@@ -16,7 +17,7 @@ fs.mkdirSync(F('EMPTY')); fs.mkdirSync(F('LOCK/B001/B1.mov'), { recursive: true 
 const a = await open(S, 47988, { volumes: V, settings: { lang: 'ko' } });
 const { page } = a;
 // What may stay: names of things, units, and terms of the trade.
-const OK = 'G-Copy|GRAY ZONE|NAS|DAS|SSD|TINY|LOCK|EMPTY|xxHash64|MHL|MB|KB|GB|TB|B|PDF|Return|Esc|Finder|Mac|_G-Copy_Removed|_G-Copy_Replaced|\\.DS_Store|Day\\d+|[ABC]001(?:-\\d)?|C\\d\\.mov|B1\\.mov|I{1,3}|IV|VI{0,3}|IX|X|EN|English|Volumes|Project|source name|mov|examples|public|python|vm|v?\\d+(?:\\.\\d+)+';
+const OK = 'G-Copy|GRAY ZONE|NAS|DAS|SSD|TINY|LOCK|EMPTY|xxHash64|MHL|MB|KB|GB|TB|B|PDF|Return|Esc|Finder|Mac|_G-Copy_Removed|_G-Copy_Replaced|\\.DS_Store|Day\\d+|[ABC]001(?:-\\d)?|C\\d\\.mov|B1\\.mov|I{1,3}|IV|VI{0,3}|IX|X|EN|English|Volumes|Project|source name|mov|examples|public|python|v?\\d+(?:\\.\\d+)+|' + os.hostname().replace(/\.local$/, ''); // the report names the computer
 const left = {};
 async function look(where, shot) {
   const words = await page.evaluate((ok) => {
