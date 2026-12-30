@@ -1,3 +1,6 @@
-- Another card with the same name is now recognised when its files have the same size (camera frames such as ARRIRAW). Before, they were replaced without asking; the old files were kept in _G-Copy_Replaced.
-- It also asks when the folder holds a card with other file names, instead of mixing the two cards in one folder.
-- Running the second card again continues in its own folder (A001-2) and copies only what is missing. Before, every run made a new full copy (A001-3, A001-4).
+- Day folders: put a card in Day03/A001. "Next Day" makes it Day04; it never changes by itself at midnight.
+- Each card says "Safe to format" or "Do not format yet", counting the verified copies of all your backups. You choose how many disks are needed (2 at first).
+- Free the card sooner: copy to one destination first, for example the SSD. G-Copy tells you when the card can come out, goes on from the SSD to the NAS, and starts the next card.
+- Check a Backup: reads a backup again without the card and lists files that have changed or are missing.
+- Korean now covers the whole page, buttons included.
+- This session and History show the folder a card really went into, such as A001-2.

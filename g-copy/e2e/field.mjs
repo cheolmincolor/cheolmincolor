@@ -93,7 +93,7 @@ check('B5: …and it is queued to NAS', /^CARD_C → NAS/.test(q.name || ''), q.
 check('B10: a queued backup that fits just says "NAS: Fits"', /NAS: Fits/.test(q.text) && !/free when its turn comes/.test(q.text), q.text);
 await page.screenshot({ path: path.join(S, 'shots', 's4-3-queue.png') });
 await page.evaluate(() => document.activeElement && document.activeElement.blur()); await page.keyboard.press(' '); // resume
-await page.waitForFunction(() => document.querySelectorAll('#session-list li').length >= 2, null, { timeout: 120000 });
+await page.waitForFunction(() => document.querySelectorAll('#session-list li').length >= 3, null, { timeout: 120000 });
 await page.waitForTimeout(500);
 
 // ── B8: one cause, many files ──
