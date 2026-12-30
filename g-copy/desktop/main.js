@@ -273,7 +273,7 @@ function trusted(event) {
 ipcMain.handle('pick-folder', async (event, kind, startAt) => {
   if (!trusted(event) || !win) return null;
   const res = await dialog.showOpenDialog(win, {
-    title: kind === 'src' ? 'Choose Source' : 'Choose Destination',
+    title: kind === 'src' ? 'Choose Source' : kind === 'audit' ? 'Choose a Backup to Check' : 'Choose Destination',
     buttonLabel: 'Choose',
     defaultPath: typeof startAt === 'string' && startAt ? startAt : undefined,
     properties: kind === 'dst' ? ['openDirectory', 'createDirectory'] : ['openDirectory'],

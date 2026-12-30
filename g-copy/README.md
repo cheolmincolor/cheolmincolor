@@ -95,13 +95,14 @@ go build -o gcopy .
 | 대상 디스크가 가득 참 | 그 대상은 중단하고 알립니다 |
 | 여유 공간이 모자람 | 원본을 고르면 크기를 계산해, 모자란 대상 카드에 미리 "Not enough space for this source"를 표시합니다 (이미 복사된 파일은 다시 복사하지 않으므로 Start는 막지 않습니다). 실제로 모자라면 복사를 시작하기 전에 디스크 이름과 할 일을 알리고 멈춥니다 |
 | 복사 도중 원본 파일이 바뀜 | 그 파일은 실패로 보고합니다 |
+| **먼저 복사할 대상**을 고름 (Free the card sooner) | 카드는 그 대상(예: SSD)에만 복사하고 검증합니다. 다 되면 "A001 can come out"이라고 알리고, 나머지 대상은 카드가 아니라 그 SSD에서 복사합니다. 이때도 **카드에서 읽을 때 구한 체크섬**과 비교하므로, SSD 사본이 그 사이 상했으면 다음으로 퍼지지 않고 오류로 나옵니다. 대기 중인 다음 카드는 앞 카드가 자유로워지면 바로 시작합니다 |
 | 대상이 원본 안에 있거나 원본과 같음 | 시작하지 않습니다 |
 
 백업에서 빼는 것: `.DS_Store`, `._*`, `.Spotlight-V100`, `.Trashes`, `.fseventsd`, `.TemporaryItems`, `.DocumentRevisions-V100`, `System Volume Information`, `$RECYCLE.BIN`, `Thumbs.db`, 그리고 심볼릭 링크 같은 특수 파일. 제외한 개수는 결과 화면에 나옵니다.
 
 ## 화면의 선택 항목
 
-화면은 영어로 표시됩니다.
+화면은 영어이고, 상단의 한국어 버튼으로 바꿉니다. 아래는 영어 이름입니다.
 
 | 항목 | 기본값 | 뜻 |
 |---|---|---|
@@ -109,6 +110,9 @@ go build -o gcopy .
 | Also re-check files copied earlier (slower) | 꺼짐 | 건너뛸 파일도 원본과 대상을 모두 읽어 체크섬을 비교합니다. 다르면 원본에서 다시 복사하고, 달랐던 파일은 지우지 않고 `_G-Copy_Replaced`에 보관하며 결과에 경고를 남깁니다. 검증 스위치가 꺼져 있으면 함께 꺼집니다 |
 | Sync | 꺼짐 | 원본에 없는 파일을 대상에서 정리해, 대상이 원본과 똑같아지게 합니다 |
 | Verify every copied file (recommended) | 켜짐 | 복사한 파일을 대상 디스크에서 다시 읽어 체크섬(xxHash64)으로 확인합니다. **끄면 검증 없이 복사합니다**: 화면에 주의 표시가 뜨고, 결과는 "Copied, not verified"로 표시되며, 그 파일들은 체크섬 리포트(MHL)에 들어가지 않습니다. 검증 없이 복사한 파일은 대상 폴더의 숨은 목록(`.gcopy-unverified`)에 기억해 둡니다. 스위치를 켜고 다시 실행하면 그 파일들을 자동으로 다시 읽어 확인하고, 원본과 다른 파일은 다시 복사합니다(다른 파일은 지우지 않고 `_G-Copy_Replaced`에 보관). 확인되지 않은 파일이 남아 있는 동안에는 "Up to date" 대신 주의 표시가 나옵니다. 체크섬 방식은 xxHash64 하나입니다 (이전 버전에서 MD5로 저장한 예약·설정은 xxHash64로 넘어갑니다) |
+| Put them in a day folder | 꺼짐 | `대상/Day03/A001/`처럼 촬영일 폴더 안에 넣습니다. 이름은 직접 적고(`영화/Day03`처럼 두 단계도 됨), **Next Day**를 누르면 Day04가 됩니다. 자정이 지나도 저절로 바뀌지 않습니다 |
+| Free the card sooner: copy first to … | 꺼짐 | 대상이 둘 이상일 때 나옵니다. 고른 대상에 먼저 복사해 카드를 빨리 뺍니다. 검증을 켜야 합니다. 마지막 대상까지 다 끝나는 시각은 동시에 복사할 때보다 조금 늦을 수 있습니다 |
+| Copies needed before a card may be formatted | 디스크 2개 | "Safe to format"이라고 말하기 전에 필요한 사본 수입니다. 서로 다른 디스크만 셉니다 |
 
 ## 디스크 꺼내기 (Eject)
 
@@ -123,6 +127,8 @@ go build -o gcopy .
 ## 현장에서 편한 기능
 
 - **카피 리포트**: 백업이 끝나면 리포트가 저절로 뜹니다(판정, 시각, 수치, 원본·대상, MHL 위치, 다시 읽어 확인한 파일과 체크섬). View Report로 다시 열고, Print or Save as PDF…로 흰 종이에 출력합니다. "Open this report when a backup finishes"로 끌 수 있습니다.
+- **카드별 포맷 판정**: 카드마다 "Safe to format" 또는 "Do not format yet"을 보여 줍니다. 여러 번 나눠 백업한 것을 합쳐 셉니다(어제 SSD, 오늘 NAS → 2곳). 카드의 **모든** 파일이 검증된 사본으로 필요한 수만큼 있고, 그 사본이 지금도 그 자리에 같은 크기·날짜로 있을 때만 포맷해도 된다고 합니다. 검증 없이 복사한 것과 연결되지 않은 디스크는 세지 않습니다.
+- **카드 없이 백업 검사 (Check a Backup…)**: 백업 폴더나 디스크를 고르면 저장된 리포트(MHL)의 체크섬으로 파일을 다시 읽어, 바뀐 파일과 없어진 파일을 알려 줍니다. 읽기만 하고 아무것도 고치지 않습니다.
 - **This session**: 앱을 켠 뒤 끝난 백업이 한 줄씩 남습니다. 대기열 중간의 실패도 사람이 지우기 전까지 빨간 점으로 남고(Clear 두 번), Clear Finished는 잘 끝난 줄만 지웁니다. 배너는 앞의 실패를 초록으로 덮지 않습니다.
 - **이름이 같은 다른 카드**: 원본 이름의 폴더에 다른 카드가 들어 있는 것 같으면 멈추고 묻습니다: Copy to A001-2 / Replace (Old Files Kept) / Cancel. 이름은 같고 내용이 다른 파일이 같은 파일보다 많을 때(크기가 같으면 앞·가운데·끝을 견본으로 비교), 또는 원본에 없는 파일만 가득할 때(이때는 Replace 대신 Use the Same Folder)입니다. 같은 카드를 다시 실행하면 묻지 않고 A001-2에서 이어서 빠진 파일만 복사합니다. 예약 실행은 묻지 않고 같은 폴더에 백업하고(바뀐 파일은 `_G-Copy_Replaced`에 보관) 경고를 남깁니다.
 - **대상 하나가 꽉 찼을 때**: 그 대상만 Not enough space, 나머지는 Not started이고, Run Without TINY로 남은 대상에 바로 복사합니다.
@@ -132,7 +138,7 @@ go build -o gcopy .
 - **오류 묶기**: 같은 원인의 오류는 "… — 9 files on LOCKED [Show files]" 한 줄로.
 - **소리·Dock 배지 (데스크톱 앱)**: 끝나면 짧은 소리(문제면 다른 소리), 문제는 창을 볼 때까지 Dock에 `!`. 메뉴 Backup → Sound When Finished로 끕니다.
 - **키보드**: Return = Start, Space = Pause/Resume, Esc = 결과 치우기(New Backup), Cmd+E = 원본 꺼내기.
-- **한국어**: 상단의 한국어/English 버튼으로 판정·경고·대상 상태를 한국어로 봅니다(버튼 이름은 영어 그대로, 문장이 버튼 이름을 따옴표로 가리킴).
+- **한국어**: 상단의 한국어/English 버튼으로 화면 전체를 한국어로 봅니다. 파일·폴더 이름은 번역하지 않습니다. 데스크톱 앱 맨 위의 메뉴는 영어입니다.
 - History는 계측표처럼 열을 맞춘 줄(Result · Files · Size · Time · When)이고, Copy Summary로 오늘 백업 목록을 글로 복사합니다.
 
 ## 동기화
@@ -259,13 +265,20 @@ G-Copy 코드를 푸시할 때마다 GitHub Actions(`.github/workflows/g-copy-re
 go test ./...          # 엔진과 서버 테스트
 go vet ./...
 GOOS=darwin GOARCH=arm64 go build -o dist/gcopy-mac-arm64 .
+
+cd e2e && npm install && npx playwright install chromium
+sudo env "PATH=$PATH" node run.mjs        # 화면 검사 (Linux, 카드 대신 메모리 디스크를 씀)
 ```
+
+푸시할 때마다 Mac 시험과 화면 검사가 자동으로 돌고, 둘 다 통과해야 새 버전이 배포됩니다.
 
 | 위치 | 내용 |
 |---|---|
 | `internal/engine` | 스캔, 비교, 복사, 검증, MHL |
 | `internal/server` | 로컬 API, 디스크 목록, 기록, 설정 |
 | `internal/server/web` | 화면 (HTML · CSS · JS, 빌드 단계 없음) |
+| `internal/server/web/ko.js` | 한국어 문구. 화면에 새 문장을 넣으면 여기에도 넣습니다 (`e2e/korean.mjs`가 남은 영어를 찾습니다) |
+| `e2e` | 화면 검사. 진짜 엔진과 브라우저로 눌러 봅니다 |
 | `desktop` | 앱 창 (Electron). 엔진을 실행하고 그 화면을 창에 띄웁니다 |
 | `desktop/launch.js`, `splash.*` | GRAYZONE 공통 런치 화면 (640×400, 존 웨지 11칸 = 실제 시작 단계 11개, G-Copy는 존 III). 규격을 임의로 바꾸지 않습니다 |
 

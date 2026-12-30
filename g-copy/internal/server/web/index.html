@@ -101,11 +101,18 @@
       <label class="check"><input type="checkbox" id="opt-reverify"><span>Also re-check files copied earlier (slower)<small id="reverify-why" hidden>Needs verification turned on</small></span></label>
       <label class="check"><input type="checkbox" id="opt-mirror"><span>Sync (clean up files no longer in the source)</span></label>
       <label class="verify"><span class="switch"><input type="checkbox" id="opt-verify" checked><span></span></span><span>Verify every copied file (recommended)<small>xxHash64 checksum</small></span></label>
+      <div class="optline"><label class="check"><input type="checkbox" id="opt-day"><span>Put them in a day folder</span></label>
+        <span class="pick" id="day-pick" hidden><input id="day-folder" type="text" maxlength="200" spellcheck="false" autocomplete="off" aria-label="Day folder" placeholder="Day01"><button class="btn small" id="day-next" type="button">Next Day</button></span>
+        <span class="day-note" id="day-note" role="status" hidden></span></div>
+      <div class="optline" id="first-row" hidden><label class="check"><input type="checkbox" id="opt-first"><span>Free the card sooner: copy first to</span></label>
+        <select id="first-dest" class="names" aria-label="Destination to copy to first"></select></div>
+      <label class="pick"><span>Copies needed before a card may be formatted</span><select id="opt-copies"><option value="1">1 disk</option><option value="2" selected>2 disks</option><option value="3">3 disks</option></select></label>
     </div>
     <div class="go">
       <p class="verify-warn" id="verify-warn" role="status" hidden><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg><span id="verify-warn-text">Files will be copied without verification.</span></p>
       <p class="edit-note" id="edit-note" role="status" hidden></p>
       <button class="btn ghost" id="btn-edit-cancel" type="button" hidden>Cancel Editing</button>
+      <button class="btn ghost" id="btn-audit" type="button">Check a Backup…</button>
       <button class="btn ghost" id="btn-save-sched" type="button" disabled>Save as Schedule…</button>
       <button class="btn primary big" id="btn-start" type="button" aria-keyshortcuts="Enter" title="Return" disabled>Start Backup</button>
     </div>
@@ -120,6 +127,7 @@
       <span class="lab" id="run-phase">Preparing</span>
       <strong id="run-name"></strong>
     </div>
+    <div id="free-card" role="status"></div>
     <div class="zone-scale">
       <div id="run-wedge" data-wedge="big" data-label="Backup progress"></div>
       <div class="zone-names" aria-hidden="true"><span>0</span><span>I</span><span>II</span><span class="mine">III</span><span>IV</span><span>V</span><span>VI</span><span>VII</span><span>VIII</span><span>IX</span><span>X</span></div>
@@ -128,7 +136,7 @@
       <div class="lead"><dt>Progress</dt><dd id="run-pct">—</dd></div>
       <div><dt>Copied</dt><dd id="m-copied">—</dd></div>
       <div><dt>Speed</dt><dd id="m-speed">—</dd></div>
-      <div><dt>Time left</dt><dd id="m-left">—</dd><dd class="sub" id="m-left-at"></dd></div>
+      <div><dt id="m-left-lab">Time left</dt><dd id="m-left">—</dd><dd class="sub" id="m-left-at"></dd></div>
       <div><dt>Files</dt><dd id="m-files">—</dd></div>
     </dl>
     <div class="steps-row">
@@ -185,11 +193,19 @@
       </div>
     </div>
     <dl class="facts" id="res-facts"></dl>
+    <div id="res-cards"></div>
     <ul class="notes" id="res-notes"></ul>
     <div class="errors" id="res-errors-wrap" hidden>
       <h3 id="res-errors-title"></h3>
       <ul id="res-errors"></ul>
     </div>
+  </section>
+
+  <!-- backups that no longer need their card -->
+  <section class="queue" id="tails-panel" aria-labelledby="tails-title" hidden>
+    <h2 id="tails-title">Copying on in the background</h2>
+    <p class="queue-sub">These no longer need their card.</p>
+    <ol id="tails-list"></ol>
   </section>
 
   <!-- backups waiting for their turn: below whatever is on screen -->
@@ -333,6 +349,25 @@
   </div>
 </dialog>
 
+<dialog id="audit-dlg" aria-labelledby="au-title">
+  <div class="dlg-head">
+    <h3 id="au-title">Check a Backup</h3>
+    <button class="iconbtn" data-close type="button" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="rp-body">
+    <div><span class="lab">Backup being checked</span><p class="names au-folder" id="au-folder"></p></div>
+    <div id="au-run" hidden><p class="lab" id="au-phase"></p><div id="au-wedge" data-wedge="big" data-label="Progress"></div></div>
+    <p class="formerr" id="au-err" role="alert" hidden></p>
+    <div id="au-body" class="au-body" aria-live="polite"></div>
+  </div>
+  <div class="dlg-foot">
+    <span class="grow"></span>
+    <button class="btn ghost" id="au-stop" type="button" hidden>Stop Checking</button>
+    <button class="btn ghost" id="au-again" type="button">Check Another…</button>
+    <button class="btn primary" data-close type="button">Close</button>
+  </div>
+</dialog>
+
 <dialog id="report" aria-labelledby="rp-title">
   <div class="dlg-head">
     <h3 id="rp-title">Copy Report</h3>
@@ -351,6 +386,7 @@
 
 <div class="blocker" id="blocker" hidden><p id="blocker-msg"></p></div>
 
+<script src="ko.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -228,13 +228,23 @@ func verifiedIn(ctx context.Context, files []*srcFile, base string, reports []st
 	return n.Load()
 }
 
-// destName is how a folder of an earlier run is called on the screen.
+// destName is what to call the place of a copy: its disk or share ("SSD",
+// also for /Volumes/SSD/Film/Day03/A001), or, for a folder on the startup
+// disk, the folder that holds the copy.
 func destName(base string) string {
 	if rest, ok := strings.CutPrefix(base, "/Volumes/"); ok {
 		name, _, _ := strings.Cut(rest, "/")
 		return name
 	}
-	return filepath.Base(filepath.Dir(base))
+	parent := filepath.Dir(base)
+	if dev := diskKey(parent); dev != "" {
+		for root := parent; root != filepath.Dir(root); root = filepath.Dir(root) {
+			if diskKey(filepath.Dir(root)) != dev {
+				return filepath.Base(root) // mounted here
+			}
+		}
+	}
+	return filepath.Base(parent)
 }
 
 // elsewhere looks at the folders that earlier runs copied a source of this

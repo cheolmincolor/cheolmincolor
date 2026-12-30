@@ -111,9 +111,54 @@ jobs:
           path: g-copy/desktop/dist/launch-screen.png
           retention-days: 14
 
+  # Every screen, in a real browser and in the app's own window (g-copy/e2e).
+  # Root, because some checks mount small memory disks as cards.
+  screens:
+    name: Check the screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /tmp/pw-browsers
+      E2E_OUT: /tmp/e2e
+      E2E_JOBS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: g-copy/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the app's window and a browser
+        run: |
+          npm ci
+          cd ../e2e
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Check the screens
+        working-directory: g-copy/e2e
+        run: sudo --preserve-env=PLAYWRIGHT_BROWSERS_PATH,E2E_OUT,E2E_JOBS env "PATH=$PATH" xvfb-run -a node run.mjs --electron
+
+      - name: Let the next step read the pictures
+        if: failure()
+        run: sudo chmod -R a+rX /tmp/e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: g-copy-screens
+          path: |
+            /tmp/e2e/*/shots
+            /tmp/e2e/*/log.txt
+          retention-days: 7
+
   release:
     name: Publish the release
-    needs: mac
+    needs: [mac, screens]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

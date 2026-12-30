@@ -663,3 +663,33 @@ body:has(#sched-edit[open]) #schedules { visibility: hidden; }
 .top-actions .btn.lang .short { display: none; }
 @media (max-width: 640px) { .top-actions .btn.lang { width: 32px; padding: 0; } .top-actions .btn.lang .long { display: none; } .top-actions .btn.lang .short { display: inline; } }
 @media (max-width: 480px) { .top-actions .btn.lang { display: none; } } /* the smallest window: the choice is kept from a wider one */
+
+/* day folder, first destination */
+.optline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.optline[hidden], .pick[hidden] { display: none; }
+#day-folder { width: 170px; }
+.pick select, .optline select { max-width: 220px; }
+.opts select, .opts input[type="text"] { padding: 4px 8px; border-radius: 6px; }
+.day-note { color: var(--text); font-size: 12px; font-weight: 600; }
+
+/* where a card is verified, and whether it may come out */
+.cardline { display: flex; align-items: baseline; gap: 12px; color: var(--muted); font-size: 13px; }
+.cardline > .tally { transform: translateY(-1px); }
+.cardline p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cardline strong { color: var(--text); font-weight: 600; }
+.card .extra .cardline { flex-basis: 100%; font-size: 12px; gap: 8px; }
+#free-card > .cardline { margin-top: 16px; font-size: 14px; align-items: center; }
+#free-card > .cardline > .tally { transform: none; }
+#res-cards > .cardline { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+#result[data-norun] #res-cards { display: none; }
+.rp-sec > .cardline { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+
+/* checking a backup */
+#audit-dlg { width: min(640px, calc(100vw - 32px)); }
+.au-folder { font-size: 14px; overflow-wrap: anywhere; margin-top: 4px; }
+.au-body { display: flex; flex-direction: column; gap: 16px; }
+.au-body:empty { display: none; }
+#au-run .lab { margin-bottom: 10px; }
+details.rp-note summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+details.rp-note ul { margin-top: 6px; max-height: 160px; overflow: auto; }
+@media (max-width: 640px) { #audit-dlg .dlg-foot { flex-wrap: wrap; } #audit-dlg .dlg-foot .grow { display: none; } #audit-dlg .dlg-foot .btn { flex: 1; } .cardline { flex-wrap: wrap; } .cardline p { flex: 1 1 70%; } }
