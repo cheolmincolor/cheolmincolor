@@ -246,6 +246,10 @@ func srcDev(s int) string { return fmt.Sprintf("src%d", s) }
 // lane of copy slots, so two cards or drives are read at the same time;
 // within one disk, files go in order and big clips one after another.
 func (j *Job) copyAll() {
+	if j.relay != nil {
+		j.copyByRelay()
+		return
+	}
 	var wg sync.WaitGroup
 	for l := range j.lanes {
 		wg.Add(1)
@@ -269,32 +273,77 @@ func (j *Job) dispatch(l int, wg *sync.WaitGroup) {
 			continue
 		}
 		acts := j.acts[i*nd : (i+1)*nd]
-		active, blocked := false, false
+		active := false
 		for _, a := range acts {
 			active = active || a.active()
-			blocked = blocked || a == actBlocked
 		}
 		if !active {
-			if blocked {
-				j.filesFailed.Add(1)
-			} else {
-				j.filesSkipped.Add(1)
-			}
+			j.settle(i, false, false, false, false)
 			continue
 		}
-		weight := 1
-		if j.files[i].size >= bigFileSize {
-			weight = lane.cap
-		}
-		if !lane.take(j.ctx, weight) {
+		if !j.launch(leg{i: i, lane: lane}, wg) {
 			return
 		}
-		j.waitIfPaused() // do not start another file while on hold
-		wg.Add(1)
-		go func(i, weight int) {
-			defer wg.Done()
-			j.processFile(i, weight)
-		}(i, weight)
+	}
+}
+
+// leg is one trip of one file: from its source, or from the copy on the
+// first destination (relay), to some of the destinations.
+type leg struct {
+	i     int
+	lane  *slots
+	to    func(d int) bool // nil: every destination
+	relay bool
+	more  bool // another leg follows for this file
+}
+
+// launch waits for room in the leg's lane and starts it. It returns false
+// if the job was cancelled first.
+func (j *Job) launch(l leg, wg *sync.WaitGroup) bool {
+	weight := 1
+	if j.files[l.i].size >= bigFileSize {
+		weight = l.lane.cap
+	}
+	if !l.lane.take(j.ctx, weight) {
+		return false
+	}
+	j.waitIfPaused() // do not start another file while on hold
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		j.processFile(l, weight)
+	}()
+	return true
+}
+
+// filePart is what the legs of a file so far have come to.
+type filePart struct{ failed, copied, verified bool }
+
+// settle counts file i once, after its last leg. The legs of one file never
+// run at the same time.
+func (j *Job) settle(i int, failed, copied, verified, more bool) {
+	if j.parts != nil {
+		p := &j.parts[i]
+		p.failed, p.copied, p.verified = p.failed || failed, p.copied || copied, p.verified || verified
+		if more {
+			return
+		}
+		failed, copied, verified = p.failed, p.copied, p.verified
+	}
+	nd := len(j.dests)
+	for _, a := range j.acts[i*nd : (i+1)*nd] {
+		failed = failed || a == actBlocked
+	}
+	switch {
+	case failed:
+		j.filesFailed.Add(1)
+	case copied:
+		j.filesCopied.Add(1)
+		j.bytesCopied.Add(j.files[i].size)
+	case verified:
+		j.filesVerified.Add(1)
+	default: // nothing to do, or only dates fixed: the content was already there
+		j.filesSkipped.Add(1)
 	}
 }
 
@@ -356,9 +405,9 @@ func (j *Job) destWorkFor(a action, size int64) int64 {
 
 // processFile takes one file through the pipeline. It is called holding
 // weight copy slots of its source's lane.
-func (j *Job) processFile(i, weight int) {
+func (j *Job) processFile(l leg, weight int) {
+	i, lane := l.i, l.lane
 	f := &j.files[i]
-	lane := j.lanes[j.srcLane[f.src]]
 	holding := true // copy slots
 	defer func() {
 		if holding {
@@ -384,10 +433,7 @@ func (j *Job) processFile(i, weight int) {
 	failed := false
 	var works []*destWork
 	for d, a := range acts {
-		if a == actBlocked {
-			failed = true
-		}
-		if !a.active() {
+		if !a.active() || (l.to != nil && !l.to(d)) {
 			continue
 		}
 		if j.readsBack(a) {
@@ -453,7 +499,12 @@ func (j *Job) processFile(i, weight int) {
 		}
 
 		// 1. read the source once; hash it and write every copy
-		srcSum := j.copyPass(f, pending, add)
+		var srcSum []byte
+		if l.relay {
+			srcSum = j.relayPass(i, pending, add)
+		} else {
+			srcSum = j.copyPass(f, pending, add, nil)
+		}
 		if j.ctx.Err() != nil {
 			discard(pending)
 			return
@@ -526,6 +577,9 @@ func (j *Job) processFile(i, weight int) {
 				continue
 			}
 			dr.consecFails.Store(0)
+			if j.relay != nil && w.d == j.relay.first {
+				j.relay.sums[i] = srcSum // its copy is what the card holds
+			}
 			switch w.act {
 			case actCopy:
 				dr.copied.Add(1)
@@ -571,17 +625,10 @@ func (j *Job) processFile(i, weight int) {
 			}
 		}
 	}
-	switch {
-	case failed:
-		j.filesFailed.Add(1)
-	case copied:
-		j.filesCopied.Add(1)
-		j.bytesCopied.Add(f.size)
-	case verified:
-		j.filesVerified.Add(1)
-	default: // only dates fixed: the content was already there
-		j.filesSkipped.Add(1)
+	if l.relay && j.relay.isBad(i) {
+		failed = true
 	}
+	j.settle(i, failed, copied, verified, l.more)
 }
 
 func discard(works []*destWork) {
@@ -600,9 +647,13 @@ func failAll(works []*destWork, err error) {
 
 // copyPass reads the source once, writes it to every destination that
 // needs a new copy, and returns the source's checksum (nil on failure;
-// the reason is in each destWork).
-func (j *Job) copyPass(f *srcFile, works []*destWork, add func(int64)) []byte {
-	srcPath := filepath.Join(j.srcRoots[f.src], f.rel)
+// the reason is in each destWork). With from, it reads that copy of the
+// source instead, which must have the checksum from.sum.
+func (j *Job) copyPass(f *srcFile, works []*destWork, add func(int64), from *relayCopy) []byte {
+	srcPath, dev := filepath.Join(j.srcRoots[f.src], f.rel), srcDev(f.src)
+	if from != nil {
+		srcPath, dev = from.path, from.dev
+	}
 	src, err := os.Open(srcPath)
 	if err != nil {
 		failAll(works, fmt.Errorf("Cannot open the source file: %w", err))
@@ -650,7 +701,7 @@ func (j *Job) copyPass(f *srcFile, works []*destWork, add func(int64)) []byte {
 
 	h := newHasher(j.opts.Algo)
 	var total int64
-	srcErr := readChunks(j.ctx, src, srcDev(f.src), func(chunk []byte) bool {
+	srcErr := readChunks(j.ctx, src, dev, func(chunk []byte) bool {
 		j.waitIfPaused()
 		anyAlive := false
 		for _, w := range works {
@@ -708,7 +759,12 @@ func (j *Job) copyPass(f *srcFile, works []*destWork, add func(int64)) []byte {
 		failAll(works, fmt.Errorf("Source read error: %w", srcErr))
 		return nil
 	}
-	if st, err := os.Stat(srcPath); err != nil || total != f.size || st.Size() != f.size || !st.ModTime().Equal(f.modTime) {
+	if from != nil {
+		if total != f.size || !bytes.Equal(h.Sum(nil), from.sum) {
+			failAll(works, &mismatchError{"the copy on the first destination differs"})
+			return nil
+		}
+	} else if st, err := os.Stat(srcPath); err != nil || total != f.size || st.Size() != f.size || !st.ModTime().Equal(f.modTime) {
 		failAll(works, errSourceChanged)
 		return nil
 	}
@@ -776,15 +832,7 @@ func (j *Job) commit(dr *destRun, w *destWork, f *srcFile) error {
 	}
 	if !placed {
 		if _, err := os.Lstat(w.final); err == nil {
-			rel, rerr := filepath.Rel(dr.path, w.final)
-			if rerr != nil {
-				return fmt.Errorf("Cannot set the previous version aside: %w", rerr)
-			}
-			keep := filepath.Join(dr.path, ReplacedDirName, j.stamp, rel)
-			if err := os.MkdirAll(filepath.Dir(keep), 0o755); err != nil {
-				return fmt.Errorf("Cannot set the previous version aside: %w", err)
-			}
-			if err := os.Rename(w.final, keep); err != nil {
+			if err := j.setAside(dr, w.final); err != nil {
 				return fmt.Errorf("Cannot set the previous version aside: %w", err)
 			}
 		}
@@ -802,6 +850,19 @@ func (j *Job) commit(dr *destRun, w *destWork, f *srcFile) error {
 		_ = os.Chmod(w.final, want) // best effort; many NAS/exFAT volumes ignore it
 	}
 	return nil
+}
+
+// setAside moves a file of a destination into its _G-Copy_Replaced folder.
+func (j *Job) setAside(dr *destRun, path string) error {
+	rel, err := filepath.Rel(dr.path, path)
+	if err != nil {
+		return err
+	}
+	keep := filepath.Join(dr.path, ReplacedDirName, j.stamp, rel)
+	if err := os.MkdirAll(filepath.Dir(keep), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(path, keep)
 }
 
 // createMode is the permission a new copy is created with: the source's,

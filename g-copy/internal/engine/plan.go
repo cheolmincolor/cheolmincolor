@@ -179,6 +179,10 @@ func (j *Job) prepare() error {
 		o.Subfolder = true // several sources can only be kept apart in folders
 	}
 
+	if o.Folder, err = CleanFolder(o.Folder); err != nil {
+		return err
+	}
+
 	srcInfos := make([]os.FileInfo, len(o.Sources))
 	seen := map[string]string{}
 	for i, s := range o.Sources {
@@ -211,9 +215,9 @@ func (j *Job) prepare() error {
 		}
 		dr := &destRun{path: p, shown: d, entries: make([][]mhlEntry, len(j.srcRoots)), network: isNetworkFS(p)}
 		for s := range j.srcRoots {
-			base := p
+			base := filepath.Join(p, filepath.FromSlash(o.Folder))
 			if o.Subfolder {
-				base = filepath.Join(p, j.srcNames[s])
+				base = filepath.Join(base, j.srcNames[s])
 			}
 			if sameOrInside(base, srcInfos[s]) {
 				return fmt.Errorf("%s is the source %s itself or inside it, so the backup would copy into itself. Choose a folder on another disk.", filepath.Base(p), j.srcNames[s])
@@ -228,6 +232,9 @@ func (j *Job) prepare() error {
 		dr.clashTo = make([]string, len(dr.bases))
 		destInfos = append(destInfos, fi)
 		j.dests = append(j.dests, dr)
+	}
+	if err := j.chooseFirst(); err != nil {
+		return err
 	}
 	// Only now, with every selection known to be sane, touch the destinations.
 	for i, dr := range j.dests {
@@ -339,6 +346,7 @@ func (j *Job) compareFiles() error {
 			laneOf[key] = l
 		}
 		j.srcLane[s] = l
+		j.srcDisk = append(j.srcDisk, volumeKey(root)) // now: the card may be out at the end
 	}
 	// read-back: two big files per lane can be checked while the next copies
 	j.verifySlots = newSlots(workers * (1 + len(j.lanes)))
@@ -440,7 +448,7 @@ func (j *Job) tally() error {
 	for s := range stats {
 		stats[s].Path = j.opts.Sources[s]
 	}
-	defer func() { j.srcStats = stats }() // also when the run stops here for lack of space
+	defer func() { j.srcStats = stats; j.tallied.Store(true) }() // also when the run stops here for lack of space
 	var total int64
 	for i := range j.files {
 		f := &j.files[i]
@@ -470,6 +478,7 @@ func (j *Job) tally() error {
 			stats[f.src].CopyBytes += f.size
 		}
 	}
+	total += j.planRelay()
 	j.workTotal.Store(total)
 
 	// Every destination is measured, so the screen can tell which ones are

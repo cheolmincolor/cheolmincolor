@@ -238,5 +238,8 @@ func (j *Job) recoverJournal(dr *destRun, base, path string) {
 		return
 	}
 	os.Remove(path)
+	j.mu.Lock()
+	j.recovered = append(j.recovered, mhl)
+	j.mu.Unlock()
 	j.warnOnce("journal:"+path, fmt.Sprintf("%s: an earlier run was interrupted before it wrote its report. The report for the %d files it had verified was recovered: %s", dr.shown, len(list), filepath.Base(mhl)))
 }

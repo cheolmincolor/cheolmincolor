@@ -61,6 +61,7 @@ type destRun struct {
 	removed             atomic.Int64
 
 	mu       sync.Mutex
+	noReport map[int]bool // sources whose report could not be written
 	entries  [][]mhlEntry // per source
 	journals []*journal   // per source, opened with the first entry
 	reports  []string
@@ -133,7 +134,15 @@ type Job struct {
 	pausedSince time.Time
 	pausedNanos atomic.Int64 // total time spent paused, for speed and remaining time
 
+	tallied  atomic.Bool   // tally has added everything up (not yet while askClash waits)
 	srcStats []SourceState // per source, filled in by compare
+	srcDisk  []string      // per source: its disk (see volumeKey)
+	srcWhole []bool        // per source: a whole card or disk, not a folder on one
+
+	relay     *relayRun // copying to one destination first; nil: to all at once
+	parts     []filePart
+	cards     []CardCheck // guarded by mu
+	recovered []string    // guarded by mu
 
 	est        estimator    // used by speedLoop only
 	finishNano atomic.Int64 // estimated finish (unix nanoseconds), 0 = not yet known
@@ -307,6 +316,9 @@ func (j *Job) run() {
 		j.finish(StatusFailed, err.Error())
 	}
 
+	for _, root := range j.srcRoots {
+		j.srcWhole = append(j.srcWhole, j.opts.Known.wholeDisk(root))
+	}
 	if err := j.scan(); err != nil {
 		fatal(err)
 		return
@@ -345,6 +357,9 @@ func (j *Job) run() {
 	j.copyEnd.Store(time.Now().UnixNano())
 	close(stopJournals)
 	j.writeReports()
+	if j.ctx.Err() == nil && !testNoReports {
+		j.checkCards()
+	}
 
 	switch {
 	case j.ctx.Err() != nil:
@@ -469,11 +484,15 @@ func (j *Job) writeReports() {
 			if len(entries) == 0 {
 				continue
 			}
-			path := mhlName(dr.bases[s], j.srcNames[s], j.started)
+			path := freeReport(dr.bases[s], j.srcNames[s], j.started)
 			jr := dr.journals[s]
 			if err := writeMHL(path, j.opts.Algo, j.started, finished, entries); err != nil {
 				// the journal stays: the next run turns it into the report
 				jr.close()
+				if dr.noReport == nil {
+					dr.noReport = map[int]bool{}
+				}
+				dr.noReport[s] = true
 				j.addError(filepath.Base(path), dr.shown, "Cannot write the report (MHL): "+osMsg(err))
 				continue
 			}
@@ -488,6 +507,7 @@ func (j *Job) speedLoop(stop <-chan struct{}) {
 	defer t.Stop()
 	last, lastT := j.ioDone.Load(), time.Now()
 	var ema float64
+	relayOn := false
 	j.est.hint = j.opts.HintSpeed
 	for {
 		select {
@@ -510,13 +530,22 @@ func (j *Job) speedLoop(stop <-chan struct{}) {
 				if j.est.start.IsZero() {
 					j.est.begin(time.Unix(0, cs), 0)
 				}
+				if j.relay.waiting() {
+					j.finishNano.Store(0)
+					relayOn = false
+					continue
+				}
+				if j.relay.isFree() && !relayOn {
+					relayOn = true // another disk, another speed: start the estimate afresh
+					j.est.begin(now.Add(-j.pausedFor()), j.workDone.Load())
+				}
 				if j.isPaused() {
 					j.finishNano.Store(0) // no finish time while on hold
 					continue
 				}
 				// The estimator runs on a clock that stands still while paused.
 				off := j.pausedFor()
-				_, fin := j.est.update(now.Add(-off), j.workDone.Load(), j.workTotal.Load())
+				_, fin := j.est.update(now.Add(-off), j.workDone.Load(), j.relay.etaTotal(j.workTotal.Load()))
 				if fin.IsZero() {
 					j.finishNano.Store(0)
 				} else {
@@ -541,6 +570,8 @@ func (j *Job) Snapshot() State {
 		Mirror:    j.mirror,
 		Clash:     j.clash,
 		Current:   []string{},
+		Cards:     append([]CardCheck(nil), j.cards...),
+		Recovered: append([]string(nil), j.recovered...),
 	}
 	for _, c := range j.current {
 		st.Current = append(st.Current, c)
@@ -551,13 +582,16 @@ func (j *Job) Snapshot() State {
 		st.EndedAt, end = &e, e
 	}
 	finished := j.status.Finished()
-	planned := j.status == StatusConfirming || j.status == StatusCopying || finished
+	planned := j.tallied.Load() && (j.status == StatusConfirming || j.status == StatusCopying || finished)
 	j.mu.Unlock()
 	st.Sources = []SourceState{}
 	if planned { // written by compare, stable afterwards
 		st.Sources = append(st.Sources, j.srcStats...)
 	}
 	st.Paused = !finished && j.isPaused()
+	if planned {
+		st.Relay = j.relay.state(j)
+	}
 
 	sort.Strings(st.Current)
 	st.Seconds = end.Sub(j.started).Seconds()

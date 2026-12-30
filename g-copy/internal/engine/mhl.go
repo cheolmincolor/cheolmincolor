@@ -83,3 +83,15 @@ func writeMHL(path, algo string, started, finished time.Time, entries []mhlEntry
 func mhlName(dir, srcName string, started time.Time) string {
 	return filepath.Join(dir, fmt.Sprintf("%s_%s.mhl", srcName, started.Format("2006-01-02_150405")))
 }
+
+// freeReport is mhlName, moved on by a second if a run that started in the
+// same second has written a report there: none is ever overwritten.
+func freeReport(dir, srcName string, started time.Time) string {
+	for {
+		p := mhlName(dir, srcName, started)
+		if _, err := os.Lstat(p); err != nil {
+			return p
+		}
+		started = started.Add(time.Second)
+	}
+}

@@ -40,6 +40,9 @@ type Server struct {
 	scanKick chan struct{}  // wakes the background scanner of the queue
 	closing  bool           // shutting down: start nothing new
 	session  []engine.State // backups finished since the app was opened (see session.go)
+	tails    []*engine.Job  // backups that no longer need their card, copying on behind the next one (see card.go)
+	audit    *engine.Audit  // the check of a backup without its card, running or last (see card.go)
+	gate     chan struct{}  // lets one backup at a time copy on from its first destination
 
 	sched scheduler
 	now   func() time.Time // the clock; replaced in tests
@@ -52,7 +55,7 @@ func New(configDir string, extraVolumeDirs []string) *Server {
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	s := &Server{token: hex.EncodeToString(b), configDir: configDir, extraVolDir: extraVolumeDirs, now: time.Now}
+	s := &Server{token: hex.EncodeToString(b), configDir: configDir, extraVolDir: extraVolumeDirs, now: time.Now, gate: make(chan struct{}, 1)}
 	s.loadSchedules()
 	return s
 }
@@ -66,15 +69,24 @@ func (s *Server) Token() string { return s.token }
 func (s *Server) CancelRunning() {
 	s.mu.Lock()
 	s.closing = true
-	j := s.job
+	jobs := append([]*engine.Job(nil), s.tails...)
+	if s.job != nil {
+		jobs = append(jobs, s.job)
+	}
+	au := s.audit
 	for _, it := range s.queue {
 		if it.cancel != nil {
 			it.cancel() // stop reading queued sources too
 		}
 	}
 	s.mu.Unlock()
-	if j != nil {
+	if au != nil {
+		au.Cancel()
+	}
+	for _, j := range jobs {
 		j.Cancel()
+	}
+	for _, j := range jobs {
 		j.Wait()
 	}
 }
@@ -96,6 +108,11 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/job/dismiss", s.handleJobDismiss)
 	api.HandleFunc("POST /api/job/pause", s.handleJobPause)
 	api.HandleFunc("POST /api/job/resume", s.handleJobResume)
+	api.HandleFunc("POST /api/tail/{id}/cancel", s.handleTailCancel)
+	api.HandleFunc("GET /api/card", s.handleCard)
+	api.HandleFunc("GET /api/audit", s.handleAudit)
+	api.HandleFunc("POST /api/audit", s.handleAuditStart)
+	api.HandleFunc("POST /api/audit/cancel", s.handleAuditCancel)
 	api.HandleFunc("GET /api/queue", s.handleQueue)
 	api.HandleFunc("POST /api/queue", s.handleQueueAdd)
 	api.HandleFunc("POST /api/queue/{id}/delete", s.handleQueueDelete)
@@ -304,7 +321,7 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
 	if parent == "" {
 		name = p
 	}
-	resp := map[string]any{"path": p, "name": name, "parent": parent, "dirs": dirs, "files": files}
+	resp := map[string]any{"path": p, "name": name, "parent": parent, "dirs": dirs, "files": files, "network": engine.IsNetwork(p)}
 	if free, total, err := engine.DiskUsage(p); err == nil {
 		resp["free"], resp["total"] = free, total
 	}
@@ -404,7 +421,7 @@ func (s *Server) handleJobStart(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.job != nil && !s.job.Snapshot().Status.Finished() {
+	if s.busyLocked(opts) {
 		writeErr(w, http.StatusConflict, "A backup is already running")
 		return
 	}
@@ -415,12 +432,11 @@ func (s *Server) handleJobStart(w http.ResponseWriter, r *http.Request) {
 	opts.Label, opts.Unattended, opts.Queued = "", false, false // a person started this one
 	screenOptions(&opts)
 	opts.HintSpeed = s.speedHint(opts.Destinations)
-	j, err := engine.Start(opts, s.jobFinished)
+	j, err := s.startLocked(opts)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.job = j
 	writeJSON(w, http.StatusOK, j.Snapshot())
 }
 

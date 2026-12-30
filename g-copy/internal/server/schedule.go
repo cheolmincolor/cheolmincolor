@@ -246,7 +246,7 @@ func (s *Server) enqueueLocked(id string) {
 func (s *Server) startQueued() {
 	for {
 		s.mu.Lock()
-		if s.closing || (s.job != nil && !s.job.Snapshot().Status.Finished()) {
+		if s.closing || (running(s.job) && !s.job.Free()) {
 			s.mu.Unlock()
 			return // its end calls us again
 		}
@@ -255,7 +255,7 @@ func (s *Server) startQueued() {
 			opts := it.Options
 			opts.Label, opts.Queued, opts.Unattended = it.Name, true, false
 			opts.HintSpeed = s.speedHint(opts.Destinations)
-			j, err := engine.Start(opts, s.jobFinished)
+			_, err := s.startLocked(opts)
 			if err != nil {
 				// e.g. its disk was unplugged meanwhile: keep it listed with
 				// the reason, and go on with the next one
@@ -264,7 +264,6 @@ func (s *Server) startQueued() {
 				s.mu.Unlock()
 				continue
 			}
-			s.job = j
 			s.mu.Unlock()
 			return
 		}
@@ -282,10 +281,16 @@ func (s *Server) startQueued() {
 			s.mu.Unlock()
 			continue // deleted while waiting
 		}
+		if s.busyLocked(sc.Options) { // the same folder is still being written
+			s.sched.queue = append([]string{id}, s.sched.queue...)
+			s.sched.mu.Unlock()
+			s.mu.Unlock()
+			return
+		}
 		opts := sc.Options
 		opts.Label, opts.Unattended = sc.Name, true
 		opts.HintSpeed = s.speedHint(opts.Destinations)
-		j, err := engine.Start(opts, s.jobFinished)
+		j, err := s.startLocked(opts)
 		if err != nil {
 			status := "failed"
 			if engine.IsMissing(err) {
@@ -297,7 +302,6 @@ func (s *Server) startQueued() {
 			s.mu.Unlock()
 			continue
 		}
-		s.job = j
 		s.sched.running = id
 		s.sched.byJob[j.ID()] = id
 		s.sched.mu.Unlock()
@@ -308,7 +312,9 @@ func (s *Server) startQueued() {
 
 // jobFinished is called by the engine at the end of every run.
 func (s *Server) jobFinished(st engine.State) {
+	s.keepReports(st)
 	s.appendHistory(st)
+	s.endTail(st.ID)
 	s.sessionAdd(st)
 	s.sched.mu.Lock()
 	if id, ok := s.sched.byJob[st.ID]; ok {

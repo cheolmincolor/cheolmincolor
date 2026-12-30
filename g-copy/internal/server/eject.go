@@ -70,9 +70,21 @@ func (s *Server) inUse(mount string) string {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.job != nil {
-		if st := s.job.Snapshot(); !st.Status.Finished() && uses(st.Options) {
+	for _, j := range append(append([]*engine.Job(nil), s.tails...), s.job) {
+		if !running(j) {
+			continue
+		}
+		o := j.Snapshot().Options
+		if j.Free() {
+			o.Sources = nil // it goes on without its card
+		}
+		if uses(o) {
 			return "the backup that is running. Eject it when the backup has finished"
+		}
+	}
+	if s.audit != nil {
+		if st := s.audit.Snapshot(); !st.Status.Finished() && (within(st.Folder, mount) || within(mount, st.Folder)) {
+			return "the check of a backup on it. Eject it when the check has finished"
 		}
 	}
 	for _, it := range s.queue {
@@ -140,6 +152,9 @@ type lastBackup struct {
 }
 
 func (s *Server) lastBackupOf(mount string) lastBackup {
+	if b := s.freeCard(mount); b.Found {
+		return b
+	}
 	historyMu.Lock()
 	h := s.loadHistory()
 	historyMu.Unlock()

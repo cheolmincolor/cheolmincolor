@@ -64,7 +64,12 @@ func PreviewBackup(ctx context.Context, opts Options) (Preview, error) {
 // VolumeKey names the disk (or server) that holds path, so destinations
 // that share free space can be added up. Partitions and APFS volumes of
 // one disk count as one, which errs on the side of warning.
-func VolumeKey(path string) string {
+func VolumeKey(path string) string { return volumeKey(path) }
+
+func volumeKey(path string) string {
+	if testDiskKey != nil {
+		return testDiskKey(path)
+	}
 	if k := diskKey(path); k != "" {
 		return k
 	}

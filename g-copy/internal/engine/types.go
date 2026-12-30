@@ -46,6 +46,19 @@ type Options struct {
 	// asking first (askClash). The files replaced are kept either way.
 	ReplaceOK bool `json:"replaceOK,omitempty"`
 
+	// Folder is put between the destination and the source's own folder, for
+	// example "Film/Day03": <destination>/Film/Day03/A001. A person moves on
+	// to the next shooting day; the clock never does (see folder.go).
+	Folder string `json:"folder,omitempty"`
+
+	// First, one of Destinations: copy to it first and to the others from
+	// there, so the card is free as soon as that copy is verified (see
+	// relay.go). "" copies to all of them at once.
+	First string `json:"first,omitempty"`
+
+	// Known is what the caller remembers of earlier runs (see card.go).
+	Known *Known `json:"-"`
+
 	// Set by the scheduler, not by the screen.
 	Label      string `json:"label,omitempty"`      // name of the schedule (or queued backup) that started the run
 	Queued     bool   `json:"queued,omitempty"`     // started from the queue, after another backup
@@ -164,6 +177,9 @@ type State struct {
 	Clash         string        `json:"clash"`  // another card with the same name; see the Clash* constants
 	Current       []string      `json:"current"`
 	Dests         []DestState   `json:"dests"`
-	Sources       []SourceState `json:"sources"` // filled in once comparing is done
-	Paused        bool          `json:"paused"`  // copying is on hold until resumed
+	Sources       []SourceState `json:"sources"`             // filled in once comparing is done
+	Paused        bool          `json:"paused"`              // copying is on hold until resumed
+	Cards         []CardCheck   `json:"cards,omitempty"`     // per source, at the end of a run: where every file of it is verified
+	Recovered     []string      `json:"recovered,omitempty"` // reports of an interrupted run that this one wrote
+	Relay         *RelayState   `json:"relay,omitempty"`     // copying to one destination first
 }

@@ -69,10 +69,10 @@ func queueName(o engine.Options) string {
 }
 
 // nextQueuedLocked takes the first queued backup that has not failed to
-// start. The caller holds s.mu.
+// start, and whose folder no backup is still copying into. The caller holds s.mu.
 func (s *Server) nextQueuedLocked() *QueueItem {
 	for i, it := range s.queue {
-		if it.Error == "" && !it.Held {
+		if it.Error == "" && !it.Held && !s.busyLocked(it.Options) {
 			s.queue = append(s.queue[:i:i], s.queue[i+1:]...)
 			if it.cancel != nil {
 				it.cancel() // its own run reads the source now
@@ -94,10 +94,17 @@ func (s *Server) queueView() map[string]any {
 		}
 		items = append(items, c)
 	}
-	var running *engine.State
+	tails := []engine.State{}
+	var going []engine.State
+	for _, j := range s.tails {
+		if st := j.Snapshot(); !st.Status.Finished() {
+			tails = append(tails, st)
+		}
+	}
+	going = append(going, tails...)
 	if s.job != nil {
 		if st := s.job.Snapshot(); !st.Status.Finished() {
-			running = &st
+			going = append(going, st)
 		}
 	}
 	s.mu.Unlock()
@@ -117,7 +124,7 @@ func (s *Server) queueView() map[string]any {
 		disks[key] = d
 		return d
 	}
-	if running != nil {
+	for _, running := range going {
 		for _, ds := range running.Dests {
 			left := ds.Need - ds.Bytes // still to be written by the backup that is running
 			if left < 0 || running.Status == engine.StatusScanning || running.Status == engine.StatusComparing {
@@ -148,7 +155,7 @@ func (s *Server) queueView() map[string]any {
 	s.mu.Lock()
 	finished := s.sessionListLocked()
 	s.mu.Unlock()
-	return map[string]any{"queue": items, "finished": finished}
+	return map[string]any{"queue": items, "finished": finished, "tails": tails}
 }
 
 // ── scanning queued backups in the background ───────────────────────────

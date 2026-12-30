@@ -113,7 +113,7 @@ func (s *Server) speedHint(dests []string) float64 {
 	h := s.loadHistory()
 	historyMu.Unlock()
 	for _, st := range h {
-		if st.CopyRate > 0 && key(st.Options.Destinations) == want {
+		if st.CopyRate > 0 && st.Options.First == "" && key(st.Options.Destinations) == want {
 			return st.CopyRate
 		}
 	}
